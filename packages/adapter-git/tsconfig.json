@@ -1,0 +1,19 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "./src",
+    "outDir": "./dist",
+    "composite": true,
+    "tsBuildInfoFile": "./dist/.tsbuildinfo"
+  },
+  "include": ["src"],
+  "references": [
+    { "path": "../domain" },
+    { "path": "../contracts" },
+    { "path": "../errors" },
+    { "path": "../application" },
+    { "path": "../vault" },
+    { "path": "../config" },
+    { "path": "../observability" }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "name": "@alexandria/adapter-llm",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Vercel AI SDK implementation of LanguageModel port: multi-provider, streaming, structured output.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc --project tsconfig.json",
+    "typecheck": "tsc --project tsconfig.json --noEmit",
+    "test": "vitest run",
+    "lint": "eslint src",
+    "clean": "rm -rf dist *.tsbuildinfo"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.24",
+    "@ai-sdk/google": "^4.0.28",
+    "@ai-sdk/openai": "^4.0.24",
+    "@alexandria/application": "workspace:*",
+    "@alexandria/config": "workspace:*",
+    "@alexandria/contracts": "workspace:*",
+    "@alexandria/errors": "workspace:*",
+    "ai": "^7.0.42"
+  },
+  "devDependencies": {
+    "@types/node": "^26.1.2"
+  }
+}

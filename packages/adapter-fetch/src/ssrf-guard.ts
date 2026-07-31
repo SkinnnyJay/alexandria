@@ -1,0 +1,225 @@
+/**
+ * SSRF protection: hostname deny lists, private-IP blocking, and DNS checks.
+ * Callers should connect to a pinned public IP (see resolvePublicAddresses)
+ * to prevent DNS rebinding between check and connect.
+ *
+ * @packageDocumentation
+ */
+import { lookup as defaultLookup } from "node:dns/promises";
+import { isIP } from "node:net";
+import type { Result } from "@alexandria/errors";
+import { err, ok, appError } from "@alexandria/errors";
+
+export type DnsLookup = (
+  hostname: string,
+  options: { all: true; verbatim: true },
+) => Promise<Array<{ address: string; family: number }>>;
+
+const BLOCKED_HOSTNAMES = new Set([
+  "localhost",
+  "metadata.google.internal",
+  "metadata.google.com",
+  "metadata",
+]);
+
+const PRIVATE_IP_PATTERNS: ReadonlyArray<RegExp> = [
+  /^127\./,
+  /^10\./,
+  /^172\.(1[6-9]|2\d|3[01])\./,
+  /^192\.168\./,
+  /^169\.254\./,
+  /^0\.0\.0\.0$/,
+  /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./,
+  /^::1$/,
+  /^::$/,
+  /^fc[\da-f]{2}:/i,
+  /^fd[\da-f]{2}:/i,
+  /^fe80:/i,
+  /^::ffff:(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/i,
+];
+
+function expandMappedIpv4(ip: string): string | undefined {
+  const m = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(ip);
+  if (m) {
+    const hi = parseInt(m[1]!, 16);
+    const lo = parseInt(m[2]!, 16);
+    return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+  }
+  const dotted = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  return dotted?.[1];
+}
+
+export function isPrivateIp(ip: string): boolean {
+  const normalized = ip.toLowerCase().replace(/^\[|\]$/g, "");
+  if (PRIVATE_IP_PATTERNS.some((pattern) => pattern.test(normalized))) {
+    return true;
+  }
+  const mapped = expandMappedIpv4(normalized);
+  if (mapped !== undefined && PRIVATE_IP_PATTERNS.some((p) => p.test(mapped))) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Synchronous hostname/scheme check (no DNS).
+ */
+export function isSsrfBlocked(url: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return true;
+  }
+
+  const { protocol, hostname } = parsed;
+
+  if (protocol !== "http:" && protocol !== "https:") {
+    return true;
+  }
+
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+
+  if (BLOCKED_HOSTNAMES.has(host)) return true;
+  if (host.endsWith(".local")) return true;
+  if (host.endsWith(".internal")) return true;
+  if (isPrivateIp(host)) return true;
+
+  return false;
+}
+
+export interface ResolvedTarget {
+  /** Original URL */
+  url: string;
+  hostname: string;
+  /** Public IP chosen for the TCP connect (rebinding-safe). */
+  pinnedIp: string;
+  /** All resolved public addresses (for diagnostics). */
+  publicAddresses: string[];
+  /** Machine-readable block reason when rejected (audit logs). */
+  blockReason?: string;
+}
+
+export interface SsrfOptions {
+  /**
+   * When set, hostname must end with one of these suffixes (after private-IP checks).
+   * Empty/undefined = no allowlist (deny-list only).
+   */
+  allowedHostSuffixes?: string[];
+}
+
+function hostAllowedBySuffix(hostname: string, suffixes: string[] | undefined): boolean {
+  if (suffixes === undefined || suffixes.length === 0) return true;
+  const host = hostname.toLowerCase();
+  return suffixes.some(
+    (s) => host === s.toLowerCase() || host.endsWith(`.${s.toLowerCase()}`),
+  );
+}
+
+/**
+ * Resolve hostname to public IPs only. Fails closed if any private address appears
+ * (or DNS fails / empty). Prefer IPv4 for the pinned connect address.
+ */
+export async function resolvePublicAddresses(
+  url: string,
+  deps: { lookup?: DnsLookup; allowedHostSuffixes?: string[] } = {},
+): Promise<Result<ResolvedTarget>> {
+  const lookupFn: DnsLookup =
+    deps.lookup ??
+    (async (hostname, options) => {
+      const records = await defaultLookup(hostname, options);
+      return Array.isArray(records) ? records : [records];
+    });
+
+  if (isSsrfBlocked(url)) {
+    return err(
+      appError("NETWORK_SSRF_BLOCKED", `URL blocked by SSRF guard: ${url}`, {
+        reason: "hostname_or_scheme_denied",
+      }),
+    );
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return err(
+      appError("NETWORK_SSRF_BLOCKED", `Invalid URL: ${url}`, {
+        reason: "invalid_url",
+      }),
+    );
+  }
+
+  const hostname = parsed.hostname.replace(/^\[|\]$/g, "");
+
+  if (!hostAllowedBySuffix(hostname, deps.allowedHostSuffixes)) {
+    return err(
+      appError(
+        "NETWORK_SSRF_BLOCKED",
+        `Hostname ${hostname} not in fetch.allowedHostSuffixes`,
+        { reason: "allowlist_miss" },
+      ),
+    );
+  }
+
+  if (isIP(hostname)) {
+    if (isPrivateIp(hostname)) {
+      return err(
+        appError("NETWORK_SSRF_BLOCKED", `Private IP literal blocked: ${hostname}`, {
+          reason: "private_ip_literal",
+        }),
+      );
+    }
+    return ok({
+      url,
+      hostname,
+      pinnedIp: hostname,
+      publicAddresses: [hostname],
+    });
+  }
+
+  try {
+    const records = await lookupFn(hostname, { all: true, verbatim: true });
+    if (records.length === 0) {
+      return err(
+        appError("NETWORK_SSRF_BLOCKED", `DNS returned no addresses for ${hostname}`, {
+          reason: "dns_empty",
+        }),
+      );
+    }
+
+    const publicAddresses: string[] = [];
+    for (const record of records) {
+      if (isPrivateIp(record.address)) {
+        return err(
+          appError(
+            "NETWORK_SSRF_BLOCKED",
+            `DNS for ${hostname} resolved to private address ${record.address}`,
+            { reason: "dns_private" },
+          ),
+        );
+      }
+      publicAddresses.push(record.address);
+    }
+
+    const pinnedIp =
+      publicAddresses.find((a) => isIP(a) === 4) ?? publicAddresses[0]!;
+
+    return ok({ url, hostname, pinnedIp, publicAddresses });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    return err(
+      appError("NETWORK_SSRF_BLOCKED", `DNS lookup failed for ${hostname}: ${msg}`, {
+        reason: "dns_error",
+      }),
+    );
+  }
+}
+
+/**
+ * Async safety check (hostname + DNS). Prefer resolvePublicAddresses + pinned connect.
+ */
+export async function assertUrlSafe(url: string): Promise<boolean> {
+  const resolved = await resolvePublicAddresses(url);
+  return resolved.ok;
+}
