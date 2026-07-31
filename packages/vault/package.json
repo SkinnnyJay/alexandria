@@ -1,0 +1,31 @@
+{
+  "name": "@alexandria/vault",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Canonical knowledge operations via KnowledgeVault port.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc --project tsconfig.json",
+    "typecheck": "tsc --project tsconfig.json --noEmit",
+    "test": "vitest run",
+    "lint": "eslint src",
+    "clean": "rm -rf dist *.tsbuildinfo"
+  },
+  "dependencies": {
+    "@alexandria/contracts": "workspace:*",
+    "@alexandria/domain": "workspace:*",
+    "@alexandria/errors": "workspace:*",
+    "yaml": "^2.9.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.1.2"
+  }
+}
