@@ -1,0 +1,10 @@
+[
+  {
+    "query": "Git source of truth",
+    "relevantPaths": ["pages/git.md"]
+  },
+  {
+    "query": "SQLite read model",
+    "relevantPaths": ["pages/sqlite.md"]
+  }
+]

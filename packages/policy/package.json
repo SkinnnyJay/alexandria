@@ -1,0 +1,25 @@
+{
+  "name": "@alexandria/policy",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Approval policy rules (capability grants deferred to worker tier).",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc --project tsconfig.json",
+    "typecheck": "tsc --project tsconfig.json --noEmit",
+    "test": "vitest run",
+    "lint": "eslint src",
+    "clean": "rm -rf dist *.tsbuildinfo"
+  },
+  "dependencies": {
+    "@alexandria/domain": "workspace:*"
+  }
+}
