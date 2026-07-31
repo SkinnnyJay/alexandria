@@ -1,0 +1,74 @@
+import { describe, it, expect } from "vitest";
+import {
+  SourceId, newSourceId,
+  PageId, newPageId,
+  PatchId, newPatchId,
+  SessionId,
+  VaultPath,
+} from "./index.js";
+
+describe("ID schemas", () => {
+  it("generates and validates SourceId", () => {
+    const id = newSourceId();
+    expect(id).toMatch(/^src_[0-9A-HJKMNP-TV-Z]{26}$/);
+    expect(() => SourceId.parse(id)).not.toThrow();
+  });
+
+  it("generates and validates PageId", () => {
+    const id = newPageId();
+    expect(id).toMatch(/^pg_[0-9A-HJKMNP-TV-Z]{26}$/);
+    expect(() => PageId.parse(id)).not.toThrow();
+  });
+
+  it("generates and validates PatchId", () => {
+    const id = newPatchId();
+    expect(id).toMatch(/^kp_[0-9A-HJKMNP-TV-Z]{26}$/);
+    expect(() => PatchId.parse(id)).not.toThrow();
+  });
+
+  it("rejects wrong prefix", () => {
+    expect(() => SourceId.parse("pg_01JAAAAAAAAAAAAAAAAAAAAAAA")).toThrow();
+  });
+
+  it("rejects malformed ULID (too short)", () => {
+    expect(() => PageId.parse("pg_01J")).toThrow();
+  });
+
+  it("rejects empty string", () => {
+    expect(() => SessionId.parse("")).toThrow();
+  });
+
+  it("generates monotonically increasing IDs", () => {
+    const ids = Array.from({ length: 5 }, () => newPageId());
+    for (let i = 1; i < ids.length; i++) {
+      // ULIDs are lexicographically sortable
+      expect(ids[i]! >= ids[i - 1]!).toBe(true);
+    }
+  });
+});
+
+describe("VaultPath", () => {
+  it("accepts a relative path", () => {
+    expect(() => VaultPath.parse("concepts/typescript.md")).not.toThrow();
+  });
+
+  it("accepts a simple filename", () => {
+    expect(() => VaultPath.parse("README.md")).not.toThrow();
+  });
+
+  it("rejects absolute paths", () => {
+    expect(() => VaultPath.parse("/etc/passwd")).toThrow();
+  });
+
+  it("rejects path traversal", () => {
+    expect(() => VaultPath.parse("../../etc/passwd")).toThrow();
+  });
+
+  it("rejects backslashes", () => {
+    expect(() => VaultPath.parse("concepts\\typescript.md")).toThrow();
+  });
+
+  it("rejects empty string", () => {
+    expect(() => VaultPath.parse("")).toThrow();
+  });
+});
