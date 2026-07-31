@@ -1,0 +1,35 @@
+{
+  "name": "@alexandria/app-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MCP stdio/SSE server transport. TypeBox tool schemas. No business logic.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc --project tsconfig.json",
+    "typecheck": "tsc --project tsconfig.json --noEmit",
+    "test": "vitest run",
+    "lint": "eslint src",
+    "clean": "rm -rf dist *.tsbuildinfo"
+  },
+  "dependencies": {
+    "@alexandria/application": "workspace:*",
+    "@alexandria/config": "workspace:*",
+    "@alexandria/contracts": "workspace:*",
+    "@alexandria/errors": "workspace:*",
+    "@alexandria/observability": "workspace:*",
+    "@alexandria/runtime": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "^26.1.2"
+  }
+}

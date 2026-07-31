@@ -1,0 +1,36 @@
+{
+  "name": "@alexandria/app-ws",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "WebSocket thin transport (fifth transport — Sprint E5).",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc --project tsconfig.json",
+    "typecheck": "tsc --project tsconfig.json --noEmit",
+    "test": "vitest run",
+    "lint": "eslint src",
+    "clean": "rm -rf dist *.tsbuildinfo"
+  },
+  "dependencies": {
+    "@alexandria/application": "workspace:*",
+    "@alexandria/config": "workspace:*",
+    "@alexandria/contracts": "workspace:*",
+    "@alexandria/errors": "workspace:*",
+    "@alexandria/observability": "workspace:*",
+    "@alexandria/runtime": "workspace:*",
+    "ws": "^8.18.0",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "^26.1.2",
+    "@types/ws": "^8.5.13"
+  }
+}

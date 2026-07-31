@@ -1,0 +1,36 @@
+{
+  "name": "@alexandria/app-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Hono HTTP transport. Thin JSON API delegating to application use cases.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc --project tsconfig.json",
+    "typecheck": "tsc --project tsconfig.json --noEmit",
+    "test": "vitest run",
+    "lint": "eslint src",
+    "clean": "rm -rf dist *.tsbuildinfo",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@alexandria/application": "workspace:*",
+    "@alexandria/config": "workspace:*",
+    "@alexandria/contracts": "workspace:*",
+    "@alexandria/errors": "workspace:*",
+    "@alexandria/observability": "workspace:*",
+    "@alexandria/runtime": "workspace:*",
+    "@hono/node-server": "^1",
+    "hono": "^4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.1.2"
+  }
+}
