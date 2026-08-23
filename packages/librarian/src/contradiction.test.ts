@@ -157,6 +157,44 @@ describe("detectConflictPairs / buildContradictionReviewPatch", () => {
   });
 });
 
+describe("non-ASCII content words", () => {
+  // Splitting on [^a-z0-9]+ deleted accented words outright: "Ålgård" leaves
+  // no fragment long enough to keep. Deleting them shrinks the *union*, and
+  // the pair score is shared/union, so stripping the very words that
+  // distinguish two subjects inflates their similarity toward 1.0.
+
+  it("does not conflate two subjects whose distinguishing names are non-ASCII", () => {
+    // Same sentence frame, entirely different railways. With the names
+    // deleted both sides reduce to the shared frame and score a perfect 1.0.
+    const alg =
+      "The Ålgård and Jæren sections near Sørlandet and Hjørring were electrified before the change.";
+    const other =
+      "The Kraków and Liège sections near Württemberg and Constitución were not electrified before the change.";
+
+    const pairs = detectConflictPairs([
+      page({ vaultPath: "concepts/alg.md", body: alg }),
+      page({ vaultPath: "concepts/other.md", body: other }),
+    ]);
+
+    expect(pairs).toHaveLength(0);
+  });
+
+  it("still detects a real contradiction about a non-ASCII subject", () => {
+    // The positive control: the fix must not buy precision by detecting less.
+    const claim =
+      "The Ålgård and Jæren sections near Sørlandet and Hjørring were electrified before the change.";
+    const denial =
+      "The Ålgård and Jæren sections near Sørlandet and Hjørring were not electrified before the change.";
+
+    const pairs = detectConflictPairs([
+      page({ vaultPath: "concepts/a.md", body: claim }),
+      page({ vaultPath: "concepts/b.md", body: denial }),
+    ]);
+
+    expect(pairs.length).toBeGreaterThanOrEqual(1);
+  });
+});
+
 describe("conflict detection at scale", () => {
   const now = new Date().toISOString();
   const mk = (i: number, body: string) => ({

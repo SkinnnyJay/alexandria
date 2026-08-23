@@ -126,12 +126,24 @@ export interface ConflictPair {
   disagreement?: string;
 }
 
+/**
+ * Token separator for both tokenizers below.
+ *
+ * Unicode-aware, and it has to be. Splitting on `[^a-z0-9]+` deleted every
+ * accented word in the corpus: "Ålgård" produced no fragment long enough to
+ * keep, so two sentences about different Norwegian lines became
+ * token-identical and were reported as contradicting each other. "Zürich"
+ * fared worse than vanishing — it left "rich", colliding with the ordinary
+ * English word. A third of the railway corpus contains accented words.
+ */
+const NON_WORD_RE = /[^\p{L}\p{N}]+/u;
+
 /** Content tokens with pure numbers removed, for comparing sentences that differ only in a quantity. */
 function tokenizeWords(text: string): Set<string> {
   return new Set(
     text
       .toLowerCase()
-      .split(/[^a-z0-9]+/)
+      .split(NON_WORD_RE)
       .filter((t) => t.length >= 3 && !STOPWORDS.has(t) && !/^\d+$/.test(t)),
   );
 }
@@ -207,7 +219,7 @@ function measurementDisagreement(
 function tokenize(text: string): Set<string> {
   const tokens = text
     .toLowerCase()
-    .split(/[^a-z0-9]+/)
+    .split(NON_WORD_RE)
     .filter((t) => t.length >= 3 && !STOPWORDS.has(t));
   return new Set(tokens);
 }

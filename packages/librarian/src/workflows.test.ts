@@ -155,3 +155,18 @@ describe("splitLongPageWorkflow", () => {
     expect(r.value).toBeNull();
   });
 });
+
+describe("tag inference from non-ASCII titles", () => {
+  it("keeps accented words whole instead of stripping their letters", async () => {
+    // "Zürich Ålgård" produced the tags "zrich" and "lgrd": persisted to Git,
+    // shown to the reader, and matched by no tag filter anyone would type.
+    const r = await tagNormalizerWorkflow.run(
+      candidate(page({ title: "Zürich Ålgård", tags: [] }), ["no-tags"]),
+    );
+    expect(r.ok).toBe(true);
+    if (!r.ok || r.value === null) return;
+    expect(r.value.proposedContent).toContain("zürich");
+    expect(r.value.proposedContent).toContain("ålgård");
+    expect(r.value.proposedContent).not.toContain("zrich");
+  });
+});

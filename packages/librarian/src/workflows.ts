@@ -20,10 +20,13 @@ export interface MaintenanceWorkflow {
 }
 
 function inferTagsFromTitle(title: string): string[] {
+  // Split on punctuation rather than deleting it, and keep Unicode letters.
+  // Stripping them turned the title "Zürich Ålgård" into the tags "zrich" and
+  // "lgrd" — persisted to Git, shown to the reader, and matched by no tag
+  // filter anyone would type.
   return title
     .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, "")
-    .split(/\s+/)
+    .split(/[^\p{L}\p{N}-]+/u)
     .filter((w) => w.length > 3)
     .slice(0, 5);
 }
