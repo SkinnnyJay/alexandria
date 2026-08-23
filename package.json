@@ -39,6 +39,8 @@
     "format:check": "prettier --check \"**/*.{ts,tsx,mjs,cjs,js,json,md,yaml,yml}\"",
     "verify": "pnpm run typecheck && pnpm run lint && pnpm run lint:root && pnpm run format:check && pnpm test && pnpm run test:scripts && pnpm run check-deps",
     "stress": "pnpm run build && node examples/stress/run.mjs",
+    "trains:gather": "node examples/trains/gather.mjs",
+    "trains:run": "node examples/trains/run.mjs",
     "lint:root": "eslint examples scripts *.mjs --max-warnings=0"
   },
   "devDependencies": {
