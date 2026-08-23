@@ -36,4 +36,5 @@ export {
   MAX_SEARCH_TAG_CHARS,
   MAX_SEARCH_TOP_K,
   MAX_WS_PAYLOAD_BYTES,
+  MAX_WS_INFLIGHT_PER_SOCKET,
 } from "@alexandria/domain";
