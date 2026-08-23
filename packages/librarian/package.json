@@ -36,5 +36,8 @@
     "@alexandria/errors": "workspace:*",
     "@alexandria/observability": "workspace:*",
     "@alexandria/vault": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3"
   }
 }
