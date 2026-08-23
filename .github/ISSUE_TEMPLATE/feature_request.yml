@@ -1,0 +1,28 @@
+name: Feature request
+description: Propose a capability or a change in behaviour
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do that you cannot do today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behaviour
+    validations:
+      required: true
+  - type: dropdown
+    id: transports
+    attributes:
+      label: Which transports should this reach?
+      description: ADR-010 requires parity to be deliberate. TUI and WS are read-oriented by design.
+      multiple: true
+      options: [CLI, MCP, HTTP API, TUI, WebSocket]
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
