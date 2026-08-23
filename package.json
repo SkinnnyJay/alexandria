@@ -41,6 +41,7 @@
     "stress": "pnpm run build && node examples/stress/run.mjs",
     "trains:gather": "node examples/trains/gather.mjs",
     "trains:run": "node examples/trains/run.mjs",
+    "trains:recall": "node examples/trains/recall.mjs",
     "lint:root": "eslint examples scripts *.mjs --max-warnings=0"
   },
   "devDependencies": {
