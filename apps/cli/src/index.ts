@@ -101,10 +101,27 @@ program.hook("preAction", (_thisCommand, actionCommand) => {
   });
 });
 
-program.hook("postAction", async () => {
+/**
+ * End the probe and report if it ran long.
+ *
+ * Called from the failure path too, because Commander's postAction hook only
+ * fires when the action resolves — and a command that is slow and then fails
+ * is the one most worth a resource report.
+ *
+ * Known gap: most actions here signal failure with `process.exit(1)`, which
+ * terminates before either hook runs, so those report nothing. Closing it
+ * means routing every exit through a graceful path, or a synchronous exit
+ * handler that cannot do the async `statfs` and depends on pino's destination
+ * being unbuffered. Neither is worth doing incidentally.
+ */
+async function endCommandProbe(outcome: "ok" | "failed"): Promise<void> {
   const probe = commandProbe;
   commandProbe = null;
-  await probe?.end();
+  await probe?.end({ outcome });
+}
+
+program.hook("postAction", async () => {
+  await endCommandProbe("ok");
 });
 
 export function parsePositiveInteger(raw: string, optionName: string): number {
@@ -1107,6 +1124,7 @@ if (isMainModule(import.meta.url)) {
     .then(
       () => closeContainers(),
       async (e: unknown) => {
+        await endCommandProbe("failed");
         await closeContainers();
         const msg = e instanceof Error ? e.message : String(e);
         console.error(`✗ ${msg}`);

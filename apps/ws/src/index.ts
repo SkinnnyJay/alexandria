@@ -131,7 +131,16 @@ export async function handleWsMessage(
  */
 function safeSend(socket: WebSocket, payload: unknown): void {
   if (socket.readyState !== socket.OPEN) return;
-  socket.send(JSON.stringify(payload));
+  try {
+    socket.send(JSON.stringify(payload));
+  } catch (error) {
+    // Never throws, because it is called from inside a promise fulfillment
+    // handler. A throw there is not caught by that same `then`'s rejection
+    // handler — it escapes through `finally` as an unhandled rejection, which
+    // is the failure this whole path exists to prevent.
+    const message = error instanceof Error ? error.message : String(error);
+    logger.warn({ err: message }, "failed to write websocket reply");
+  }
 }
 
 export function attachWsHandlers(
