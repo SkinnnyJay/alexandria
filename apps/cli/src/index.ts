@@ -8,7 +8,12 @@ import { Command } from "commander";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { initLogger, createLogger } from "@alexandria/observability";
+import {
+  initLogger,
+  createLogger,
+  beginProbe,
+  type Probe,
+} from "@alexandria/observability";
 import {
   tryLoadConfig,
   createDefaultConfig,
@@ -78,6 +83,29 @@ function getLogger() {
   initLogger({ level: opts.logLevel, name: "alex" });
   return createLogger("cli");
 }
+
+/**
+ * Time every command, and explain the slow ones.
+ *
+ * One hook pair rather than instrumentation inside each action: a command that
+ * takes thirty seconds is worth a resource report whichever command it was,
+ * and wiring it per-action guarantees the interesting one is the one nobody
+ * wrapped. Reports nothing below the threshold. See `beginProbe`.
+ */
+let commandProbe: Probe | null = null;
+
+program.hook("preAction", (_thisCommand, actionCommand) => {
+  const opts = program.opts<{ vault?: string }>();
+  commandProbe = beginProbe(`cli:${actionCommand.name()}`, {
+    diskPath: opts.vault ?? process.cwd(),
+  });
+});
+
+program.hook("postAction", async () => {
+  const probe = commandProbe;
+  commandProbe = null;
+  await probe?.end();
+});
 
 export function parsePositiveInteger(raw: string, optionName: string): number {
   const value = Number(raw);
