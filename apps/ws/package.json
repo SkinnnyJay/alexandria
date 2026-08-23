@@ -2,7 +2,7 @@
   "name": "@alexandria/app-ws",
   "version": "0.1.0",
   "private": true,
-  "description": "WebSocket thin transport (fifth transport — Sprint E5).",
+  "description": "WebSocket thin transport (fifth transport \u2014 Sprint E5).",
   "license": "MIT",
   "author": "Jonathan <SkinnnyJay@users.noreply.github.com>",
   "repository": {
@@ -37,7 +37,7 @@
     "@alexandria/errors": "workspace:*",
     "@alexandria/observability": "workspace:*",
     "@alexandria/runtime": "workspace:*",
-    "ws": "^8.18.0",
+    "ws": "^8.21.3",
     "zod": "^4.4.3"
   },
   "devDependencies": {
