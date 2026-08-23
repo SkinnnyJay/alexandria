@@ -6,6 +6,14 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    ignore:
+      # @types/node tracks the runtime floor in `engines.node` (>=22.6), not
+      # the latest release. Typing against a newer Node than we ship on lets
+      # tsc accept APIs that are missing at runtime, which is precisely the
+      # mistake the type checker exists to prevent. Raise this together with
+      # `engines.node` and `.nvmrc`, and drop this entry when you do.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     # One PR per ecosystem group keeps the noise down on a 27-package workspace.
     groups:
       dev-tooling:
