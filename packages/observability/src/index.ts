@@ -1,64 +1,24 @@
 /**
- * Structured logger built on pino.
- * Each package should create a child logger with its own name.
+ * Public surface of the observability package.
+ *
+ * A barrel only. The logger lives in `logger.ts` so that `diagnostics.ts` can
+ * depend on it without importing this file, which re-exports diagnostics and
+ * would close a cycle.
  *
  * @packageDocumentation
  */
-import pino from "pino";
+export {
+  initLogger,
+  isLoggerInitialized,
+  getRootLogger,
+  createLogger,
+  type Logger,
+} from "./logger.js";
 
-export type Logger = pino.Logger;
-
-let _root: pino.Logger | undefined;
-
-/** Initialize the root logger (call once at process startup) */
-export function initLogger(
-  options: {
-    level?: string;
-    name?: string;
-    pretty?: boolean;
-  } = {},
-): pino.Logger {
-  const { level = "info", name = "alexandria", pretty = false } = options;
-
-  // Package modules create child loggers at import time. Reconfigure that shared
-  // root instead of replacing it, otherwise existing children retain stale levels.
-  if (_root !== undefined) {
-    _root.level = level;
-    return _root;
-  }
-
-  const opts: pino.LoggerOptions = { name, level };
-  if (pretty) {
-    opts.transport = {
-      target: "pino-pretty",
-      options: { colorize: true, translateTime: "SYS:HH:MM:ss.l" },
-    };
-  }
-  _root = pino(opts);
-
-  return _root;
-}
-
-/**
- * Whether `initLogger` has already run.
- *
- * Lets a caller that would otherwise apply a *default* level (e.g. the
- * composition root applying `config.logLevel`) avoid overriding a level a
- * transport already set deliberately from a `--log-level` flag.
- */
-export function isLoggerInitialized(): boolean {
-  return _root !== undefined;
-}
-
-/** Get or lazily initialize the root logger */
-export function getRootLogger(): pino.Logger {
-  if (!_root) {
-    _root = initLogger();
-  }
-  return _root;
-}
-
-/** Create a named child logger. Use this in every package. */
-export function createLogger(name: string): pino.Logger {
-  return getRootLogger().child({ module: name });
-}
+export {
+  beginProbe,
+  diagnosticsSettings,
+  DEFAULT_SLOW_MS,
+  type Probe,
+  type DiagnosticsSettings,
+} from "./diagnostics.js";

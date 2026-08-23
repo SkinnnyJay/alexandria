@@ -196,6 +196,17 @@ export interface DecisionStorePort {
 
 export interface ClaimStorePort {
   upsert(claim: VaultClaim): Promise<Result<VaultClaim>>;
+  /**
+   * Write many claims as one unit.
+   *
+   * Separate from `upsert` because the difference is not stylistic: a page
+   * yields around twenty claims and the librarian rewrites every page's
+   * claims on each pass, so a vault of eight thousand pages replays roughly
+   * a hundred and seventy thousand of these. One statement per row inside one
+   * transaction measured 5x faster than a fresh statement and a fresh
+   * transaction per row.
+   */
+  upsertMany(claims: VaultClaim[]): Promise<Result<{ upserted: number }>>;
   get(id: ClaimId): Promise<Result<VaultClaim>>;
   listByPage(pageId: PageId): Promise<Result<VaultClaim[]>>;
   listAll(): Promise<Result<VaultClaim[]>>;

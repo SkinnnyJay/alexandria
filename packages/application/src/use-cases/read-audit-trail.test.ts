@@ -56,6 +56,7 @@ function makeClaimPort(
 ): ClaimStorePort {
   return {
     upsert: vi.fn(),
+    upsertMany: vi.fn(),
     get: vi.fn(),
     listByPage: vi.fn(),
     listAll: vi.fn(),

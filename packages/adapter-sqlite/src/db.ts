@@ -15,6 +15,14 @@ export function openDb(dbPath: string): DB {
   const db = new Database(dbPath);
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
+  // One fsync per commit is the wrong trade here. Indexing writes one
+  // transaction per page, so a full rebuild of a large vault spends most of
+  // its time waiting on the disk to confirm writes it can reconstruct anyway:
+  // SQLite is the read model, and `index:rebuild` regenerates all of it from
+  // Git. NORMAL under WAL is durable against a process crash and risks only
+  // the last transactions if the machine loses power — which costs a rebuild
+  // that is already the recovery procedure.
+  db.pragma("synchronous = NORMAL");
   return db;
 }
 
@@ -79,7 +87,11 @@ export function runMigrations(db: DB): void {
       policy_rule TEXT
     );
 
-    CREATE INDEX IF NOT EXISTS idx_decisions_patch_id ON decisions(patch_id);
+    -- Composite for the same reason as idx_patches_state_created: the only
+    -- read filters by patch and orders by decision time.
+    CREATE INDEX IF NOT EXISTS idx_decisions_patch_decided
+      ON decisions(patch_id, decided_at);
+    DROP INDEX IF EXISTS idx_decisions_patch_id;
 
     CREATE TABLE IF NOT EXISTS claims (
       id TEXT PRIMARY KEY,
@@ -114,7 +126,13 @@ export function runMigrations(db: DB): void {
       target_page_id TEXT
     );
 
-    CREATE INDEX IF NOT EXISTS idx_patches_state ON patches(state);
+    -- Composite, because every read of this table filters on state and then
+    -- orders by created_at. A state-only index satisfied the filter and left
+    -- SQLite sorting the matches in a temp B-tree, which at one patch per
+    -- intake means sorting thousands of rows on every listing.
+    CREATE INDEX IF NOT EXISTS idx_patches_state_created
+      ON patches(state, created_at);
+    DROP INDEX IF EXISTS idx_patches_state;
 
     CREATE TABLE IF NOT EXISTS sources (
       id TEXT PRIMARY KEY,
@@ -130,6 +148,11 @@ export function runMigrations(db: DB): void {
 
     CREATE UNIQUE INDEX IF NOT EXISTS idx_sources_uri ON sources(uri);
 
+    -- The "alex sources" listing reads newest-first with a LIMIT. Unindexed that is a full
+    -- scan plus a sort of every row to return ten of them.
+    CREATE INDEX IF NOT EXISTS idx_sources_created_at
+      ON sources(created_at DESC);
+
     CREATE TABLE IF NOT EXISTS source_revisions (
       id TEXT PRIMARY KEY,
       schema_version INTEGER NOT NULL,
@@ -144,6 +167,12 @@ export function runMigrations(db: DB): void {
 
     CREATE INDEX IF NOT EXISTS idx_source_revisions_hash
       ON source_revisions(content_hash);
+
+    -- The child key of the foreign key above. Without it SQLite scans every
+    -- revision to enforce the constraint whenever a source is deleted;
+    -- session_events carries the equivalent index and gets a covering search.
+    CREATE INDEX IF NOT EXISTS idx_source_revisions_source_id
+      ON source_revisions(source_id);
 
     CREATE TABLE IF NOT EXISTS workflow_runs (
       id TEXT PRIMARY KEY,

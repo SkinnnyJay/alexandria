@@ -23,6 +23,7 @@ import {
   MAX_SEARCH_QUERY_CHARS,
   MAX_SEARCH_TOP_K,
   MAX_WS_PAYLOAD_BYTES,
+  MAX_WS_INFLIGHT_PER_SOCKET,
 } from "@alexandria/contracts";
 import {
   createContainer,
@@ -120,23 +121,78 @@ export async function handleWsMessage(
   };
 }
 
+/**
+ * Send only while the socket is still open.
+ *
+ * `ws` discards a send on a closed socket silently, so this prevents no crash
+ * — it skips serialising a reply that has nowhere to go. Measured, not
+ * assumed: an earlier version of this comment claimed the discard raised an
+ * unhandled `error` event, and it does not.
+ */
+function safeSend(socket: WebSocket, payload: unknown): void {
+  if (socket.readyState !== socket.OPEN) return;
+  try {
+    socket.send(JSON.stringify(payload));
+  } catch (error) {
+    // Never throws, because it is called from inside a promise fulfillment
+    // handler. A throw there is not caught by that same `then`'s rejection
+    // handler — it escapes through `finally` as an unhandled rejection, which
+    // is the failure this whole path exists to prevent.
+    const message = error instanceof Error ? error.message : String(error);
+    logger.warn({ err: message }, "failed to write websocket reply");
+  }
+}
+
 export function attachWsHandlers(
   wss: WebSocketServer,
   container: AlexandriaContainer,
 ): void {
   wss.on("connection", (socket: WebSocket) => {
+    // Transport faults (ECONNRESET and friends) arrive as events, not
+    // exceptions, and an `error` event with no listener is rethrown by
+    // EventEmitter — which would exit the process.
+    socket.on("error", (error: Error) => {
+      logger.warn({ err: error.message }, "socket error");
+    });
+
+    // Bounded, because `maxPayload` limits one message and nothing limited
+    // how many were in flight. Refuse the excess rather than queue it.
+    let inFlight = 0;
+
     socket.on("message", (data) => {
-      void (async () => {
-        let raw: unknown;
-        try {
-          raw = JSON.parse(String(data));
-        } catch {
-          socket.send(JSON.stringify({ ok: false, error: "Invalid JSON" }));
-          return;
-        }
-        const result = await handleWsMessage(container, raw);
-        socket.send(JSON.stringify(result));
-      })();
+      if (inFlight >= MAX_WS_INFLIGHT_PER_SOCKET) {
+        safeSend(socket, {
+          ok: false,
+          error: `Too many requests in flight (limit ${MAX_WS_INFLIGHT_PER_SOCKET})`,
+        });
+        return;
+      }
+
+      let raw: unknown;
+      try {
+        raw = JSON.parse(String(data));
+      } catch {
+        safeSend(socket, { ok: false, error: "Invalid JSON" });
+        return;
+      }
+
+      inFlight++;
+      void handleWsMessage(container, raw)
+        .then(
+          (result) => safeSend(socket, result),
+          (error: unknown) => {
+            // handleWsMessage returns Results rather than throwing, so
+            // reaching here means a genuine fault. Left uncaught it would be
+            // an unhandled rejection, which terminates the process.
+            const message =
+              error instanceof Error ? error.message : String(error);
+            logger.error({ err: message }, "unhandled failure in ws handler");
+            safeSend(socket, { ok: false, error: "Internal error" });
+          },
+        )
+        .finally(() => {
+          inFlight--;
+        });
     });
   });
 }

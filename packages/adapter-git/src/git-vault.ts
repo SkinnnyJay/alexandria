@@ -45,6 +45,17 @@ function isAppError(e: unknown): e is AppError {
 /** A full Git object name, as required by `KnowledgePatchSchema.commitSha`. */
 const FULL_SHA = /^[0-9a-f]{40}$/;
 
+/**
+ * Files read at once while listing a vault.
+ *
+ * Enough to keep the filesystem busy; small enough that only this many raw
+ * documents are resident at a time. Reading the whole vault up front overlaps
+ * marginally better and holds every file's text in memory simultaneously,
+ * which on a large vault doubles the peak of the biggest allocation the
+ * system makes.
+ */
+const LIST_PAGES_READ_CONCURRENCY = 16;
+
 export class GitVaultAdapter
   implements KnowledgeVaultPort, KnowledgeWriterPort
 {
@@ -167,52 +178,70 @@ export class GitVaultAdapter
       .map((f) => f.trim())
       .filter((f) => f.endsWith(".md") && f.length > 0);
 
-    const pages: KnowledgePage[] = [];
-    for (const relPath of mdFiles) {
+    // Read in chunks, parse as each chunk lands.
+    //
+    // These were read one at a time, which on a vault of several thousand
+    // pages is several thousand serial round trips to the filesystem for work
+    // that has no ordering constraint.
+    const readOne = async (relPath: string): Promise<string | null> => {
       const abs = this.resolvePath(relPath);
       if (!abs.ok) {
         log.warn({ relPath, error: abs.error.message }, "Skipping unsafe path");
-        continue;
+        return null;
       }
-
-      let content: string;
       try {
-        content = await readFile(abs.value, "utf-8");
+        return await readFile(abs.value, "utf-8");
       } catch {
         log.warn({ relPath }, "Skipping unreadable file");
-        continue;
+        return null;
       }
+    };
 
-      const parsed = parseFrontmatter(content);
-      if (!parsed.ok) {
-        log.warn(
-          { relPath, error: parsed.error.message },
-          "Skipping unparseable file",
-        );
-        continue;
-      }
+    const pages: KnowledgePage[] = [];
+    for (
+      let start = 0;
+      start < mdFiles.length;
+      start += LIST_PAGES_READ_CONCURRENCY
+    ) {
+      const chunk = mdFiles.slice(start, start + LIST_PAGES_READ_CONCURRENCY);
+      const contents = await Promise.all(chunk.map(readOne));
 
-      const page = buildPage(parsed.value.frontmatter, parsed.value.body);
-      if (!page.ok) {
-        log.warn(
-          { relPath, error: page.error.message },
-          "Skipping invalid page",
-        );
-        continue;
-      }
+      // Iterate the paths, not the contents, so the path type stays narrow.
+      for (const [offset, relPath] of chunk.entries()) {
+        const content = contents[offset];
+        if (content === null || content === undefined) continue;
 
-      if (filter !== undefined) {
-        if (filter.kind !== undefined && page.value.kind !== filter.kind) {
+        const parsed = parseFrontmatter(content);
+        if (!parsed.ok) {
+          log.warn(
+            { relPath, error: parsed.error.message },
+            "Skipping unparseable file",
+          );
           continue;
         }
-        if (filter.tags !== undefined && filter.tags.length > 0) {
-          const pageTags = new Set(page.value.tags);
-          const hasAll = filter.tags.every((t) => pageTags.has(t));
-          if (!hasAll) continue;
-        }
-      }
 
-      pages.push(page.value);
+        const page = buildPage(parsed.value.frontmatter, parsed.value.body);
+        if (!page.ok) {
+          log.warn(
+            { relPath, error: page.error.message },
+            "Skipping invalid page",
+          );
+          continue;
+        }
+
+        if (filter !== undefined) {
+          if (filter.kind !== undefined && page.value.kind !== filter.kind) {
+            continue;
+          }
+          if (filter.tags !== undefined && filter.tags.length > 0) {
+            const pageTags = new Set(page.value.tags);
+            const hasAll = filter.tags.every((t) => pageTags.has(t));
+            if (!hasAll) continue;
+          }
+        }
+
+        pages.push(page.value);
+      }
     }
 
     return ok(pages);

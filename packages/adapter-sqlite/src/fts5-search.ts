@@ -771,11 +771,20 @@ export class Fts5SearchIndex implements SearchIndexPort {
 function sanitizeFtsQuery(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
-  // Tokenize: keep alphanumeric words and hyphens, skip punctuation/operators.
-  // Join with AND so all significant terms must appear (any order).
+  // Tokenize: split on punctuation and operators, keeping letters, digits and
+  // hyphens. Join with AND so all significant terms must appear (any order).
+  //
+  // Split, not strip. Deleting internal punctuation welds the pieces together
+  // — "AC/DC" becomes "acdc" — while FTS5's own tokenizer splits on the same
+  // characters and indexes "ac" and "dc" separately. The welded token matches
+  // nothing, and because the terms are AND-ed it takes the entire query to
+  // zero hits rather than merely ranking worse.
+  //
+  // Unicode classes rather than \w, which is ASCII-only and would clip
+  // "Paradestraße" to "parade" on the same principle.
   const words = trimmed
-    .split(/\s+/)
-    .map((w) => w.replace(/[^\w-]/g, "").toLowerCase())
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}_-]+/u)
     .filter((w) => w.length > 1 && !FTS_STOP_WORDS.has(w))
     .slice(0, 32);
   if (words.length === 0) return null;

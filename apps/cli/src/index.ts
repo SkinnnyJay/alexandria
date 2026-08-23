@@ -8,7 +8,12 @@ import { Command } from "commander";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { initLogger, createLogger } from "@alexandria/observability";
+import {
+  initLogger,
+  createLogger,
+  beginProbe,
+  type Probe,
+} from "@alexandria/observability";
 import {
   tryLoadConfig,
   createDefaultConfig,
@@ -78,6 +83,46 @@ function getLogger() {
   initLogger({ level: opts.logLevel, name: "alex" });
   return createLogger("cli");
 }
+
+/**
+ * Time every command, and explain the slow ones.
+ *
+ * One hook pair rather than instrumentation inside each action: a command that
+ * takes thirty seconds is worth a resource report whichever command it was,
+ * and wiring it per-action guarantees the interesting one is the one nobody
+ * wrapped. Reports nothing below the threshold. See `beginProbe`.
+ */
+let commandProbe: Probe | null = null;
+
+program.hook("preAction", (_thisCommand, actionCommand) => {
+  const opts = program.opts<{ vault?: string }>();
+  commandProbe = beginProbe(`cli:${actionCommand.name()}`, {
+    diskPath: opts.vault ?? process.cwd(),
+  });
+});
+
+/**
+ * End the probe and report if it ran long.
+ *
+ * Called from the failure path too, because Commander's postAction hook only
+ * fires when the action resolves — and a command that is slow and then fails
+ * is the one most worth a resource report.
+ *
+ * Known gap: most actions here signal failure with `process.exit(1)`, which
+ * terminates before either hook runs, so those report nothing. Closing it
+ * means routing every exit through a graceful path, or a synchronous exit
+ * handler that cannot do the async `statfs` and depends on pino's destination
+ * being unbuffered. Neither is worth doing incidentally.
+ */
+async function endCommandProbe(outcome: "ok" | "failed"): Promise<void> {
+  const probe = commandProbe;
+  commandProbe = null;
+  await probe?.end({ outcome });
+}
+
+program.hook("postAction", async () => {
+  await endCommandProbe("ok");
+});
 
 export function parsePositiveInteger(raw: string, optionName: string): number {
   const value = Number(raw);
@@ -1079,6 +1124,7 @@ if (isMainModule(import.meta.url)) {
     .then(
       () => closeContainers(),
       async (e: unknown) => {
+        await endCommandProbe("failed");
         await closeContainers();
         const msg = e instanceof Error ? e.message : String(e);
         console.error(`✗ ${msg}`);

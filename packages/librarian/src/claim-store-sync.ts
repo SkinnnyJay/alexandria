@@ -16,6 +16,8 @@ import {
 
 export interface ClaimStoreLike {
   upsert(claim: VaultClaim): Promise<Result<VaultClaim>>;
+  /** Optional bulk path; callers fall back to `upsert` when absent. */
+  upsertMany?(claims: VaultClaim[]): Promise<Result<{ upserted: number }>>;
   listAll(): Promise<Result<VaultClaim[]>>;
   deleteByPage(pageId: string): Promise<Result<void>>;
 }
@@ -60,6 +62,11 @@ export async function syncClaimsFromPages(
   for (const pageId of pageIds) {
     const del = await store.deleteByPage(pageId);
     if (!del.ok) return del;
+  }
+  if (store.upsertMany !== undefined) {
+    const saved = await store.upsertMany(claims);
+    if (!saved.ok) return saved;
+    return ok({ upserted: claims.length });
   }
   for (const claim of claims) {
     const saved = await store.upsert(claim);

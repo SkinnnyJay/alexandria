@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
 import { WebSocket, WebSocketServer } from "ws";
+import { MAX_WS_INFLIGHT_PER_SOCKET } from "@alexandria/contracts";
 import { createDefaultConfig } from "@alexandria/config";
 import { createContainer } from "@alexandria/runtime";
 import type { AlexandriaContainer } from "@alexandria/runtime";
@@ -114,6 +115,86 @@ describe("WS transport handlers", () => {
 
     const [message] = await once(client, "message");
     expect(JSON.parse(String(message))).toMatchObject({ ok: true });
+
+    client.close();
+    await once(client, "close");
+    await new Promise<void>((resolve, reject) => {
+      wss.close((error) => (error ? reject(error) : resolve()));
+    });
+  });
+
+  it("survives a client that disconnects while its request is in flight", async () => {
+    // A regression guard, not a fix demonstration: `ws` discards a send on a
+    // closed socket silently, so this passes with or without `safeSend`. It
+    // is here to catch a future change that makes the discard fatal.
+    const wss = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+    attachWsHandlers(wss, container);
+    await once(wss, "listening");
+
+    const address = wss.address();
+    if (typeof address === "string" || address === null) {
+      throw new Error("Expected a TCP port");
+    }
+
+    const client = new WebSocket(`ws://127.0.0.1:${address.port}`);
+    await once(client, "open");
+    client.send(JSON.stringify({ op: "search", query: "knowledge", topK: 3 }));
+    // Tear the socket down before the answer can be written back.
+    client.terminate();
+
+    // The server must still be serving.
+    const second = new WebSocket(`ws://127.0.0.1:${address.port}`);
+    await once(second, "open");
+    second.send(JSON.stringify({ op: "search", query: "knowledge", topK: 3 }));
+    const [message] = await once(second, "message");
+    expect(JSON.parse(String(message))).toMatchObject({ ok: true });
+
+    second.close();
+    await once(second, "close");
+    await new Promise<void>((resolve, reject) => {
+      wss.close((error) => (error ? reject(error) : resolve()));
+    });
+  });
+
+  it("refuses excess concurrent requests instead of queueing them", async () => {
+    const wss = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+    attachWsHandlers(wss, container);
+    await once(wss, "listening");
+
+    const address = wss.address();
+    if (typeof address === "string" || address === null) {
+      throw new Error("Expected a TCP port");
+    }
+
+    const client = new WebSocket(`ws://127.0.0.1:${address.port}`);
+    await once(client, "open");
+
+    const replies: unknown[] = [];
+    const total = MAX_WS_INFLIGHT_PER_SOCKET * 3;
+    const allAnswered = new Promise<void>((resolve) => {
+      client.on("message", (data) => {
+        replies.push(JSON.parse(String(data)));
+        if (replies.length === total) resolve();
+      });
+    });
+
+    // Written in one burst, so they pile up faster than they are answered.
+    for (let i = 0; i < total; i++) {
+      client.send(
+        JSON.stringify({ op: "search", query: "knowledge", topK: 3 }),
+      );
+    }
+    await allAnswered;
+
+    const refused = replies.filter(
+      (r) =>
+        typeof r === "object" &&
+        r !== null &&
+        (r as { error?: string }).error?.startsWith("Too many requests"),
+    );
+    // Every request is answered — some served, some refused, none dropped.
+    expect(replies).toHaveLength(total);
+    expect(refused.length).toBeGreaterThan(0);
 
     client.close();
     await once(client, "close");

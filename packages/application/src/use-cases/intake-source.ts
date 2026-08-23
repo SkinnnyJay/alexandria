@@ -123,6 +123,24 @@ function mergeSourceIds(
   return [...new Set([...(existing ?? []), sourceId])];
 }
 
+/**
+ * The document's own title: the first ATX heading, if it leads the text.
+ *
+ * Blank lines and HTML comments are skipped, because provenance is commonly
+ * written above the title as a comment. Anything else ends the search — a `#`
+ * further down is a section heading, not the subject of the page.
+ */
+function headingFromText(text: string): string | undefined {
+  for (const line of text.slice(0, 2000).split("\n")) {
+    const trimmed = line.trim();
+    if (trimmed === "") continue;
+    if (trimmed.startsWith("<!--")) continue;
+    const heading = /^#{1,2}\s+(.+)$/.exec(trimmed);
+    return heading === null ? undefined : heading[1]?.trim() || undefined;
+  }
+  return undefined;
+}
+
 export async function intakeSource(
   descriptor: SourceDescriptor,
   ports: IntakeSourcePorts,
@@ -161,7 +179,15 @@ export async function intakeSource(
   // Title and sourceIds go *into* the compiler: it serializes the frontmatter,
   // so anything applied to the returned record would be absent from the bytes
   // that get committed.
-  const title = source.title ?? titleFromUri(source.uri);
+  // Explicit --title first, then the document's own heading, then the
+  // filename. A Markdown source states its title in its H1; deriving one from
+  // the filename instead produced slugs like "141-r-1199-d902031d" for a
+  // document whose first line reads "# 141 R 1199", and made every page title
+  // unique by construction so duplicate detection could never fire.
+  const title =
+    source.title ??
+    headingFromText(revisionWithSource.rawText) ??
+    titleFromUri(source.uri);
   const patchResult = await ports.compiler.generatePatch(
     claimsResult.value,
     existingPage,

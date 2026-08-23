@@ -719,6 +719,80 @@ describe("intakeSource", () => {
     expect(r.value.proposedContent).toContain("title: a");
   });
 
+  it("prefers the document's own heading over its filename", async () => {
+    const sourceId = newSourceId();
+    const source: Source = {
+      id: sourceId,
+      schemaVersion: 1,
+      kind: "file",
+      uri: "/tmp/141-r-1199-d902031d.md",
+      trust: "standard",
+      tags: [],
+      createdAt: now,
+      updatedAt: now,
+    };
+    const revision: SourceRevision = {
+      id: newSourceRevisionId(),
+      schemaVersion: 1,
+      sourceId,
+      rawText:
+        "<!-- source: https://example.test/141_R_1199 -->\n" +
+        "# 141 R 1199\n\nA preserved SNCF steam locomotive.",
+      contentHash: "a".repeat(64),
+      byteSize: 48,
+      fetchedAt: now,
+      metadata: {},
+    };
+
+    let seenTitle: string | undefined;
+    const r = await intakeSource(
+      { kind: "file", uri: source.uri, trust: "standard" },
+      {
+        intake: { acquire: async () => ok({ source, revision }) },
+        compiler: {
+          extractEvidence: async () => ok([]),
+          extractClaims: async () => ok([makeClaim()]),
+          generatePatch: async (_c, _e, hints) => {
+            seenTitle = hints?.title;
+            return ok({
+              id: newPatchId(),
+              schemaVersion: 1 as const,
+              op: "create" as const,
+              state: "staged" as const,
+              phase: "compile" as const,
+              targetPath: "pages/x.md",
+              proposedContent: `---\ntitle: ${hints?.title ?? ""}\n---\nbody`,
+              rationale: "compiled",
+              sourceIds: [sourceId],
+              claimIds: [],
+              createdAt: now,
+              updatedAt: now,
+            });
+          },
+        },
+        sources: {
+          upsertSource: async () => ok(source),
+          putRevision: async () => ok(undefined),
+          getSource: vi.fn(),
+          findSourceByUri: vi.fn(),
+          findByContentHash: vi.fn(),
+          listSources: vi.fn(),
+        },
+        patches: {
+          savePatch: async (p) => ok(p),
+          getPatch: vi.fn(),
+          listPatchesByState: async () => ok([]),
+          updatePatchState: vi.fn(),
+        },
+      },
+    );
+
+    expect(r.ok).toBe(true);
+    // A hashed filename makes every title unique by construction, which also
+    // means duplicate-title detection can never fire on such a corpus.
+    expect(seenTitle).toBe("141 R 1199");
+  });
+
   it("auto-approve-all commits the patch instead of parking it as approved", async () => {
     const sourceId = newSourceId();
     const source: Source = {

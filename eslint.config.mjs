@@ -21,6 +21,7 @@ export default [
         process: "readonly",
         Buffer: "readonly",
         URL: "readonly",
+        URLSearchParams: "readonly",
         TextEncoder: "readonly",
         TextDecoder: "readonly",
         setTimeout: "readonly",
