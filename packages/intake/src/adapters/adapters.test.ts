@@ -28,7 +28,10 @@ describe("source adapters", () => {
 
     expect(result).toMatchObject({ ok: true });
     if (!result.ok) return;
-    expect(result.value.rawText).toBe("hello Alexandria");
+    // Leading and trailing whitespace goes; the paragraph break stays.
+    // Collapsing newlines destroys headings, lists and paragraphs before the
+    // compiler sees them, and the page body carries that into Git.
+    expect(result.value.rawText).toBe("hello\n\nAlexandria");
     expect(result.value.metadata).toMatchObject({ filePath: path });
   });
 
@@ -140,5 +143,58 @@ describe("UrlAdapter content-type handling", () => {
       );
       expect(result.ok, `${type} should be accepted`).toBe(true);
     }
+  });
+});
+
+describe("FileAdapter structure preservation", () => {
+  it("keeps headings, paragraphs and list items intact", async () => {
+    const root = await mkdtemp(join(tmpdir(), "alex-intake-"));
+    const path = join(root, "doc.md");
+    const doc = [
+      "# Class 66",
+      "",
+      "A diesel-electric locomotive.",
+      "",
+      "## Operators",
+      "",
+      "- DB Cargo",
+      "- Freightliner",
+      "",
+    ].join("\n");
+    await writeFile(path, doc);
+
+    const result = await new FileAdapter({ allowedRoots: [root] }).acquire(
+      pathToFileURL(path).href,
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    const lines = result.value.rawText.split("\n");
+    expect(lines[0]).toBe("# Class 66");
+    expect(lines).toContain("## Operators");
+    expect(lines).toContain("- DB Cargo");
+    await rm(root, { recursive: true });
+  });
+
+  it("normalises CRLF without flattening the document", async () => {
+    const root = await mkdtemp(join(tmpdir(), "alex-intake-"));
+    const path = join(root, "crlf.md");
+    await writeFile(
+      path,
+      "# Title\r\n\r\nBody line one.\r\nBody line two.\r\n",
+    );
+
+    const result = await new FileAdapter({ allowedRoots: [root] }).acquire(
+      pathToFileURL(path).href,
+    );
+    if (!result.ok) throw new Error("expected ok");
+    expect(result.value.rawText).not.toContain("\r");
+    expect(result.value.rawText.split("\n")).toEqual([
+      "# Title",
+      "",
+      "Body line one.",
+      "Body line two.",
+    ]);
+    await rm(root, { recursive: true });
   });
 });
