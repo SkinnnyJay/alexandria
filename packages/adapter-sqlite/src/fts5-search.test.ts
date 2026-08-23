@@ -127,6 +127,46 @@ describe("Fts5SearchIndex", () => {
     expect(result.value.hits.map((hit) => hit.pageId)).toEqual([makePageId(1)]);
   });
 
+  it("splits terms on internal punctuation instead of welding them", async () => {
+    // FTS5's tokenizer splits "AC/DC" into "ac" and "dc". A sanitizer that
+    // strips the slash instead of splitting on it searches for "acdc", which
+    // is indexed nowhere — and because terms are AND-ed, that one token takes
+    // the whole query to zero hits.
+    await idx.index(
+      makePage(1, "The design is based on the AC/DC 485 series railcar."),
+    );
+
+    const result = await idx.search({
+      query: "based on the AC/DC 485 series",
+      topK: 5,
+      vectorWeight: 0,
+      minScore: 0,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.hits).toHaveLength(1);
+  });
+
+  it("drops sub-token fragments too short to be searchable", async () => {
+    // "(K&T)" splits to "k" and "t". Both are below the minimum term length,
+    // so they must be dropped rather than welded into "kt".
+    await idx.index(
+      makePage(1, "Purchased for the Kentucky and Tennessee Railway (K&T)."),
+    );
+
+    const result = await idx.search({
+      query: "Kentucky and Tennessee Railway (K&T)",
+      topK: 5,
+      vectorWeight: 0,
+      minScore: 0,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.hits).toHaveLength(1);
+  });
+
   it("removeFromIndex() removes the page from results", async () => {
     const page = makePage(1, "The quick brown fox jumps over the lazy dog");
     await idx.index(page);
