@@ -735,7 +735,9 @@ describe("intakeSource", () => {
       id: newSourceRevisionId(),
       schemaVersion: 1,
       sourceId,
-      rawText: "# 141 R 1199\n\nA preserved SNCF steam locomotive.",
+      rawText:
+        "<!-- source: https://example.test/141_R_1199 -->\n" +
+        "# 141 R 1199\n\nA preserved SNCF steam locomotive.",
       contentHash: "a".repeat(64),
       byteSize: 48,
       fetchedAt: now,

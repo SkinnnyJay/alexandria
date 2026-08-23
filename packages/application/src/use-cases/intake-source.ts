@@ -126,13 +126,15 @@ function mergeSourceIds(
 /**
  * The document's own title: the first ATX heading, if it leads the text.
  *
- * Only a leading heading counts — a `#` further down is a section, not the
- * subject of the page.
+ * Blank lines and HTML comments are skipped, because provenance is commonly
+ * written above the title as a comment. Anything else ends the search — a `#`
+ * further down is a section heading, not the subject of the page.
  */
 function headingFromText(text: string): string | undefined {
   for (const line of text.slice(0, 2000).split("\n")) {
     const trimmed = line.trim();
     if (trimmed === "") continue;
+    if (trimmed.startsWith("<!--")) continue;
     const heading = /^#{1,2}\s+(.+)$/.exec(trimmed);
     return heading === null ? undefined : heading[1]?.trim() || undefined;
   }
