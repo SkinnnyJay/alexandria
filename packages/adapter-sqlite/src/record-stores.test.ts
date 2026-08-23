@@ -156,6 +156,79 @@ describe("SQLite record stores", () => {
   });
 });
 
+describe("bulk claim writes", () => {
+  let claims: SqliteClaimStore;
+
+  beforeEach(() => {
+    const db = new Database(":memory:");
+    runMigrations(db);
+    claims = new SqliteClaimStore(db);
+  });
+
+  const claim = (n: number, pageId: string) => ({
+    id: `clm_01AAAAAAAAAAAAAAAAAAAA${String(n).padStart(4, "0")}`,
+    schemaVersion: 1 as const,
+    pageId,
+    vaultPath: "pages/bulk.md",
+    statement: `A statement about gauge number ${n}.`,
+    polarity: "asserted" as const,
+    confidence: 0.5,
+    createdAt: "2026-01-01T00:00:00.000Z",
+  });
+
+  it("writes every claim and reports the count", async () => {
+    const pageId = newPageId();
+    const batch = Array.from({ length: 250 }, (_, i) => claim(i, pageId));
+
+    const result = await claims.upsertMany(batch);
+    expect(result).toMatchObject({ ok: true, value: { upserted: 250 } });
+
+    const listed = await claims.listByPage(pageId);
+    expect(listed.ok).toBe(true);
+    if (!listed.ok) return;
+    expect(listed.value).toHaveLength(250);
+  });
+
+  it("replaces on conflict rather than failing the batch", async () => {
+    const pageId = newPageId();
+    await claims.upsertMany([claim(1, pageId)]);
+    await claims.upsertMany([
+      { ...claim(1, pageId), statement: "Revised statement." },
+    ]);
+
+    const listed = await claims.listByPage(pageId);
+    expect(listed.ok).toBe(true);
+    if (!listed.ok) return;
+    expect(listed.value).toHaveLength(1);
+    expect(listed.value[0]?.statement).toBe("Revised statement.");
+  });
+
+  it("writes nothing when one row in the batch is bad", async () => {
+    // A transaction, so a mid-batch failure must not leave the first half
+    // committed — the librarian would then see a partially rewritten vault.
+    const pageId = newPageId();
+    const batch = [
+      claim(1, pageId),
+      claim(2, pageId),
+      // page_id is NOT NULL; this row cannot be written.
+      { ...claim(3, pageId), pageId: null as unknown as string },
+    ];
+
+    const result = await claims.upsertMany(batch);
+    expect(result.ok).toBe(false);
+
+    const listed = await claims.listByPage(pageId);
+    expect(listed.ok).toBe(true);
+    if (!listed.ok) return;
+    expect(listed.value).toHaveLength(0);
+  });
+
+  it("accepts an empty batch", async () => {
+    const result = await claims.upsertMany([]);
+    expect(result).toMatchObject({ ok: true, value: { upserted: 0 } });
+  });
+});
+
 describe("upgrading a database created before this schema", () => {
   /** The `patches` table exactly as an older Alexandria left it. */
   function legacyDb(): Database.Database {
