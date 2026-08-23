@@ -5,7 +5,11 @@
  */
 import type { Result } from "@alexandria/errors";
 import type { KnowledgePatch, ResearchRun } from "@alexandria/contracts";
-import type { PatchStorePort, ResearchPort, ResearchExperimentInput } from "../ports.js";
+import type {
+  PatchStorePort,
+  ResearchPort,
+  ResearchExperimentInput,
+} from "../ports.js";
 
 export interface RunExperimentPorts {
   research: ResearchPort;

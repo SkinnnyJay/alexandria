@@ -35,6 +35,13 @@ interface PinnedResponse {
   body: Buffer;
 }
 
+class SourceTooLargeError extends Error {
+  constructor(maxBytes: number) {
+    super(`Response body exceeds ${maxBytes} bytes`);
+    this.name = "SourceTooLargeError";
+  }
+}
+
 /**
  * Connect to pinnedIp while presenting the original Host / TLS SNI hostname.
  */
@@ -42,15 +49,12 @@ function pinnedRequest(
   targetUrl: string,
   pinnedIp: string,
   signal: AbortSignal,
+  maxBytes: number,
 ): Promise<PinnedResponse> {
   const parsed = new URL(targetUrl);
   const isHttps = parsed.protocol === "https:";
   const lib = isHttps ? https : http;
-  const port = parsed.port
-    ? Number(parsed.port)
-    : isHttps
-      ? 443
-      : 80;
+  const port = parsed.port ? Number(parsed.port) : isHttps ? 443 : 80;
 
   const headers: http.OutgoingHttpHeaders = {
     Host: parsed.host,
@@ -79,8 +83,28 @@ function pinnedRequest(
         setHost: false,
       },
       (res: IncomingMessage) => {
+        const contentLength = res.headers["content-length"];
+        const contentLengthText = Array.isArray(contentLength)
+          ? contentLength[0]
+          : contentLength;
+        const declaredLength = Number(contentLengthText);
+        if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+          const error = new SourceTooLargeError(maxBytes);
+          res.destroy(error);
+          reject(error);
+          return;
+        }
+
         const chunks: Buffer[] = [];
-        res.on("data", (c: Buffer) => chunks.push(c));
+        let bytesRead = 0;
+        res.on("data", (c: Buffer) => {
+          bytesRead += c.byteLength;
+          if (bytesRead > maxBytes) {
+            res.destroy(new SourceTooLargeError(maxBytes));
+            return;
+          }
+          chunks.push(c);
+        });
         res.on("end", () => {
           resolve({
             status: res.statusCode ?? 0,
@@ -135,15 +159,28 @@ export async function fetchText(
           currentUrl,
           resolved.value.pinnedIp,
           controller.signal,
+          maxBytes,
         );
       } catch (fetchErr) {
         const name = fetchErr instanceof Error ? fetchErr.name : "";
-        if (name === "AbortError") {
+        if (name === "SourceTooLargeError") {
           return err(
-            appError("NETWORK_TIMEOUT", `Request timed out after ${timeoutMs}ms`),
+            appError(
+              "SOURCE_TOO_LARGE",
+              `Response body exceeds ${maxBytes} bytes`,
+            ),
           );
         }
-        const msg = fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
+        if (name === "AbortError") {
+          return err(
+            appError(
+              "NETWORK_TIMEOUT",
+              `Request timed out after ${timeoutMs}ms`,
+            ),
+          );
+        }
+        const msg =
+          fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
         return err(appError("NETWORK_FETCH_FAILED", `Fetch error: ${msg}`));
       }
 
@@ -152,7 +189,10 @@ export async function fetchText(
         const locationStr = Array.isArray(location) ? location[0] : location;
         if (!locationStr) {
           return err(
-            appError("NETWORK_FETCH_FAILED", "Redirect with no Location header"),
+            appError(
+              "NETWORK_FETCH_FAILED",
+              "Redirect with no Location header",
+            ),
           );
         }
         let nextUrl: string;
@@ -160,7 +200,10 @@ export async function fetchText(
           nextUrl = new URL(locationStr, currentUrl).toString();
         } catch {
           return err(
-            appError("NETWORK_FETCH_FAILED", `Invalid redirect URL: ${locationStr}`),
+            appError(
+              "NETWORK_FETCH_FAILED",
+              `Invalid redirect URL: ${locationStr}`,
+            ),
           );
         }
         currentUrl = nextUrl;
@@ -191,7 +234,7 @@ export async function fetchText(
         : (contentTypeHeader ?? "text/plain");
 
       return ok({
-        text: resp.body.toString("utf8"),
+        text: resp.body.toString("utf-8"),
         contentType,
         finalUrl: currentUrl,
       });

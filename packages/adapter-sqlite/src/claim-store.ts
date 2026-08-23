@@ -19,9 +19,6 @@ interface ClaimRow {
   statement: string;
   polarity: string;
   confidence: number;
-  span_start: number | null;
-  span_end: number | null;
-  source_ids: string;
   created_at: string;
 }
 
@@ -72,7 +69,7 @@ export class SqliteClaimStore implements ClaimStorePort {
         .prepare("SELECT * FROM claims WHERE id = ?")
         .get(id) as ClaimRow | undefined;
       if (!row) {
-        return err(appError("INTERNAL_ERROR", `Claim not found: ${id}`));
+        return err(appError("CLAIM_NOT_FOUND", `Claim not found: ${id}`));
       }
       return ok(rowToClaim(row));
     } catch (e: unknown) {
@@ -99,7 +96,9 @@ export class SqliteClaimStore implements ClaimStorePort {
       return ok(rows.map(rowToClaim));
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("INTERNAL_ERROR", `Failed to list all claims: ${msg}`));
+      return err(
+        appError("INTERNAL_ERROR", `Failed to list all claims: ${msg}`),
+      );
     }
   }
 

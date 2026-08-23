@@ -14,22 +14,26 @@ function makeTestEmbedder(dimensions: number = TEST_DIMS): EmbeddingPort {
     model: "test-hash",
     algorithm: "hash-fnv1a",
     async embed(texts: string[]) {
-      return ok(
-        texts.map((text) => {
+      return ok({
+        vectors: texts.map((text) => {
           const vec = new Array<number>(dimensions).fill(0);
-          for (const token of text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)) {
+          for (const token of text
+            .toLowerCase()
+            .split(/[^a-z0-9]+/)
+            .filter(Boolean)) {
             let h = 2166136261;
             for (let i = 0; i < token.length; i++) {
               h ^= token.charCodeAt(i);
               h = Math.imul(h, 16777619);
             }
             h = h >>> 0;
-            vec[h % dimensions]! += (h & 1) === 0 ? 1 : -1;
+            const index = h % dimensions;
+            vec[index] = (vec[index] ?? 0) + ((h & 1) === 0 ? 1 : -1);
           }
           const norm = Math.sqrt(vec.reduce((s, x) => s + x * x, 0)) || 1;
           return vec.map((x) => x / norm);
         }),
-      );
+      });
     },
   };
 }
@@ -38,7 +42,10 @@ function makePageId(n: number): PageId {
   return `pg_01AAAAAAAAAAAAAAAAAAAAAA0${n}` as PageId;
 }
 
-function makePage(n: number, body: string = `This is the body of document ${n}.`): KnowledgePage {
+function makePage(
+  n: number,
+  body: string = `This is the body of document ${n}.`,
+): KnowledgePage {
   return {
     id: makePageId(n),
     kind: "concept",
@@ -103,6 +110,23 @@ describe("Fts5SearchIndex", () => {
     expect(result.value.hits).toHaveLength(0);
   });
 
+  it("searches natural-language questions without requiring stop words", async () => {
+    await idx.index(
+      makePage(1, "Alexandria stores knowledge in Git-backed Markdown."),
+    );
+
+    const result = await idx.search({
+      query: "What uses Git-backed Markdown?",
+      topK: 5,
+      vectorWeight: 0,
+      minScore: 0,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.hits.map((hit) => hit.pageId)).toEqual([makePageId(1)]);
+  });
+
   it("removeFromIndex() removes the page from results", async () => {
     const page = makePage(1, "The quick brown fox jumps over the lazy dog");
     await idx.index(page);
@@ -147,7 +171,10 @@ describe("Fts5SearchIndex", () => {
     const original = makePage(1, "Original content about cats");
     await idx.index(original);
 
-    const updated: KnowledgePage = { ...original, body: "Updated content about dogs" };
+    const updated: KnowledgePage = {
+      ...original,
+      body: "Updated content about dogs",
+    };
     await idx.index(updated);
 
     const catResult = await idx.search({
@@ -224,6 +251,28 @@ describe("Fts5SearchIndex", () => {
     if (!byKind.ok) return;
     expect(byKind.value.hits).toHaveLength(1);
     expect(byKind.value.hits[0]?.pageId).toBe(makePageId(1));
+  });
+
+  it("does not starve a lexical tag filter behind unrelated high-ranked pages", async () => {
+    for (let n = 1; n <= 60; n++) {
+      const page = makePage(n, "shared scalable retrieval topic");
+      page.tags = n === 60 ? ["target"] : ["other"];
+      await idx.index(page);
+    }
+
+    const result = await idx.search({
+      query: "shared retrieval",
+      topK: 1,
+      vectorWeight: 0,
+      minScore: 0,
+      tags: ["target"],
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.hits.map((hit) => hit.pageId)).toEqual([
+      makePageId(60),
+    ]);
   });
 
   it("clearAll removes orphans so reindex only has current pages", async () => {
@@ -321,7 +370,9 @@ describe("Fts5SearchIndex hybrid (enableVector)", () => {
   });
 
   it("vectorWeight 0 skips KNN and reports usedVector false", async () => {
-    await hybrid.index(makePage(1, "quantum entanglement superposition qubits"));
+    await hybrid.index(
+      makePage(1, "quantum entanglement superposition qubits"),
+    );
     const result = await hybrid.search({
       query: "quantum entanglement",
       topK: 5,
@@ -332,5 +383,28 @@ describe("Fts5SearchIndex hybrid (enableVector)", () => {
     if (!result.ok) return;
     expect(result.value.usedVector).toBe(false);
     expect(result.value.hits.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("applies hybrid tag filters before vector ranking without an arbitrary KNN window", async () => {
+    for (let n = 1; n <= 60; n++) {
+      const page = makePage(n, "shared vector retrieval topic");
+      page.tags = n === 60 ? ["target"] : ["other"];
+      expect((await hybrid.index(page)).ok).toBe(true);
+    }
+
+    const result = await hybrid.search({
+      query: "shared vector retrieval",
+      topK: 1,
+      vectorWeight: 1,
+      minScore: 0,
+      tags: ["target"],
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.usedVector).toBe(true);
+    expect(result.value.hits.map((hit) => hit.pageId)).toEqual([
+      makePageId(60),
+    ]);
   });
 });

@@ -8,7 +8,6 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createHash } from "node:crypto";
 import { createContainer } from "@alexandria/runtime";
 import {
   initVault,
@@ -17,11 +16,14 @@ import {
   searchAndAssemble,
   runLibrarian,
   syncIndex,
+  approveAndCommit,
+  answerQuestion,
 } from "@alexandria/application";
 import {
   SourceDescriptor,
   newPatchId,
   newPageId,
+  type PatchId,
 } from "@alexandria/contracts";
 import { createDefaultConfig } from "@alexandria/config";
 import type { AlexandriaConfig } from "@alexandria/config";
@@ -41,6 +43,14 @@ function makeConfig(vaultPath: string): AlexandriaConfig {
 describe("full-stack integration", () => {
   let vaultDir: string;
   let sourceFile: string;
+  let stagedPatchId: PatchId | undefined;
+  const containers: Awaited<ReturnType<typeof createContainer>>[] = [];
+
+  async function createTestContainer() {
+    const container = await createContainer(makeConfig(vaultDir));
+    containers.push(container);
+    return container;
+  }
 
   beforeAll(async () => {
     vaultDir = await mkdtemp(join(tmpdir(), "alex-integ-"));
@@ -53,12 +63,12 @@ describe("full-stack integration", () => {
   });
 
   afterAll(async () => {
+    await Promise.all(containers.map((container) => container.close()));
     await rm(vaultDir, { recursive: true });
   });
 
   it("vault:init creates a valid Git repository", async () => {
-    const config = makeConfig(vaultDir);
-    const container = await createContainer(config);
+    const container = await createTestContainer();
     const result = await initVault(vaultDir, { writer: container.writer });
     expect(result.ok).toBe(true);
 
@@ -68,7 +78,7 @@ describe("full-stack integration", () => {
 
   it("intake sources a local file and stages a patch", async () => {
     const config = makeConfig(vaultDir);
-    const container = await createContainer(config);
+    const container = await createTestContainer();
 
     const descriptor = SourceDescriptor.parse({
       kind: "file",
@@ -90,11 +100,11 @@ describe("full-stack integration", () => {
     expect(result.value.id).toMatch(/^kp_/);
     expect(result.value.state).toMatch(/staged|captured|normalized|analyzed/);
     expect(result.value.targetPath.length).toBeGreaterThan(0);
+    stagedPatchId = result.value.id;
   });
 
   it("index:rebuild indexes vault pages", async () => {
-    const config = makeConfig(vaultDir);
-    const container = await createContainer(config);
+    const container = await createTestContainer();
 
     const now = new Date().toISOString();
     const pageId = newPageId();
@@ -116,30 +126,23 @@ describe("full-stack integration", () => {
       "Alexandria is a Git-backed knowledge platform for AI agents.",
     ].join("\n");
 
-    const hash = createHash("sha256").update(content).digest("hex");
-
     const commitResult = await container.writer.commitPatch({
       id: newPatchId(),
       schemaVersion: 1,
       op: "create",
-      state: "validated",
+      state: "approved",
       phase: "wiki",
       targetPath: path,
       proposedContent: content,
-      diff: "",
       rationale: "integration seed",
       sourceIds: [],
       claimIds: [],
       createdAt: now,
       updatedAt: now,
-      stagingPath: `.tmp/${path}`,
-      contentHash: hash,
-      stagedAt: now,
     });
     expect(commitResult.ok).toBe(true);
 
     const rebuildResult = await syncIndex({
-      vault: container.vault,
       search: container.search,
     });
     expect(rebuildResult.ok).toBe(true);
@@ -148,8 +151,7 @@ describe("full-stack integration", () => {
   });
 
   it("search returns results for an indexed query", async () => {
-    const config = makeConfig(vaultDir);
-    const container = await createContainer(config);
+    const container = await createTestContainer();
 
     const result = await searchKnowledge(
       {
@@ -169,11 +171,15 @@ describe("full-stack integration", () => {
   });
 
   it("searchAndAssemble returns a cited context block", async () => {
-    const config = makeConfig(vaultDir);
-    const container = await createContainer(config);
+    const container = await createTestContainer();
 
     const result = await searchAndAssemble(
-      { query: "Git-backed knowledge", topK: 5, vectorWeight: 0.5, minScore: 0 },
+      {
+        query: "Git-backed knowledge",
+        topK: 5,
+        vectorWeight: 0.5,
+        minScore: 0,
+      },
       { search: container.search },
     );
 
@@ -186,8 +192,7 @@ describe("full-stack integration", () => {
   });
 
   it("librarian:run flags short pages as stubs", async () => {
-    const config = makeConfig(vaultDir);
-    const container = await createContainer(config);
+    const container = await createTestContainer();
 
     const result = await runLibrarian(
       {
@@ -202,5 +207,66 @@ describe("full-stack integration", () => {
     if (!result.ok) return;
 
     expect(result.value.candidatesFound).toBeGreaterThanOrEqual(1);
+  });
+
+  it("proves the full user story through commit, answer, and maintenance", async () => {
+    expect(stagedPatchId).toBeDefined();
+    if (stagedPatchId === undefined) {
+      throw new Error("Expected the intake story to stage a patch");
+    }
+    const container = await createTestContainer();
+    const approved = await approveAndCommit(
+      stagedPatchId,
+      "human",
+      "integration approval",
+      {
+        patches: container.patches,
+        writer: container.writer,
+        vault: container.vault,
+        search: container.search,
+        decisions: container.decisions,
+      },
+      { commit: true },
+    );
+    expect(approved.ok).toBe(true);
+    if (!approved.ok) return;
+    expect(approved.value.commit.status).toBe("committed");
+    if (approved.value.commit.status !== "committed") return;
+    expect(approved.value.commit.indexWarning).toBeUndefined();
+
+    const committedSearch = await searchKnowledge(
+      {
+        query: "Git-backed Markdown",
+        topK: 5,
+        vectorWeight: 0,
+        minScore: 0,
+      },
+      { search: container.search },
+    );
+    expect(committedSearch.ok).toBe(true);
+    if (!committedSearch.ok) return;
+    expect(committedSearch.value.hits.length).toBeGreaterThan(0);
+
+    const answer = await answerQuestion(
+      "What uses Git-backed Markdown?",
+      { search: container.search },
+      { topK: 5, vectorWeight: 0 },
+    );
+    expect(answer.ok).toBe(true);
+    if (!answer.ok) return;
+    expect(answer.value.answer).toContain("Git-backed");
+    expect(answer.value.citations.length).toBeGreaterThan(0);
+
+    const librarian = await runLibrarian(
+      {
+        vault: container.vault,
+        librarian: container.librarian,
+        patches: container.patches,
+      },
+      { dryRun: true, maxCandidates: 20 },
+    );
+    expect(librarian.ok).toBe(true);
+    if (!librarian.ok) return;
+    expect(librarian.value.patchesSaved).toBe(0);
   });
 });

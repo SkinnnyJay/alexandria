@@ -57,8 +57,7 @@ export async function runStep<TCtx, TIn, TOut>(
     try {
       result = await step.run(ctx, input);
     } catch (thrown) {
-      const message =
-        thrown instanceof Error ? thrown.message : String(thrown);
+      const message = thrown instanceof Error ? thrown.message : String(thrown);
       ctx.logger.error({ step: step.name, attempt, err: thrown }, "Step threw");
 
       const finishedAt = new Date().toISOString();
@@ -104,7 +103,15 @@ export async function runStep<TCtx, TIn, TOut>(
       let costUsd = 0;
       const out = result.value as unknown;
       if (out !== null && typeof out === "object" && "usage" in out) {
-        const usage = (out as { usage?: { inputTokens?: number; outputTokens?: number; estimatedCostUsd?: number } }).usage;
+        const usage = (
+          out as {
+            usage?: {
+              inputTokens?: number;
+              outputTokens?: number;
+              estimatedCostUsd?: number;
+            };
+          }
+        ).usage;
         if (usage) {
           tokensUsed = (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0);
           costUsd = usage.estimatedCostUsd ?? 0;

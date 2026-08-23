@@ -12,7 +12,7 @@ export default {
         path: "^(packages/(domain|contracts|errors))/",
       },
       to: {
-        path: "^packages/(application|workflow|policy|vault|intake|compiler|librarian|research|retrieval|session|config|observability|adapter-|plugin-sdk|evaluation)/",
+        path: "^packages/(application|workflow|policy|vault|intake|compiler|librarian|research|retrieval|config|observability|adapter-|plugin-sdk|evaluation)/",
       },
     },
 
@@ -27,7 +27,7 @@ export default {
         path: "^packages/(application|workflow|policy)/",
       },
       to: {
-        path: "^packages/(vault|intake|compiler|librarian|research|retrieval|session|config|observability|adapter-|plugin-sdk|evaluation)/",
+        path: "^packages/(vault|intake|compiler|librarian|research|retrieval|config|observability|adapter-|plugin-sdk|evaluation)/",
       },
     },
 
@@ -39,7 +39,7 @@ export default {
         "Infrastructure concerns must not leak into the domain service layer.",
       severity: "error",
       from: {
-        path: "^packages/(vault|intake|compiler|librarian|research|retrieval|session|config|observability)/",
+        path: "^packages/(vault|intake|compiler|librarian|research|retrieval|config|observability|evaluation|plugin-sdk)/",
       },
       to: {
         path: "^(packages/adapter-|apps/)",
@@ -58,7 +58,7 @@ export default {
         path: "^apps/",
       },
       to: {
-        path: "^packages/(domain|vault|intake|compiler|librarian|research|retrieval|session|adapter-)/",
+        path: "^packages/(domain|vault|intake|compiler|librarian|research|retrieval|adapter-)/",
       },
     },
 
@@ -66,6 +66,8 @@ export default {
     // (no forbidden rule — runtime is intentionally outside the ring model)
 
     // ── plugins: restricted to plugin-sdk and contracts only ───────────────
+    // No `plugins/` directory exists yet; this rule documents the intended
+    // boundary for future plugin directories.
     {
       name: "plugins-restricted",
       comment:
@@ -76,7 +78,7 @@ export default {
         path: "^plugins/",
       },
       to: {
-        path: "^packages/(application|workflow|policy|vault|intake|compiler|librarian|research|retrieval|session|adapter-|evaluation)/",
+        path: "^packages/(application|workflow|policy|vault|intake|compiler|librarian|research|retrieval|adapter-|evaluation)/",
       },
     },
 

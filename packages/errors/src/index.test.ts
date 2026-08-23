@@ -1,5 +1,14 @@
 import { describe, it, expect } from "vitest";
-import { ok, err, isOk, isErr, appError, mapResult, flatMapResult, unwrap } from "./index.js";
+import {
+  ok,
+  err,
+  isOk,
+  isErr,
+  appError,
+  mapResult,
+  flatMapResult,
+  unwrap,
+} from "./index.js";
 
 describe("Result<T>", () => {
   it("ok() marks result as successful", () => {
@@ -25,7 +34,7 @@ describe("Result<T>", () => {
   });
 
   it("appError includes details when provided", () => {
-    const e = appError("VAULT_NOT_FOUND", "no vault", { path: "/foo" });
+    const e = appError("VAULT_NOT_INITIALIZED", "no vault", { path: "/foo" });
     expect(e.details).toEqual({ path: "/foo" });
   });
 
@@ -46,7 +55,7 @@ describe("Result<T>", () => {
   });
 
   it("flatMapResult stops on error", () => {
-    const e = appError("VAULT_NOT_FOUND", "missing");
+    const e = appError("VAULT_NOT_INITIALIZED", "missing");
     const r = flatMapResult(err(e), (v: number) => ok(v + 1));
     expect(isErr(r)).toBe(true);
   });

@@ -11,6 +11,7 @@
   "include": ["src"],
   "references": [
     { "path": "../../packages/contracts" },
+    { "path": "../../packages/errors" },
     { "path": "../../packages/application" },
     { "path": "../../packages/config" },
     { "path": "../../packages/observability" },

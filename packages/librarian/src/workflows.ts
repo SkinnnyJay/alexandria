@@ -32,11 +32,11 @@ function buildUpdatePatch(
   page: KnowledgePage,
   body: string,
   rationale: string,
-  extraFrontmatter: Partial<KnowledgePage> = {},
+  overrides: Partial<KnowledgePage> = {},
 ): KnowledgePatch {
   const updated: KnowledgePage = {
     ...page,
-    ...extraFrontmatter,
+    ...overrides,
     body,
     updatedAt: new Date().toISOString(),
     wordCount: body.trim().split(/\s+/).filter(Boolean).length,
@@ -191,30 +191,12 @@ export const mergeDuplicatesWorkflow: MaintenanceWorkflow = {
   },
 };
 
-/**
- * @deprecated Contradiction detection is a vault-level pass via
- * `buildContradictionReviewPatch` in `contradiction.ts`. Kept as a no-op
- * so custom workflow registries that still reference it do not break.
- */
-export const resolveContradictionWorkflow: MaintenanceWorkflow = {
-  name: "librarian.resolve-contradiction",
-  handles: ["possible-contradiction"],
-  async run(): Promise<Result<KnowledgePatch | null>> {
-    return ok(null);
-  },
-};
-
 export const refreshSourceWorkflow: MaintenanceWorkflow = {
   name: "librarian.refresh-source",
-  handles: ["stale", "needs-refresh"],
+  handles: ["stale"],
   async run(candidate): Promise<Result<KnowledgePatch | null>> {
     const page = candidate.page;
-    if (
-      !candidate.reasons.includes("stale") &&
-      !candidate.reasons.includes("needs-refresh")
-    ) {
-      return ok(null);
-    }
+    if (!candidate.reasons.includes("stale")) return ok(null);
     if (page.body.includes("source refresh recommended")) return ok(null);
 
     const notice =
@@ -229,10 +211,32 @@ export const refreshSourceWorkflow: MaintenanceWorkflow = {
   },
 };
 
+export const splitLongPageWorkflow: MaintenanceWorkflow = {
+  name: "librarian.split-long-page",
+  handles: ["too-long"],
+  async run(candidate): Promise<Result<KnowledgePatch | null>> {
+    const page = candidate.page;
+    if (!candidate.reasons.includes("too-long")) return ok(null);
+    if (page.body.includes("consider splitting")) return ok(null);
+
+    const notice =
+      `\n\n> **Librarian note:** This page is ${page.wordCount} words — ` +
+      "consider splitting it into focused pages.";
+    return ok(
+      buildUpdatePatch(
+        page,
+        `${page.body}${notice}`,
+        `Flagged ${page.wordCount}-word page for human split review`,
+      ),
+    );
+  },
+};
+
 export const builtinWorkflows: MaintenanceWorkflow[] = [
   tagNormalizerWorkflow,
   stubExpanderWorkflow,
   verifyPageWorkflow,
   mergeDuplicatesWorkflow,
   refreshSourceWorkflow,
+  splitLongPageWorkflow,
 ];

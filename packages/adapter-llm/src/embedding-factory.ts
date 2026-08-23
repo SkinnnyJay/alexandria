@@ -5,10 +5,8 @@
  */
 import type { AlexandriaConfig } from "@alexandria/config";
 import type { EmbeddingPort } from "@alexandria/application";
-import {
-  createHashEmbedding,
-  HASH_EMBEDDING_DIMENSIONS,
-} from "./hash-embedding.js";
+import { DEFAULT_HASH_EMBEDDING_DIMENSIONS } from "@alexandria/domain";
+import { createHashEmbedding } from "./hash-embedding.js";
 import { createOpenAiEmbedding } from "./openai-embedding.js";
 
 /**
@@ -23,7 +21,7 @@ export function createEmbeddingPort(
   switch (search.embeddingProvider) {
     case "hash":
       return createHashEmbedding(
-        dimensions > 0 ? dimensions : HASH_EMBEDDING_DIMENSIONS,
+        dimensions > 0 ? dimensions : DEFAULT_HASH_EMBEDDING_DIMENSIONS,
       );
     case "openai":
       return createOpenAiEmbedding({

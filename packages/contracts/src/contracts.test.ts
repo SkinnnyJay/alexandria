@@ -3,11 +3,49 @@ import { KnowledgePageSchema } from "./page.js";
 import { KnowledgePatchSchema } from "./patch.js";
 import { WorkflowRunSchema } from "./workflow.js";
 import { SessionSchema } from "./session.js";
-import { EvaluationResultSchema } from "./evaluation.js";
+import { EvalMetric, EvaluationResultSchema } from "./evaluation.js";
 import { PluginManifest } from "./plugin.js";
-import { newPageId, newPatchId, newWorkflowRunId, newSessionId, newEvalResultId } from "@alexandria/domain";
+import { RetrievalQuery } from "./retrieval.js";
+import {
+  newPageId,
+  newPatchId,
+  newWorkflowRunId,
+  newSessionId,
+  newEvalResultId,
+} from "@alexandria/domain";
+import {
+  MAX_SEARCH_FILTER_VALUES,
+  MAX_SEARCH_QUERY_CHARS,
+  MAX_SEARCH_TAG_CHARS,
+  MAX_SEARCH_TOP_K,
+} from "@alexandria/domain";
 
-function now() { return new Date().toISOString(); }
+describe("RetrievalQuery bounds", () => {
+  it("rejects oversized query and metadata filters", () => {
+    expect(() =>
+      RetrievalQuery.parse({ query: "x".repeat(MAX_SEARCH_QUERY_CHARS + 1) }),
+    ).toThrow();
+    expect(() =>
+      RetrievalQuery.parse({ query: "ok", topK: MAX_SEARCH_TOP_K + 1 }),
+    ).toThrow();
+    expect(() =>
+      RetrievalQuery.parse({
+        query: "ok",
+        tags: Array.from({ length: MAX_SEARCH_FILTER_VALUES + 1 }, () => "tag"),
+      }),
+    ).toThrow();
+    expect(() =>
+      RetrievalQuery.parse({
+        query: "ok",
+        tags: ["x".repeat(MAX_SEARCH_TAG_CHARS + 1)],
+      }),
+    ).toThrow();
+  });
+});
+
+function now() {
+  return new Date().toISOString();
+}
 
 describe("KnowledgePage round-trip", () => {
   it("parses a valid page", () => {
@@ -32,12 +70,34 @@ describe("KnowledgePage round-trip", () => {
   });
 
   it("rejects invalid pageKind", () => {
-    const raw = { id: newPageId(), kind: "invalid", status: "published", title: "X", createdAt: now(), updatedAt: now(), vaultPath: "x.md", schemaVersion: 1, body: "", wordCount: 0 };
+    const raw = {
+      id: newPageId(),
+      kind: "invalid",
+      status: "published",
+      title: "X",
+      createdAt: now(),
+      updatedAt: now(),
+      vaultPath: "x.md",
+      schemaVersion: 1,
+      body: "",
+      wordCount: 0,
+    };
     expect(() => KnowledgePageSchema.parse(raw)).toThrow();
   });
 
   it("rejects empty title", () => {
-    const raw = { id: newPageId(), kind: "concept", status: "published", title: "", createdAt: now(), updatedAt: now(), vaultPath: "x.md", schemaVersion: 1, body: "", wordCount: 0 };
+    const raw = {
+      id: newPageId(),
+      kind: "concept",
+      status: "published",
+      title: "",
+      createdAt: now(),
+      updatedAt: now(),
+      vaultPath: "x.md",
+      schemaVersion: 1,
+      body: "",
+      wordCount: 0,
+    };
     expect(() => KnowledgePageSchema.parse(raw)).toThrow();
   });
 });
@@ -58,7 +118,7 @@ describe("KnowledgePatch round-trip", () => {
     };
     const parsed = KnowledgePatchSchema.parse(raw);
     expect(parsed.op).toBe("create");
-    expect(parsed.diff).toBe(""); // default
+    expect(parsed.sourceIds).toEqual([]); // default
   });
 });
 
@@ -98,7 +158,13 @@ describe("EvaluationResult round-trip", () => {
       schemaVersion: 1 as const,
       suite: "retrieval" as const,
       label: "Retrieval baseline",
-      metrics: [{ name: "precision@8", value: 0.72, higherIsBetter: true, threshold: 0.6, passed: true }],
+      metrics: [
+        {
+          name: "precision@8",
+          value: 0.72,
+          gate: { threshold: 0.6, direction: "at-least", passed: true },
+        },
+      ],
       passed: true,
       evaluatedAt: now(),
       durationMs: 1234,
@@ -108,8 +174,37 @@ describe("EvaluationResult round-trip", () => {
   });
 
   it("rejects empty metrics", () => {
-    const raw = { id: newEvalResultId(), schemaVersion: 1, suite: "retrieval", label: "x", metrics: [], passed: true, evaluatedAt: now(), durationMs: 0 };
+    const raw = {
+      id: newEvalResultId(),
+      schemaVersion: 1,
+      suite: "retrieval",
+      label: "x",
+      metrics: [],
+      passed: true,
+      evaluatedAt: now(),
+      durationMs: 0,
+    };
     expect(() => EvaluationResultSchema.parse(raw)).toThrow();
+  });
+
+  it("rejects a partial gate: a threshold with no verdict", () => {
+    expect(() =>
+      EvalMetric.parse({
+        name: "latency_ms",
+        value: 120,
+        gate: { threshold: 100, direction: "at-most" },
+      }),
+    ).toThrow();
+  });
+
+  it("rejects a partial gate: a verdict with no threshold", () => {
+    expect(() =>
+      EvalMetric.parse({
+        name: "latency_ms",
+        value: 120,
+        gate: { passed: true },
+      }),
+    ).toThrow();
   });
 });
 
@@ -124,12 +219,17 @@ describe("PluginManifest round-trip", () => {
       description: "Fetches web pages as knowledge sources",
     };
     const parsed = PluginManifest.parse(raw);
-    expect(parsed.hooks).toEqual([]);
     expect(parsed.capabilities).toContain("network");
   });
 
   it("rejects invalid scoped ID", () => {
-    const raw = { id: "not-scoped", version: "1.0.0", category: "source-adapter", tier: "in-process", description: "x" };
+    const raw = {
+      id: "not-scoped",
+      version: "1.0.0",
+      category: "source-adapter",
+      tier: "in-process",
+      description: "x",
+    };
     expect(() => PluginManifest.parse(raw)).toThrow();
   });
 });

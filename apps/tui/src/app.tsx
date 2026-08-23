@@ -28,6 +28,7 @@ export function App({ search, answer }: AppProps): React.ReactElement {
   const [hits, setHits] = useState<RetrievalHit[]>([]);
   const [answerView, setAnswerView] = useState<AnswerView | null>(null);
   const [status, setStatus] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useInput((input, key) => {
@@ -40,19 +41,22 @@ export function App({ search, answer }: AppProps): React.ReactElement {
       setMode("input");
       setAnswerView(null);
       setStatus("");
+      setError(null);
       return;
     }
     if (mode === "results" && input === "a" && query.trim().length > 0) {
       void (async () => {
         setBusy(true);
         setStatus("Answering…");
+        setError(null);
         try {
           const view = await answer(query.trim());
           setAnswerView(view);
           setMode("answer");
           setStatus("");
         } catch (e) {
-          setStatus(e instanceof Error ? e.message : String(e));
+          setStatus("");
+          setError(e instanceof Error ? e.message : String(e));
         } finally {
           setBusy(false);
         }
@@ -65,14 +69,20 @@ export function App({ search, answer }: AppProps): React.ReactElement {
     if (q.length === 0) return;
     setBusy(true);
     setStatus("Searching…");
+    setError(null);
     setAnswerView(null);
     try {
       const results = await search(q);
       setHits(results);
       setMode("results");
-      setStatus(results.length === 0 ? "No results." : `${results.length} hit(s). Press a for answer, Esc to edit.`);
+      setStatus(
+        results.length === 0
+          ? "No results."
+          : `${results.length} hit(s). Press a for answer, Esc to edit.`,
+      );
     } catch (e) {
-      setStatus(e instanceof Error ? e.message : String(e));
+      setStatus("");
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
@@ -100,6 +110,11 @@ export function App({ search, answer }: AppProps): React.ReactElement {
       {status.length > 0 ? (
         <Box marginTop={1}>
           <Text dimColor>{status}</Text>
+        </Box>
+      ) : null}
+      {error !== null ? (
+        <Box marginTop={1}>
+          <Text color="red">✗ {error}</Text>
         </Box>
       ) : null}
       {mode === "results" || mode === "answer" ? (

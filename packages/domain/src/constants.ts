@@ -25,11 +25,47 @@ export const MAX_SEARCH_TOP_K = 100;
 /** Max characters of a search query that will be embedded / matched. */
 export const MAX_SEARCH_QUERY_CHARS = 4_096;
 
+/** Maximum metadata values accepted by a single retrieval filter. */
+export const MAX_SEARCH_FILTER_VALUES = 16;
+
+/** Maximum characters in one retrieval tag filter. */
+export const MAX_SEARCH_TAG_CHARS = 128;
+
 /** Default vector weight for hybrid search (0 = lexical, 1 = vector). */
 export const DEFAULT_VECTOR_WEIGHT = 0.5;
 
+/** Default dimensions for the deterministic offline embedding provider. */
+export const DEFAULT_HASH_EMBEDDING_DIMENSIONS = 384;
+
+/** Maximum characters included when indexing a page embedding. */
+export const MAX_EMBEDDING_INPUT_CHARS = 4_000;
+
+/** Maximum WebSocket message payload accepted by the transport. */
+export const MAX_WS_PAYLOAD_BYTES = 64 * 1024;
+
 /** Default max bytes for source acquisition. */
 export const DEFAULT_MAX_SOURCE_BYTES = 2 * 1024 * 1024;
+
+/**
+ * Most source text a compiled page will carry, in characters.
+ *
+ * A source may be up to `DEFAULT_MAX_SOURCE_BYTES`; embedding all of it in a
+ * page would put a 2 MB Markdown file in Git, index it whole into FTS5, and
+ * leave the librarian flagging it `too-long` forever. Roughly
+ * `LONG_PAGE_WORD_THRESHOLD` words at ~6 characters each, so a full page sits
+ * just under the "too long" line rather than past it.
+ */
+export const MAX_PAGE_SOURCE_CHARS = 30_000;
+
+/**
+ * Most claims the deterministic compiler will extract from one source.
+ *
+ * Extraction takes the opening sentence of each 500-word chunk, so a 1 MB
+ * document yields ~400 of them — a numbered list that is no longer a summary,
+ * and 400 ids in the page's frontmatter. The claims are a digest; the full
+ * text is in the page body and the source revision.
+ */
+export const MAX_CLAIMS_PER_PAGE = 50;
 
 /** Default network fetch timeout. */
 export const DEFAULT_FETCH_TIMEOUT_MS = 15_000;

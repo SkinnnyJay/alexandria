@@ -8,14 +8,30 @@ import React from "react";
 import { render } from "ink";
 import { resolve } from "node:path";
 import { initLogger } from "@alexandria/observability";
-import { tryLoadConfig, createDefaultConfig, loadEnv } from "@alexandria/config";
-import type { AlexandriaConfig } from "@alexandria/config";
 import {
-  searchKnowledge,
-  answerQuestion,
-} from "@alexandria/application";
-import { createContainer, withSession, isMainModule } from "@alexandria/runtime";
+  tryLoadConfig,
+  createDefaultConfig,
+  loadEnv,
+  assertLlmKeysPresent,
+} from "@alexandria/config";
+import type { AlexandriaConfig } from "@alexandria/config";
+import { searchKnowledge, answerQuestion } from "@alexandria/application";
+import {
+  createContainer,
+  withSession,
+  isMainModule,
+} from "@alexandria/runtime";
+import type { AppError } from "@alexandria/errors";
 import { App } from "./app.js";
+
+/**
+ * The Ink callbacks are promise-based, so a failure has to be thrown — but
+ * flattening to `error.message` loses the code, and the code is the only part
+ * that tells the reader whether to retry or fix their config.
+ */
+function appErrorToThrown(error: AppError): Error {
+  return new Error(`[${error.code}] ${error.message}`);
+}
 
 export { App } from "./app.js";
 
@@ -25,18 +41,20 @@ function resolveConfig(): AlexandriaConfig {
   const base =
     tryLoadConfig(searchDir) ??
     createDefaultConfig(env.ALEX_VAULT ?? searchDir);
-  if (env.ALEX_VAULT) {
-    return {
-      ...base,
-      vault: { ...base.vault, path: resolve(env.ALEX_VAULT) },
-    };
-  }
-  return base;
+  const config = env.ALEX_VAULT
+    ? { ...base, vault: { ...base.vault, path: resolve(env.ALEX_VAULT) } }
+    : base;
+  // Fail closed on a missing provider key, matching the other transports.
+  assertLlmKeysPresent(config, env);
+  return config;
 }
 
 async function main(): Promise<void> {
+  // "warn" until config is read: the TUI owns the terminal, so anything
+  // chattier than a warning would corrupt the rendering before Ink starts.
   initLogger({ level: "warn", name: "alex-tui" });
   const config = resolveConfig();
+  initLogger({ level: config.logLevel });
   const container = await createContainer(config);
 
   const search = async (query: string) => {
@@ -56,7 +74,7 @@ async function main(): Promise<void> {
           { search: container.search },
         ),
     );
-    if (!result.ok) throw new Error(result.error.message);
+    if (!result.ok) throw appErrorToThrown(result.error);
     return result.value.hits;
   };
 
@@ -80,7 +98,7 @@ async function main(): Promise<void> {
           { model: config.llm.model },
         ),
     );
-    if (!result.ok) throw new Error(result.error.message);
+    if (!result.ok) throw appErrorToThrown(result.error);
     return {
       answer: result.value.answer,
       citations: result.value.citations,
@@ -88,7 +106,13 @@ async function main(): Promise<void> {
     };
   };
 
-  render(<App search={search} answer={answer} />);
+  const tui = render(<App search={search} answer={answer} />);
+  try {
+    await tui.waitUntilExit();
+  } finally {
+    tui.cleanup();
+    await container.close();
+  }
 }
 
 if (isMainModule(import.meta.url)) {

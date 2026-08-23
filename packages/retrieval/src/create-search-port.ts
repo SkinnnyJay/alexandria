@@ -11,10 +11,7 @@ import type {
   RetrievalQuery,
   AssembledContext,
 } from "@alexandria/contracts";
-import type {
-  KnowledgeVaultPort,
-  SearchPort,
-} from "@alexandria/application";
+import type { KnowledgeVaultPort, SearchPort } from "@alexandria/application";
 import type { Result } from "@alexandria/errors";
 import { ok, err, appError } from "@alexandria/errors";
 import { VaultPath as VaultPathZod } from "@alexandria/domain";

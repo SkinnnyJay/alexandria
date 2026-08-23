@@ -1,12 +1,13 @@
 /**
  * approveAndCommit: approve a staged patch then commit (single use-case for transports).
  *
- * If approve succeeds and commit fails, returns ok with committed:false so callers
- * can surface partial failure without rolling back the approval.
+ * If approve succeeds the Result is ok; the `commit` tag then says whether the
+ * commit landed, was never requested, or was attempted and failed. A failed
+ * commit does not roll back the approval.
  *
  * @packageDocumentation
  */
-import type { Result } from "@alexandria/errors";
+import type { AppError, Result } from "@alexandria/errors";
 import { ok } from "@alexandria/errors";
 import type { Decision } from "@alexandria/contracts";
 import type { PatchId, SessionId } from "@alexandria/domain";
@@ -28,29 +29,30 @@ export interface ApproveAndCommitPorts {
   decisions?: DecisionStorePort;
 }
 
-export type ApproveAndCommitResult =
-  | {
-      approved: true;
-      committed: true;
-      decision: Decision;
-      commitSha: string;
-      indexWarning?: string;
-    }
-  | {
-      approved: true;
-      committed: false;
-      decision: Decision;
-      commitError: string;
-    };
+export type ApproveAndCommitOutcome =
+  | { status: "committed"; commitSha: string; indexWarning?: string }
+  | { status: "skipped" }
+  | { status: "failed"; error: AppError };
+
+export interface ApproveAndCommitResult {
+  decision: Decision;
+  commit: ApproveAndCommitOutcome;
+}
 
 export async function approveAndCommit(
   id: PatchId,
   actor: "human" | "policy",
   reason: string,
   ports: ApproveAndCommitPorts,
-  options: { sessionId?: SessionId; commit?: boolean } = {},
+  options: {
+    sessionId?: SessionId;
+    commit?: boolean;
+    /** Recorded on the Decision when `actor` is "policy". */
+    policyRule?: string;
+  } = {},
 ): Promise<Result<ApproveAndCommitResult>> {
   const shouldCommit = options.commit !== false;
+  const decisions = ports.decisions;
 
   const approveResult = await approvePatch(
     id,
@@ -58,21 +60,25 @@ export async function approveAndCommit(
     reason,
     {
       patches: ports.patches,
-      ...(ports.decisions !== undefined
-        ? { saveDecision: (d) => ports.decisions!.save(d) }
+      ...(decisions !== undefined
+        ? { saveDecision: (d) => decisions.save(d) }
         : {}),
     },
-    options.sessionId !== undefined ? { sessionId: options.sessionId } : {},
+    {
+      ...(options.sessionId !== undefined
+        ? { sessionId: options.sessionId }
+        : {}),
+      ...(options.policyRule !== undefined
+        ? { policyRule: options.policyRule }
+        : {}),
+    },
   );
   if (!approveResult.ok) return approveResult;
 
+  const decision = approveResult.value;
+
   if (!shouldCommit) {
-    return ok({
-      approved: true,
-      committed: false,
-      decision: approveResult.value,
-      commitError: "commit skipped",
-    });
+    return ok({ decision, commit: { status: "skipped" } });
   }
 
   const commitResult = await commitPatch(id, {
@@ -84,20 +90,19 @@ export async function approveAndCommit(
 
   if (!commitResult.ok) {
     return ok({
-      approved: true,
-      committed: false,
-      decision: approveResult.value,
-      commitError: commitResult.error.message,
+      decision,
+      commit: { status: "failed", error: commitResult.error },
     });
   }
 
   return ok({
-    approved: true,
-    committed: true,
-    decision: approveResult.value,
-    commitSha: commitResult.value.commitSha,
-    ...(commitResult.value.indexWarning !== undefined
-      ? { indexWarning: commitResult.value.indexWarning }
-      : {}),
+    decision,
+    commit: {
+      status: "committed",
+      commitSha: commitResult.value.commitSha,
+      ...(commitResult.value.indexWarning !== undefined
+        ? { indexWarning: commitResult.value.indexWarning }
+        : {}),
+    },
   });
 }

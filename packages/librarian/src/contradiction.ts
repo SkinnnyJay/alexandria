@@ -10,7 +10,7 @@ import { KnowledgePatchSchema } from "@alexandria/contracts";
 import { newPageId, newPatchId } from "@alexandria/domain";
 import { serializePage } from "@alexandria/vault";
 
-const CONTRADICTION_REVIEW_PATH = "reviews/contradictions.md";
+export const CONTRADICTION_REVIEW_PATH = "reviews/contradictions.md";
 const MAX_SENTENCES_PER_PAGE = 30;
 const MAX_CONFLICTS_IN_REVIEW = 50;
 const MIN_SENTENCE_LEN = 40;
@@ -147,8 +147,7 @@ function pairKey(a: ClaimSentence, b: ClaimSentence): string {
  */
 export function detectConflictPairs(pages: KnowledgePage[]): ConflictPair[] {
   const eligible = pages.filter(
-    (p) =>
-      p.status !== "archived" && p.vaultPath !== CONTRADICTION_REVIEW_PATH,
+    (p) => p.status !== "archived" && p.vaultPath !== CONTRADICTION_REVIEW_PATH,
   );
 
   type Indexed = { sentences: ClaimSentence[] };
@@ -172,7 +171,9 @@ export function detectConflictPairs(pages: KnowledgePage[]): ConflictPair[] {
           const tokensB = tokenize(b.text);
           const score = jaccard(tokensA, tokensB);
           if (score < JACCARD_THRESHOLD) continue;
-          if (sharedContentCount(tokensA, tokensB) < MIN_SHARED_CONTENT_TOKENS) {
+          if (
+            sharedContentCount(tokensA, tokensB) < MIN_SHARED_CONTENT_TOKENS
+          ) {
             continue;
           }
           conflicts.push({ a, b, jaccard: score });

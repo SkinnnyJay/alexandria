@@ -1,10 +1,28 @@
 import { describe, it, expect } from "vitest";
 import {
-  SourceId, newSourceId,
-  PageId, newPageId,
-  PatchId, newPatchId,
+  ClaimId,
+  DecisionId,
+  EvalResultId,
+  EvidenceId,
+  newClaimId,
+  newDecisionId,
+  newEvalResultId,
+  newEvidenceId,
+  SourceId,
+  newSourceId,
+  newSourceRevisionId,
+  PageId,
+  newPageId,
+  PatchId,
+  newPatchId,
+  newResearchRunId,
   SessionId,
+  newSessionId,
   VaultPath,
+  WorkflowRunId,
+  newWorkflowRunId,
+  ResearchRunId,
+  SourceRevisionId,
 } from "./index.js";
 
 describe("ID schemas", () => {
@@ -42,8 +60,25 @@ describe("ID schemas", () => {
     const ids = Array.from({ length: 5 }, () => newPageId());
     for (let i = 1; i < ids.length; i++) {
       // ULIDs are lexicographically sortable
-      expect(ids[i]! >= ids[i - 1]!).toBe(true);
+      const current = ids[i];
+      const previous = ids[i - 1];
+      expect(current).toBeDefined();
+      expect(previous).toBeDefined();
+      expect((current ?? "") >= (previous ?? "")).toBe(true);
     }
+  });
+
+  it.each([
+    ["source revision", SourceRevisionId, newSourceRevisionId],
+    ["evidence", EvidenceId, newEvidenceId],
+    ["claim", ClaimId, newClaimId],
+    ["workflow run", WorkflowRunId, newWorkflowRunId],
+    ["research run", ResearchRunId, newResearchRunId],
+    ["session", SessionId, newSessionId],
+    ["decision", DecisionId, newDecisionId],
+    ["evaluation", EvalResultId, newEvalResultId],
+  ] as const)("generates a valid %s ID", (_name, schema, create) => {
+    expect(schema.safeParse(create()).success).toBe(true);
   });
 });
 

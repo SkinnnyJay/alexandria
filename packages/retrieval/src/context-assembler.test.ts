@@ -19,7 +19,10 @@ function makeHit(n: number, score: number = 1 - n * 0.1): RetrievalHit {
   };
 }
 
-function makePage(n: number, body: string = `Body of page ${n}.`): KnowledgePage {
+function makePage(
+  n: number,
+  body: string = `Body of page ${n}.`,
+): KnowledgePage {
   return {
     id: makePageId(n) as PageId,
     kind: "concept",

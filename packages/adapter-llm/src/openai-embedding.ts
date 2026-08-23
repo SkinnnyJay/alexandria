@@ -9,7 +9,7 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { embedMany } from "ai";
 import { ok, err, appError } from "@alexandria/errors";
 import type { Result } from "@alexandria/errors";
-import type { EmbeddingPort } from "@alexandria/application";
+import type { EmbeddingPort, EmbeddingBatch } from "@alexandria/application";
 
 export interface OpenAiEmbeddingOptions {
   model: string;
@@ -34,8 +34,8 @@ export function createOpenAiEmbedding(
     dimensions,
     model,
     algorithm: "openai",
-    async embed(texts: string[]): Promise<Result<number[][]>> {
-      if (texts.length === 0) return ok([]);
+    async embed(texts: string[]): Promise<Result<EmbeddingBatch>> {
+      if (texts.length === 0) return ok({ vectors: [] });
       try {
         const result = await embedMany({
           model: openai.embedding(model),
@@ -48,7 +48,14 @@ export function createOpenAiEmbedding(
           if (v.length > dimensions) return [...v].slice(0, dimensions);
           return [...v, ...new Array(dimensions - v.length).fill(0)];
         });
-        return ok(vectors);
+        // Reported by the provider, not estimated from input length.
+        const tokens = result.usage?.tokens;
+        return ok({
+          vectors,
+          ...(typeof tokens === "number" && Number.isFinite(tokens)
+            ? { tokens }
+            : {}),
+        });
       } catch (e: unknown) {
         const msg = e instanceof Error ? e.message : String(e);
         return err(

@@ -11,15 +11,16 @@ import {
   DEFAULT_LIBRARIAN_MAX_CANDIDATES,
 } from "@alexandria/domain";
 
+import { CONTRADICTION_REVIEW_PATH } from "./contradiction.js";
+
 export type MaintenanceReason =
-  | "stale"            // not updated in N days
-  | "no-sources"       // no sourceIds
-  | "no-tags"          // untagged
-  | "too-short"        // body < threshold words
-  | "too-long"         // body > threshold words, may need splitting
-  | "duplicate-title"  // another page has same or very similar title
-  | "no-claims"        // claimIds is empty
-  | "needs-refresh";   // explicitly marked for refresh
+  | "stale" // not updated in N days
+  | "no-sources" // no sourceIds
+  | "no-tags" // untagged
+  | "too-short" // body < threshold words
+  | "too-long" // body > threshold words, may need splitting
+  | "duplicate-title" // another page has same or very similar title
+  | "no-claims"; // claimIds is empty
 
 export interface MaintenanceCandidate {
   page: KnowledgePage;
@@ -63,6 +64,12 @@ export function selectMaintenanceCandidates(
 
   for (const page of pages) {
     if (page.status === "archived") continue;
+    // The contradiction review page is the librarian's own bookkeeping, not
+    // knowledge to maintain. Left in, it is always a candidate (it has no
+    // sources and no claims by construction), and the maintenance patch it
+    // attracts collides with the review patch generated in the same pass —
+    // two patches for one path, where the second reverts the first.
+    if (page.vaultPath === CONTRADICTION_REVIEW_PATH) continue;
 
     const reasons: MaintenanceReason[] = [];
     let priority = 0;

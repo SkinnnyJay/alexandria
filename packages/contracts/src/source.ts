@@ -5,20 +5,16 @@
  * @packageDocumentation
  */
 import { z } from "zod";
-import {
-  SourceId,
-  SourceRevisionId,
-  EvidenceId,
-} from "@alexandria/domain";
+import { SourceId, SourceRevisionId, EvidenceId } from "@alexandria/domain";
 import { TrustLevel as TrustLevelEnum } from "@alexandria/domain";
 
 export const SourceKind = z.enum([
-  "url",         // web page
-  "file",        // local or git-tracked file
-  "repository",  // git repository
-  "pdf",         // PDF document
-  "youtube",     // YouTube video
-  "api",         // programmatic API response
+  "url", // web page
+  "file", // local or git-tracked file
+  "repository", // git repository
+  "pdf", // PDF document
+  "youtube", // YouTube video
+  "api", // programmatic API response
 ]);
 export type SourceKind = z.infer<typeof SourceKind>;
 

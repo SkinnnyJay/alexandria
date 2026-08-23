@@ -11,12 +11,21 @@ export type Logger = pino.Logger;
 let _root: pino.Logger | undefined;
 
 /** Initialize the root logger (call once at process startup) */
-export function initLogger(options: {
-  level?: string;
-  name?: string;
-  pretty?: boolean;
-} = {}): pino.Logger {
+export function initLogger(
+  options: {
+    level?: string;
+    name?: string;
+    pretty?: boolean;
+  } = {},
+): pino.Logger {
   const { level = "info", name = "alexandria", pretty = false } = options;
+
+  // Package modules create child loggers at import time. Reconfigure that shared
+  // root instead of replacing it, otherwise existing children retain stale levels.
+  if (_root !== undefined) {
+    _root.level = level;
+    return _root;
+  }
 
   const opts: pino.LoggerOptions = { name, level };
   if (pretty) {
@@ -28,6 +37,17 @@ export function initLogger(options: {
   _root = pino(opts);
 
   return _root;
+}
+
+/**
+ * Whether `initLogger` has already run.
+ *
+ * Lets a caller that would otherwise apply a *default* level (e.g. the
+ * composition root applying `config.logLevel`) avoid overriding a level a
+ * transport already set deliberately from a `--log-level` flag.
+ */
+export function isLoggerInitialized(): boolean {
+  return _root !== undefined;
 }
 
 /** Get or lazily initialize the root logger */

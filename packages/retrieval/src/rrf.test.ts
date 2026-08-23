@@ -39,18 +39,20 @@ describe("fuseRankedLists", () => {
     const vector: { id: string; rank: number }[] = [];
     const scores = fuseRankedLists(lexical, vector, 0.5);
     // vector fallback rank = 0 + 1 = 1, same as lexical rank
-    const aScore = scores.get("a")!;
+    const aScore = scores.get("a");
+    expect(aScore).toBeDefined();
     const expected = 0.5 * rrfScore(1) + 0.5 * rrfScore(1);
-    expect(aScore).toBeCloseTo(expected);
+    expect(aScore ?? 0).toBeCloseTo(expected);
   });
 
   it("items only in vector list use lexical fallback rank", () => {
     const lexical: { id: string; rank: number }[] = [];
     const vector = [{ id: "b", rank: 1 }];
     const scores = fuseRankedLists(lexical, vector, 0.5);
-    const bScore = scores.get("b")!;
+    const bScore = scores.get("b");
+    expect(bScore).toBeDefined();
     const expected = 0.5 * rrfScore(1) + 0.5 * rrfScore(1);
-    expect(bScore).toBeCloseTo(expected);
+    expect(bScore ?? 0).toBeCloseTo(expected);
   });
 
   it("vectorWeight=0 uses only lexical scores", () => {
@@ -64,7 +66,11 @@ describe("fuseRankedLists", () => {
     ];
     const scores = fuseRankedLists(lexical, vector, 0);
     // With weight=0, only lexical matters → a should score higher than b
-    expect(scores.get("a")!).toBeGreaterThan(scores.get("b")!);
+    const aScore = scores.get("a");
+    const bScore = scores.get("b");
+    expect(aScore).toBeDefined();
+    expect(bScore).toBeDefined();
+    expect(aScore ?? 0).toBeGreaterThan(bScore ?? 0);
   });
 
   it("vectorWeight=1 uses only vector scores", () => {
@@ -78,7 +84,11 @@ describe("fuseRankedLists", () => {
     ];
     const scores = fuseRankedLists(lexical, vector, 1);
     // With weight=1, only vector matters → b should score higher than a
-    expect(scores.get("b")!).toBeGreaterThan(scores.get("a")!);
+    const bScore = scores.get("b");
+    const aScore = scores.get("a");
+    expect(bScore).toBeDefined();
+    expect(aScore).toBeDefined();
+    expect(bScore ?? 0).toBeGreaterThan(aScore ?? 0);
   });
 
   it("item in both lists gets combined score", () => {
@@ -86,6 +96,8 @@ describe("fuseRankedLists", () => {
     const vector = [{ id: "x", rank: 1 }];
     const scores = fuseRankedLists(lexical, vector, 0.5);
     const expected = 0.5 * rrfScore(1) + 0.5 * rrfScore(1);
-    expect(scores.get("x")!).toBeCloseTo(expected);
+    const xScore = scores.get("x");
+    expect(xScore).toBeDefined();
+    expect(xScore ?? 0).toBeCloseTo(expected);
   });
 });

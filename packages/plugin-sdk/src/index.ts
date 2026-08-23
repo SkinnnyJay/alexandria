@@ -3,11 +3,13 @@
  *
  * @packageDocumentation
  */
-export {
-  PluginRegistry,
-  globalRegistry,
+export { PluginRegistry } from "./registry.js";
+export type {
+  Plugin,
+  PluginContext,
+  PluginMaintenanceCandidate,
+  PluginMaintenanceWorkflow,
 } from "./registry.js";
-export type { Plugin, PluginContext } from "./registry.js";
 
 export { loadPluginsFromDir } from "./loader.js";
 export type {

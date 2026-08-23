@@ -5,7 +5,11 @@
  */
 import type { Result } from "@alexandria/errors";
 import type { PageId } from "@alexandria/domain";
-import type { KnowledgePage, RetrievalQuery, RetrievalResult } from "@alexandria/contracts";
+import type {
+  KnowledgePage,
+  RetrievalQuery,
+  RetrievalResult,
+} from "@alexandria/contracts";
 
 export interface SearchIndexPort {
   index(page: KnowledgePage): Promise<Result<void>>;

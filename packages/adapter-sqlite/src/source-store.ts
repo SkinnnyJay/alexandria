@@ -47,9 +47,17 @@ export class SqliteSourceStore implements SourceStorePort {
     try {
       this.db
         .prepare(
-          `INSERT OR REPLACE INTO sources
+          `INSERT INTO sources
             (id, schema_version, kind, uri, title, trust, tags, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT DO UPDATE SET
+             schema_version = excluded.schema_version,
+             kind = excluded.kind,
+             uri = excluded.uri,
+             title = excluded.title,
+             trust = excluded.trust,
+             tags = excluded.tags,
+             updated_at = excluded.updated_at`,
         )
         .run(
           source.id,
@@ -63,7 +71,18 @@ export class SqliteSourceStore implements SourceStorePort {
           source.updatedAt,
         );
 
-      return this.getSource(source.id);
+      const row = this.db
+        .prepare("SELECT * FROM sources WHERE uri = ?")
+        .get(source.uri) as SourceRow | undefined;
+      if (row === undefined) {
+        return err(
+          appError(
+            "SOURCE_NOT_FOUND",
+            `Source for ${source.uri} not found after upsert`,
+          ),
+        );
+      }
+      return ok(rowToSource(row));
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       return err(appError("SOURCE_NOT_FOUND", `upsertSource failed: ${msg}`));
@@ -98,7 +117,21 @@ export class SqliteSourceStore implements SourceStorePort {
       return ok(rowToSource(row));
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("SOURCE_NOT_FOUND", `findSourceByUri failed: ${msg}`));
+      return err(
+        appError("SOURCE_NOT_FOUND", `findSourceByUri failed: ${msg}`),
+      );
+    }
+  }
+
+  async listSources(limit = 100): Promise<Result<Source[]>> {
+    try {
+      const rows = this.db
+        .prepare("SELECT * FROM sources ORDER BY created_at DESC LIMIT ?")
+        .all(Math.max(1, Math.trunc(limit))) as SourceRow[];
+      return ok(rows.map(rowToSource));
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      return err(appError("SOURCE_NOT_FOUND", `listSources failed: ${msg}`));
     }
   }
 
@@ -127,11 +160,23 @@ export class SqliteSourceStore implements SourceStorePort {
 
       if (row === undefined) return ok(undefined);
 
+      const blob = this.db
+        .prepare("SELECT raw_text FROM content_blobs WHERE content_hash = ?")
+        .get(hash) as { raw_text: string } | undefined;
+      if (blob === undefined) {
+        return err(
+          appError(
+            "SOURCE_NOT_FOUND",
+            `Canonical content blob for ${hash} was not found`,
+          ),
+        );
+      }
+
       return ok({
         id: row.id as SourceRevision["id"],
         schemaVersion: 1,
         sourceId: row.source_id as SourceId,
-        rawText: row.raw_text,
+        rawText: blob.raw_text,
         contentHash: row.content_hash,
         byteSize: row.byte_size,
         fetchedAt: row.fetched_at,
@@ -139,28 +184,46 @@ export class SqliteSourceStore implements SourceStorePort {
       });
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("SOURCE_NOT_FOUND", `findByContentHash failed: ${msg}`));
+      return err(
+        appError("SOURCE_NOT_FOUND", `findByContentHash failed: ${msg}`),
+      );
     }
   }
 
   async putRevision(revision: SourceRevision): Promise<Result<void>> {
     try {
-      this.db
-        .prepare(
-          `INSERT OR REPLACE INTO source_revisions
-            (id, schema_version, source_id, raw_text, content_hash, byte_size, fetched_at, metadata)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .run(
-          revision.id,
-          revision.schemaVersion,
-          revision.sourceId,
-          revision.rawText,
-          revision.contentHash,
-          revision.byteSize,
-          revision.fetchedAt,
-          JSON.stringify(revision.metadata),
-        );
+      const save = this.db.transaction(() => {
+        this.db
+          .prepare(
+            `INSERT INTO content_blobs (content_hash, raw_text, byte_size)
+             VALUES (?, ?, ?)
+             ON CONFLICT(content_hash) DO NOTHING`,
+          )
+          .run(revision.contentHash, revision.rawText, revision.byteSize);
+        this.db
+          .prepare(
+            `INSERT INTO source_revisions
+              (id, schema_version, source_id, raw_text, content_hash, byte_size, fetched_at, metadata)
+             VALUES (?, ?, ?, '', ?, ?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET
+               schema_version = excluded.schema_version,
+               source_id = excluded.source_id,
+               content_hash = excluded.content_hash,
+               byte_size = excluded.byte_size,
+               fetched_at = excluded.fetched_at,
+               metadata = excluded.metadata`,
+          )
+          .run(
+            revision.id,
+            revision.schemaVersion,
+            revision.sourceId,
+            revision.contentHash,
+            revision.byteSize,
+            revision.fetchedAt,
+            JSON.stringify(revision.metadata),
+          );
+      });
+      save();
       return ok(undefined);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);

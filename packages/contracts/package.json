@@ -2,8 +2,19 @@
   "name": "@alexandria/contracts",
   "version": "0.1.0",
   "private": true,
-  "type": "module",
   "description": "Zod schemas, protocol types, and wire shapes. Infer all TypeScript types from schemas here.",
+  "license": "MIT",
+  "author": "Jonathan <SkinnnyJay@users.noreply.github.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SkinnnyJay/alexandria.git",
+    "directory": "packages/contracts"
+  },
+  "homepage": "https://github.com/SkinnnyJay/alexandria#readme",
+  "bugs": {
+    "url": "https://github.com/SkinnnyJay/alexandria/issues"
+  },
+  "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -17,7 +28,7 @@
     "typecheck": "tsc --project tsconfig.json --noEmit",
     "test": "vitest run",
     "lint": "eslint src",
-    "clean": "rm -rf dist *.tsbuildinfo"
+    "clean": "rm -rf dist"
   },
   "dependencies": {
     "@alexandria/domain": "workspace:*",

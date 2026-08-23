@@ -8,10 +8,9 @@
  */
 import { ok } from "@alexandria/errors";
 import type { Result } from "@alexandria/errors";
+import type { EmbeddingBatch } from "@alexandria/application";
 import type { EmbeddingPort } from "@alexandria/application";
-
-/** Default dim for HashEmbedding (smaller/faster than OpenAI's 1536). */
-export const HASH_EMBEDDING_DIMENSIONS = 384;
+import { DEFAULT_HASH_EMBEDDING_DIMENSIONS } from "@alexandria/domain";
 
 /**
  * FNV-1a 32-bit hash of a token.
@@ -40,7 +39,7 @@ function embedOne(text: string, dimensions: number): number[] {
     const idx = h % dimensions;
     // Use a bit of the hash as sign (hashing trick)
     const sign = (h & 1) === 0 ? 1 : -1;
-    vec[idx]! += sign;
+    vec[idx] = (vec[idx] ?? 0) + sign;
   }
 
   let sumSq = 0;
@@ -54,14 +53,15 @@ function embedOne(text: string, dimensions: number): number[] {
  * Create a deterministic EmbeddingPort suitable for tests and offline hybrid search.
  */
 export function createHashEmbedding(
-  dimensions: number = HASH_EMBEDDING_DIMENSIONS,
+  dimensions: number = DEFAULT_HASH_EMBEDDING_DIMENSIONS,
 ): EmbeddingPort {
   return {
     dimensions,
     model: "hash-embedding",
     algorithm: "hash-fnv1a",
-    async embed(texts: string[]): Promise<Result<number[][]>> {
-      return ok(texts.map((t) => embedOne(t, dimensions)));
+    // No `tokens`: hashing is local and free, so there is nothing to charge.
+    async embed(texts: string[]): Promise<Result<EmbeddingBatch>> {
+      return ok({ vectors: texts.map((t) => embedOne(t, dimensions)) });
     },
   };
 }

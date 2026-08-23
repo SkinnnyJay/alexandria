@@ -11,11 +11,19 @@ import { ok, err, appError } from "@alexandria/errors";
 import type { Result, AppError } from "@alexandria/errors";
 import {
   DEFAULT_SEARCH_TOP_K,
+  DEFAULT_VECTOR_WEIGHT,
+  DEFAULT_HASH_EMBEDDING_DIMENSIONS,
+  MAX_EMBEDDING_INPUT_CHARS,
   MAX_SEARCH_QUERY_CHARS,
   MAX_SEARCH_TOP_K,
   type PageId,
 } from "@alexandria/domain";
-import type { KnowledgePage, RetrievalQuery, RetrievalResult, RetrievalHit } from "@alexandria/contracts";
+import type {
+  KnowledgePage,
+  RetrievalQuery,
+  RetrievalResult,
+  RetrievalHit,
+} from "@alexandria/contracts";
 import type { EmbeddingPort } from "@alexandria/application";
 import type { SearchIndexPort } from "@alexandria/retrieval";
 import { fuseRankedLists } from "@alexandria/retrieval";
@@ -49,6 +57,41 @@ type PageMetaRow = {
   source_ids: string;
   kind: string;
 };
+
+const FTS_STOP_WORDS = new Set([
+  "a",
+  "an",
+  "and",
+  "are",
+  "as",
+  "at",
+  "be",
+  "by",
+  "did",
+  "do",
+  "does",
+  "for",
+  "from",
+  "how",
+  "in",
+  "is",
+  "it",
+  "of",
+  "on",
+  "or",
+  "that",
+  "the",
+  "to",
+  "use",
+  "uses",
+  "what",
+  "when",
+  "where",
+  "which",
+  "who",
+  "why",
+  "with",
+]);
 
 export type Fts5SearchOptions = {
   embedder?: EmbeddingPort;
@@ -85,7 +128,9 @@ export class Fts5SearchIndex implements SearchIndexPort {
       this.embedder = options.embedder;
     }
     this.dimensions =
-      options?.dimensions ?? this.embedder?.dimensions ?? 384;
+      options?.dimensions ??
+      this.embedder?.dimensions ??
+      DEFAULT_HASH_EMBEDDING_DIMENSIONS;
 
     if (this.enableVector || this.embedder !== undefined) {
       const loaded = loadSqliteVec(this.db);
@@ -124,24 +169,33 @@ export class Fts5SearchIndex implements SearchIndexPort {
       this.vectorIndex !== undefined &&
       this.vectorInitError === undefined
     ) {
-      const text = `${page.title}\n${page.body.slice(0, 4000)}`;
+      const text = `${page.title}\n${page.body.slice(0, MAX_EMBEDDING_INPUT_CHARS)}`;
       const embedded = await this.embedder.embed([text]);
       if (!embedded.ok) {
         logger.warn(
           { err: embedded.error, pageId: page.id },
           "Embedding failed — indexing FTS only (vector degrade)",
         );
-      } else if (embedded.value[0] === undefined) {
+      } else if (embedded.value.vectors[0] === undefined) {
         logger.warn({ pageId: page.id }, "Empty embedding — indexing FTS only");
       } else {
-        vector = embedded.value[0];
+        vector = embedded.value.vectors[0];
       }
     }
 
     try {
       const doIndex = this.db.transaction(() => {
         const existing = this.db
-          .prepare<[string], { rowid: number; title: string; body: string; tags: string; page_id: string }>(
+          .prepare<
+            [string],
+            {
+              rowid: number;
+              title: string;
+              body: string;
+              tags: string;
+              page_id: string;
+            }
+          >(
             "SELECT rowid, page_id, title, body, tags FROM pages WHERE page_id = ?",
           )
           .get(page.id);
@@ -152,7 +206,13 @@ export class Fts5SearchIndex implements SearchIndexPort {
             .prepare(
               "INSERT INTO pages_fts(pages_fts, rowid, page_id, title, body, tags) VALUES('delete', ?, ?, ?, ?, ?)",
             )
-            .run(existing.rowid, existing.page_id, existing.title, existing.body, existing.tags);
+            .run(
+              existing.rowid,
+              existing.page_id,
+              existing.title,
+              existing.body,
+              existing.tags,
+            );
 
           // Update the pages row (rowid is preserved by UPDATE)
           this.db
@@ -180,7 +240,13 @@ export class Fts5SearchIndex implements SearchIndexPort {
             .prepare(
               "INSERT INTO pages_fts(rowid, page_id, title, body, tags) VALUES(?, ?, ?, ?, ?)",
             )
-            .run(existing.rowid, page.id, page.title, page.body, JSON.stringify(page.tags));
+            .run(
+              existing.rowid,
+              page.id,
+              page.title,
+              page.body,
+              JSON.stringify(page.tags),
+            );
         } else {
           // Insert new pages row
           this.db
@@ -202,15 +268,26 @@ export class Fts5SearchIndex implements SearchIndexPort {
             );
 
           const row = this.db
-            .prepare<[string], { rowid: number }>("SELECT rowid FROM pages WHERE page_id = ?")
-            .get(page.id)!;
+            .prepare<[string], { rowid: number }>(
+              "SELECT rowid FROM pages WHERE page_id = ?",
+            )
+            .get(page.id);
+          if (row === undefined) {
+            throw new Error(`Indexed page ${page.id} could not be read back`);
+          }
 
           // Insert into FTS with the same rowid
           this.db
             .prepare(
               "INSERT INTO pages_fts(rowid, page_id, title, body, tags) VALUES(?, ?, ?, ?, ?)",
             )
-            .run(row.rowid, page.id, page.title, page.body, JSON.stringify(page.tags));
+            .run(
+              row.rowid,
+              page.id,
+              page.title,
+              page.body,
+              JSON.stringify(page.tags),
+            );
         }
 
         if (vector !== undefined && this.vectorIndex !== undefined) {
@@ -233,7 +310,16 @@ export class Fts5SearchIndex implements SearchIndexPort {
     try {
       const doRemove = this.db.transaction(() => {
         const row = this.db
-          .prepare<[string], { rowid: number; page_id: string; title: string; body: string; tags: string }>(
+          .prepare<
+            [string],
+            {
+              rowid: number;
+              page_id: string;
+              title: string;
+              body: string;
+              tags: string;
+            }
+          >(
             "SELECT rowid, page_id, title, body, tags FROM pages WHERE page_id = ?",
           )
           .get(pageId);
@@ -273,19 +359,20 @@ export class Fts5SearchIndex implements SearchIndexPort {
       const bounded = boundQuery(query);
       const ftsQuery = sanitizeFtsQuery(bounded.query);
       const topK = bounded.topK;
-      const vectorWeight = bounded.vectorWeight ?? 0.5;
+      const vectorWeight = bounded.vectorWeight ?? DEFAULT_VECTOR_WEIGHT;
       const hasFilters =
         (bounded.kinds !== undefined && bounded.kinds.length > 0) ||
         (bounded.tags !== undefined && bounded.tags.length > 0);
-      // Over-fetch when filtering in memory so filters don't starve topK.
-      const fetchLimit = hasFilters ? Math.max(topK * 10, 50) : topK * 2;
 
+      const embedder = this.embedder;
+      const vectorIndex = this.vectorIndex;
       const wantVector =
         this.enableVector &&
         vectorWeight > 0 &&
-        this.embedder !== undefined &&
-        this.vectorIndex !== undefined &&
+        embedder !== undefined &&
+        vectorIndex !== undefined &&
         this.vectorInitError === undefined;
+      const fetchLimit = topK * 2;
 
       if (!wantVector) {
         if (this.enableVector && this.vectorInitError !== undefined) {
@@ -307,33 +394,23 @@ export class Fts5SearchIndex implements SearchIndexPort {
       }
 
       const rows = ftsQuery
-        ? this.db
-            .prepare<[string, number], FtsRow>(
-              `SELECT
-                 pf.page_id,
-                 pf.rank,
-                 p.vault_path,
-                 p.title,
-                 snippet(pages_fts, -1, '', '', '...', 20) AS excerpt,
-                 p.tags,
-                 p.source_ids,
-                 p.kind
-               FROM pages_fts pf
-               JOIN pages p ON p.rowid = pf.rowid
-               WHERE pages_fts MATCH ?
-               ORDER BY pf.rank
-               LIMIT ?`,
-            )
-            .all(ftsQuery, fetchLimit)
+        ? this.selectFtsRows(bounded, ftsQuery, fetchLimit)
         : [];
 
-      const lexicalItems = rows.map((row, i) => ({ id: row.page_id, rank: i + 1 }));
+      const lexicalItems = rows.map((row, i) => ({
+        id: row.page_id,
+        rank: i + 1,
+      }));
       const excerptById = new Map(rows.map((r) => [r.page_id, r.excerpt]));
       const lexicalRankById = new Map(
         lexicalItems.map((item) => [item.id, item.rank]),
       );
 
-      const embedded = await this.embedder!.embed([bounded.query]);
+      if (embedder === undefined || vectorIndex === undefined) {
+        return this.searchLexical(bounded, ftsQuery ?? "", fetchLimit, start);
+      }
+
+      const embedded = await embedder.embed([bounded.query]);
       if (!embedded.ok) {
         logger.warn(
           { err: embedded.error },
@@ -350,7 +427,7 @@ export class Fts5SearchIndex implements SearchIndexPort {
         }
         return this.searchLexical(bounded, ftsQuery, fetchLimit, start);
       }
-      const queryVec = embedded.value[0];
+      const queryVec = embedded.value.vectors[0];
       if (queryVec === undefined || isZeroVector(queryVec)) {
         logger.warn("Empty/zero query embedding — lexical fallback");
         if (!ftsQuery) {
@@ -365,7 +442,12 @@ export class Fts5SearchIndex implements SearchIndexPort {
         return this.searchLexical(bounded, ftsQuery, fetchLimit, start);
       }
 
-      const similar = this.vectorIndex!.searchSimilar(queryVec, fetchLimit);
+      const similar = hasFilters
+        ? vectorIndex.searchSimilarFiltered(queryVec, fetchLimit, {
+            ...(bounded.kinds !== undefined ? { kinds: bounded.kinds } : {}),
+            ...(bounded.tags !== undefined ? { tags: bounded.tags } : {}),
+          })
+        : vectorIndex.searchSimilar(queryVec, fetchLimit);
       if (!similar.ok) {
         logger.warn(
           { err: similar.error },
@@ -417,29 +499,19 @@ export class Fts5SearchIndex implements SearchIndexPort {
     fetchLimit: number,
     start: number,
   ): Result<RetrievalResult> {
-    const rows = this.db
-      .prepare<[string, number], FtsRow>(
-        `SELECT
-           pf.page_id,
-           pf.rank,
-           p.vault_path,
-           p.title,
-           snippet(pages_fts, -1, '', '', '...', 20) AS excerpt,
-           p.tags,
-           p.source_ids,
-           p.kind
-         FROM pages_fts pf
-         JOIN pages p ON p.rowid = pf.rowid
-         WHERE pages_fts MATCH ?
-         ORDER BY pf.rank
-         LIMIT ?`,
-      )
-      .all(ftsQuery, fetchLimit);
+    const rows = this.selectFtsRows(query, ftsQuery, fetchLimit);
 
     // FTS5 rank is negative BM25 (lower = better). Assign lexical ranks 1, 2, 3…
-    const lexicalItems = rows.map((row, i) => ({ id: row.page_id, rank: i + 1 }));
+    const lexicalItems = rows.map((row, i) => ({
+      id: row.page_id,
+      rank: i + 1,
+    }));
 
-    const scores = fuseRankedLists(lexicalItems, [], query.vectorWeight ?? 0.5);
+    const scores = fuseRankedLists(
+      lexicalItems,
+      [],
+      query.vectorWeight ?? DEFAULT_VECTOR_WEIGHT,
+    );
     const lexicalRankById = new Map(
       lexicalItems.map((item) => [item.id, item.rank]),
     );
@@ -456,6 +528,52 @@ export class Fts5SearchIndex implements SearchIndexPort {
         start,
       }),
     );
+  }
+
+  /**
+   * Apply lexical filters in SQLite. This avoids starving tag/kind searches
+   * when relevant pages rank after an arbitrary in-memory over-fetch window.
+   */
+  private selectFtsRows(
+    query: RetrievalQuery,
+    ftsQuery: string,
+    limit: number,
+  ): FtsRow[] {
+    const conditions = ["pages_fts MATCH ?"];
+    const parameters: Array<string | number> = [ftsQuery];
+
+    if (query.kinds !== undefined && query.kinds.length > 0) {
+      conditions.push(`p.kind IN (${query.kinds.map(() => "?").join(",")})`);
+      parameters.push(...query.kinds);
+    }
+    if (query.tags !== undefined) {
+      for (const tag of query.tags) {
+        conditions.push(
+          "EXISTS (SELECT 1 FROM json_each(p.tags) WHERE json_each.value = ?)",
+        );
+        parameters.push(tag);
+      }
+    }
+    parameters.push(limit);
+
+    return this.db
+      .prepare<Array<string | number>, FtsRow>(
+        `SELECT
+           pf.page_id,
+           pf.rank,
+           p.vault_path,
+           p.title,
+           snippet(pages_fts, -1, '', '', '...', 20) AS excerpt,
+           p.tags,
+           p.source_ids,
+           p.kind
+         FROM pages_fts pf
+         JOIN pages p ON p.rowid = pf.rowid
+         WHERE ${conditions.join(" AND ")}
+         ORDER BY pf.rank
+         LIMIT ?`,
+      )
+      .all(...parameters);
   }
 
   private buildHitsFromScores(args: {
@@ -483,7 +601,9 @@ export class Fts5SearchIndex implements SearchIndexPort {
         ? new Set<string>(query.kinds)
         : undefined;
     const tagFilter =
-      query.tags !== undefined && query.tags.length > 0 ? query.tags : undefined;
+      query.tags !== undefined && query.tags.length > 0
+        ? query.tags
+        : undefined;
 
     const pageIds = [...scores.keys()];
     const metaById = new Map<string, PageMetaRow>();
@@ -602,18 +722,16 @@ export class Fts5SearchIndex implements SearchIndexPort {
 
   private hasPageEmbeddingsTable(): boolean {
     const row = this.db
-      .prepare<
-        [string],
-        { name: string }
-      >("SELECT name FROM sqlite_master WHERE type IN ('table','virtual') AND name = ?")
+      .prepare<[string], { name: string }>(
+        "SELECT name FROM sqlite_master WHERE type IN ('table','virtual') AND name = ?",
+      )
       .get("page_embeddings");
     // sqlite-vec virtual tables may show as type 'table' depending on version
     if (row) return true;
     const any = this.db
-      .prepare<
-        [string],
-        { name: string }
-      >("SELECT name FROM sqlite_master WHERE name = ?")
+      .prepare<[string], { name: string }>(
+        "SELECT name FROM sqlite_master WHERE name = ?",
+      )
       .get("page_embeddings");
     return any !== undefined;
   }
@@ -628,7 +746,10 @@ export class Fts5SearchIndex implements SearchIndexPort {
 
       const countRow = this.db
         .prepare<[], { count: number }>("SELECT COUNT(*) AS count FROM pages")
-        .get()!;
+        .get();
+      if (countRow === undefined) {
+        throw new Error("Could not count rebuilt search index pages");
+      }
 
       return ok({ indexed: countRow.count });
     } catch (e) {
@@ -655,11 +776,13 @@ function sanitizeFtsQuery(raw: string): string | null {
   const words = trimmed
     .split(/\s+/)
     .map((w) => w.replace(/[^\w-]/g, "").toLowerCase())
-    .filter((w) => w.length > 1)
+    .filter((w) => w.length > 1 && !FTS_STOP_WORDS.has(w))
     .slice(0, 32);
   if (words.length === 0) return null;
   // Wrap each token to prevent FTS5 operator injection
-  return words.map((w) => `"${w.replace(/"/g, '""').slice(0, 64)}"`).join(" AND ");
+  return words
+    .map((w) => `"${w.replace(/"/g, '""').slice(0, 64)}"`)
+    .join(" AND ");
 }
 
 function boundQuery(query: RetrievalQuery): RetrievalQuery {

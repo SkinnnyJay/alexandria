@@ -18,7 +18,7 @@ interface PatchRow {
   op: string;
   target_path: string;
   proposed_content: string;
-  diff: string;
+  base_content_hash: string | null;
   rationale: string;
   source_ids: string;
   claim_ids: string;
@@ -28,9 +28,6 @@ interface PatchRow {
   commit_sha: string | null;
   rejection_reason: string | null;
   target_page_id: string | null;
-  staging_path: string | null;
-  content_hash: string | null;
-  staged_at: string | null;
 }
 
 function rowToPatch(row: PatchRow): KnowledgePatch {
@@ -42,7 +39,9 @@ function rowToPatch(row: PatchRow): KnowledgePatch {
     phase: row.phase as KnowledgePatch["phase"],
     targetPath: row.target_path,
     proposedContent: row.proposed_content,
-    diff: row.diff,
+    ...(row.base_content_hash !== null
+      ? { baseContentHash: row.base_content_hash }
+      : {}),
     rationale: row.rationale,
     sourceIds: JSON.parse(row.source_ids) as string[],
     claimIds: JSON.parse(row.claim_ids) as string[],
@@ -78,10 +77,9 @@ export class SqlitePatchStore implements PatchStorePort {
         .prepare(
           `INSERT OR REPLACE INTO patches
             (id, schema_version, state, phase, op, target_path, proposed_content,
-             diff, rationale, source_ids, claim_ids, workflow_run_id,
-             created_at, updated_at, commit_sha, rejection_reason, target_page_id,
-             staging_path, content_hash, staged_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             base_content_hash, rationale, source_ids, claim_ids, workflow_run_id,
+             created_at, updated_at, commit_sha, rejection_reason, target_page_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           patch.id,
@@ -91,7 +89,7 @@ export class SqlitePatchStore implements PatchStorePort {
           patch.op,
           patch.targetPath,
           patch.proposedContent,
-          patch.diff,
+          patch.baseContentHash ?? null,
           patch.rationale,
           JSON.stringify(patch.sourceIds),
           JSON.stringify(patch.claimIds),
@@ -101,9 +99,6 @@ export class SqlitePatchStore implements PatchStorePort {
           patch.commitSha ?? null,
           patch.rejectionReason ?? null,
           patch.targetPageId ?? null,
-          null,
-          null,
-          null,
         );
 
       return this.getPatch(patch.id);
@@ -134,13 +129,17 @@ export class SqlitePatchStore implements PatchStorePort {
   ): Promise<Result<KnowledgePatch[]>> {
     try {
       const rows = this.db
-        .prepare("SELECT * FROM patches WHERE state = ? ORDER BY created_at ASC")
+        .prepare(
+          "SELECT * FROM patches WHERE state = ? ORDER BY created_at ASC",
+        )
         .all(state) as PatchRow[];
 
       return ok(rows.map(rowToPatch));
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("PATCH_INVALID", `listPatchesByState failed: ${msg}`));
+      return err(
+        appError("PATCH_INVALID", `listPatchesByState failed: ${msg}`),
+      );
     }
   }
 
@@ -174,10 +173,6 @@ export class SqlitePatchStore implements PatchStorePort {
         if (update.proposedContent !== undefined) {
           fields.push("proposed_content = ?");
           values.push(update.proposedContent);
-        }
-        if (update.diff !== undefined) {
-          fields.push("diff = ?");
-          values.push(update.diff);
         }
       }
 

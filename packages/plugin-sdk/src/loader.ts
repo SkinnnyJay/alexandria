@@ -10,6 +10,7 @@ import { PluginManifest } from "@alexandria/contracts";
 import type { Capability } from "@alexandria/domain";
 import type { Result } from "@alexandria/errors";
 import { ok, err, appError } from "@alexandria/errors";
+import { duplicatePluginError } from "./registry.js";
 import type { Plugin } from "./registry.js";
 import type { PluginRegistry } from "./registry.js";
 
@@ -18,6 +19,32 @@ export type PluginPolicyLevel = "offline" | "local" | "research" | "public";
 export interface LoadPluginsOptions {
   /** When set, refuse plugins that declare network/docker caps denied by policy. */
   policyLevel?: PluginPolicyLevel;
+  /**
+   * Alexandria's own version, compared against each plugin's
+   * `minAlexandriaVersion`. Omit to skip the check.
+   */
+  hostVersion?: string;
+  /** Per-plugin config from `alexandria.yaml`, keyed by plugin id. */
+  pluginConfig?: Record<string, Record<string, unknown>>;
+}
+
+/** Numeric parts of a semver-ish string; missing parts read as 0. */
+function versionParts(version: string): [number, number, number] {
+  const core = version.trim().replace(/^v/, "").split(/[-+]/)[0] ?? "";
+  const [major, minor, patch] = core.split(".");
+  return [Number(major) || 0, Number(minor) || 0, Number(patch) || 0];
+}
+
+/** True when `version` is at least `minimum`. */
+export function satisfiesMinVersion(version: string, minimum: string): boolean {
+  const a = versionParts(version);
+  const b = versionParts(minimum);
+  for (let i = 0; i < 3; i++) {
+    const left = a[i] ?? 0;
+    const right = b[i] ?? 0;
+    if (left !== right) return left > right;
+  }
+  return true;
 }
 
 export interface LoadPluginsResult {
@@ -103,7 +130,12 @@ async function resolveContainedEntry(
   }
 
   const rel = relative(root, resolvedEntry);
-  if (rel === "" || rel.startsWith(`..${sep}`) || rel === ".." || isAbsolute(rel)) {
+  if (
+    rel === "" ||
+    rel.startsWith(`..${sep}`) ||
+    rel === ".." ||
+    isAbsolute(rel)
+  ) {
     return err(
       appError(
         "PLUGIN_INVALID_MANIFEST",
@@ -134,7 +166,20 @@ async function discoverPlugins(dir: string): Promise<DiscoveredPlugin[]> {
 
     try {
       const raw = await readJson(manifestPath);
-      if (typeof raw !== "object" || raw === null) continue;
+      if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+        // The directory declared itself a plugin, so a manifest that is not an
+        // object is an error to report — not a directory to quietly skip, which
+        // would also slip past `pluginsStrict`.
+        discovered.push({
+          dir: pluginDir,
+          entry: "./index.js",
+          manifestRaw: {
+            __invalid: `${manifestPath} must contain a JSON object`,
+          },
+        });
+        claimedDirs.add(pluginDir);
+        continue;
+      }
       const record = raw as Record<string, unknown>;
       const entryPath =
         typeof record["entry"] === "string" ? record["entry"] : "./index.js";
@@ -241,6 +286,12 @@ async function loadOne(
     );
   }
 
+  // Reject duplicates before importing: a rejected plugin must never run
+  // module-level code or onLoad, since it will never be unloaded.
+  if (registry.has(parsed.data.id)) {
+    return err(duplicatePluginError(parsed.data.id));
+  }
+
   if (parsed.data.tier === "worker") {
     return err(
       appError(
@@ -251,16 +302,39 @@ async function loadOne(
     );
   }
 
+  // A plugin that declares a floor and is loaded below it will fail in ways
+  // that look like plugin bugs. Refuse it here, where the message is clear.
+  const minVersion = parsed.data.minAlexandriaVersion;
+  if (
+    minVersion !== undefined &&
+    options.hostVersion !== undefined &&
+    !satisfiesMinVersion(options.hostVersion, minVersion)
+  ) {
+    return err(
+      appError(
+        "PLUGIN_VERSION_MISMATCH",
+        `Plugin '${parsed.data.id}' requires Alexandria >= ${minVersion} ` +
+          `(running ${options.hostVersion})`,
+      ),
+    );
+  }
+
   const capCheck = checkManifestCapabilities(parsed.data, options.policyLevel);
   if (!capCheck.ok) return capCheck;
 
-  const contained = await resolveContainedEntry(discovered.dir, discovered.entry);
+  const contained = await resolveContainedEntry(
+    discovered.dir,
+    discovered.entry,
+  );
   if (!contained.ok) return contained;
   const entryAbs = contained.value;
 
   let mod: Record<string, unknown>;
   try {
-    mod = (await import(pathToFileURL(entryAbs).href)) as Record<string, unknown>;
+    mod = (await import(pathToFileURL(entryAbs).href)) as Record<
+      string,
+      unknown
+    >;
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     return err(
@@ -281,31 +355,31 @@ async function loadOne(
     );
   }
 
+  const getSourceAdapter = rawPlugin.getSourceAdapter;
+  const getWorkflows = rawPlugin.getWorkflows;
   const plugin: Plugin = {
     manifest: parsed.data,
-    ...(rawPlugin.onLoad !== undefined ? { onLoad: rawPlugin.onLoad.bind(rawPlugin) } : {}),
+    ...(rawPlugin.onLoad !== undefined
+      ? { onLoad: rawPlugin.onLoad.bind(rawPlugin) }
+      : {}),
     ...(rawPlugin.onUnload !== undefined
       ? { onUnload: rawPlugin.onUnload.bind(rawPlugin) }
       : {}),
-    ...(typeof rawPlugin.getSourceAdapter === "function"
+    ...(typeof getSourceAdapter === "function"
       ? {
-          getSourceAdapter: (
-            rawPlugin.getSourceAdapter as Plugin["getSourceAdapter"]
-          )!.bind(rawPlugin),
+          getSourceAdapter: getSourceAdapter.bind(rawPlugin),
         }
       : {}),
-    ...(typeof rawPlugin.getWorkflows === "function"
+    ...(typeof getWorkflows === "function"
       ? {
-          getWorkflows: (
-            rawPlugin.getWorkflows as Plugin["getWorkflows"]
-          )!.bind(rawPlugin),
+          getWorkflows: getWorkflows.bind(rawPlugin),
         }
       : {}),
   };
 
   if (plugin.onLoad !== undefined) {
     const loadResult = await plugin.onLoad({
-      config: {},
+      config: options.pluginConfig?.[parsed.data.id] ?? {},
       loggerName: `plugin:${parsed.data.id}`,
     });
     if (!loadResult.ok) {
@@ -318,7 +392,8 @@ async function loadOne(
     }
   }
 
-  registry.register(plugin);
+  const registered = registry.register(plugin);
+  if (!registered.ok) return registered;
   return ok(parsed.data.id);
 }
 
@@ -337,7 +412,10 @@ export async function loadPluginsFromDir(
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     return err(
-      appError("PLUGIN_EXECUTION_FAILED", `Failed to scan pluginsDir ${dir}: ${msg}`),
+      appError(
+        "PLUGIN_EXECUTION_FAILED",
+        `Failed to scan pluginsDir ${dir}: ${msg}`,
+      ),
     );
   }
 

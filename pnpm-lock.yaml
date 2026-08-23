@@ -27,7 +27,7 @@ importers:
         specifier: ^3
         version: 3.10.1(eslint@9.39.5)
       prettier:
-        specifier: ^3
+        specifier: 3.9.6
         version: 3.9.6
       turbo:
         specifier: ^2
@@ -35,9 +35,15 @@ importers:
       typescript:
         specifier: ^5
         version: 5.9.3
+      ulidx:
+        specifier: ^2.4.1
+        version: 2.4.1
       vitest:
         specifier: ^3
         version: 3.2.7(@types/node@26.1.2)(yaml@2.9.0)
+      yaml:
+        specifier: ^2.9.0
+        version: 2.9.0
 
   apps/api:
     dependencies:
@@ -60,15 +66,15 @@ importers:
         specifier: workspace:*
         version: link:../../packages/runtime
       '@hono/node-server':
-        specifier: ^1
-        version: 1.19.17(hono@4.12.32)
+        specifier: ^2.0.12
+        version: 2.1.1(hono@4.12.32)
       hono:
         specifier: ^4
         version: 4.12.32
     devDependencies:
       '@types/node':
-        specifier: ^26.1.2
-        version: 26.1.2
+        specifier: ^22.15.3
+        version: 22.20.1
 
   apps/cli:
     dependencies:
@@ -98,8 +104,8 @@ importers:
         version: 15.0.0
     devDependencies:
       '@types/node':
-        specifier: ^26.1.2
-        version: 26.1.2
+        specifier: ^22.15.3
+        version: 22.20.1
 
   apps/mcp:
     dependencies:
@@ -129,8 +135,8 @@ importers:
         version: 4.4.3
     devDependencies:
       '@types/node':
-        specifier: ^26.1.2
-        version: 26.1.2
+        specifier: ^22.15.3
+        version: 22.20.1
 
   apps/tui:
     dependencies:
@@ -143,6 +149,9 @@ importers:
       '@alexandria/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@alexandria/errors':
+        specifier: workspace:*
+        version: link:../../packages/errors
       '@alexandria/observability':
         specifier: workspace:*
         version: link:../../packages/observability
@@ -160,8 +169,8 @@ importers:
         version: 18.3.1
     devDependencies:
       '@types/node':
-        specifier: ^26.1.2
-        version: 26.1.2
+        specifier: ^22.15.3
+        version: 22.20.1
       '@types/react':
         specifier: ^18
         version: 18.3.31
@@ -197,8 +206,8 @@ importers:
         version: 4.4.3
     devDependencies:
       '@types/node':
-        specifier: ^26.1.2
-        version: 26.1.2
+        specifier: ^22.15.3
+        version: 22.20.1
       '@types/ws':
         specifier: ^8.5.13
         version: 8.18.1
@@ -222,8 +231,8 @@ importers:
         version: link:../observability
     devDependencies:
       '@types/node':
-        specifier: ^26.1.2
-        version: 26.1.2
+        specifier: ^22.15.3
+        version: 22.20.1
 
   packages/adapter-fetch:
     dependencies:
@@ -235,8 +244,8 @@ importers:
         version: link:../errors
     devDependencies:
       '@types/node':
-        specifier: ^26.1.2
-        version: 26.1.2
+        specifier: ^22.15.3
+        version: 22.20.1
 
   packages/adapter-git:
     dependencies:
@@ -269,8 +278,8 @@ importers:
         version: 3.36.0
     devDependencies:
       '@types/node':
-        specifier: ^26.1.2
-        version: 26.1.2
+        specifier: ^22.15.3
+        version: 22.20.1
 
   packages/adapter-llm:
     dependencies:
@@ -292,6 +301,9 @@ importers:
       '@alexandria/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@alexandria/domain':
+        specifier: workspace:*
+        version: link:../domain
       '@alexandria/errors':
         specifier: workspace:*
         version: link:../errors
@@ -300,8 +312,8 @@ importers:
         version: 7.0.42(zod@4.4.3)
     devDependencies:
       '@types/node':
-        specifier: ^26.1.2
-        version: 26.1.2
+        specifier: ^22.15.3
+        version: 22.20.1
 
   packages/adapter-sqlite:
     dependencies:
@@ -334,8 +346,8 @@ importers:
         specifier: ^7.6.13
         version: 7.6.13
       '@types/node':
-        specifier: ^26.1.2
-        version: 26.1.2
+        specifier: ^22.15.3
+        version: 22.20.1
 
   packages/application:
     dependencies:
@@ -353,8 +365,8 @@ importers:
         version: link:../policy
     devDependencies:
       '@types/node':
-        specifier: ^26.1.2
-        version: 26.1.2
+        specifier: ^22.15.3
+        version: 22.20.1
 
   packages/compiler:
     dependencies:
@@ -390,8 +402,8 @@ importers:
         version: 4.4.3
     devDependencies:
       '@types/node':
-        specifier: ^26.1.2
-        version: 26.1.2
+        specifier: ^22.15.3
+        version: 22.20.1
 
   packages/contracts:
     dependencies:
@@ -445,8 +457,8 @@ importers:
         version: link:../errors
     devDependencies:
       '@types/node':
-        specifier: ^26.1.2
-        version: 26.1.2
+        specifier: ^22.15.3
+        version: 22.20.1
 
   packages/librarian:
     dependencies:
@@ -482,11 +494,8 @@ importers:
         version: 10.3.1
     devDependencies:
       '@types/node':
-        specifier: ^26.1.2
-        version: 26.1.2
-      '@types/pino':
-        specifier: ^7.0.5
-        version: 7.0.5
+        specifier: ^22.15.3
+        version: 22.20.1
 
   packages/plugin-sdk:
     dependencies:
@@ -501,20 +510,14 @@ importers:
         version: link:../errors
     devDependencies:
       '@types/node':
-        specifier: ^26.1.2
-        version: 26.1.2
+        specifier: ^22.15.3
+        version: 22.20.1
 
   packages/policy:
     dependencies:
-      '@alexandria/contracts':
-        specifier: workspace:*
-        version: link:../contracts
       '@alexandria/domain':
         specifier: workspace:*
         version: link:../domain
-      '@alexandria/errors':
-        specifier: workspace:*
-        version: link:../errors
 
   packages/research:
     dependencies:
@@ -610,8 +613,8 @@ importers:
         specifier: ^7.6.13
         version: 7.6.13
       '@types/node':
-        specifier: ^26.1.2
-        version: 26.1.2
+        specifier: ^22.15.3
+        version: 22.20.1
       better-sqlite3:
         specifier: ^13.0.2
         version: 13.0.2
@@ -632,8 +635,8 @@ importers:
         version: 2.9.0
     devDependencies:
       '@types/node':
-        specifier: ^26.1.2
-        version: 26.1.2
+        specifier: ^22.15.3
+        version: 22.20.1
 
   packages/workflow:
     dependencies:
@@ -648,8 +651,8 @@ importers:
         version: link:../errors
     devDependencies:
       '@types/node':
-        specifier: ^26.1.2
-        version: 26.1.2
+        specifier: ^22.15.3
+        version: 22.20.1
 
 packages:
 
@@ -919,9 +922,9 @@ packages:
     resolution: {integrity: sha512-43/qtrDUokr7LJqoF2c3+RInu/t4zfrpYdoSDfYyhg52rwLV6TnOvdG4fXm7IkSB3wErkcmJS9iEhjVtOSEjjA==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
 
-  '@hono/node-server@1.19.17':
-    resolution: {integrity: sha512-dSneS5qhiauZWGDCeK4o695Xd9nUNjviSZCMQrj10eetr8Uln1ucn6bbphOM6UynAMMtNIzZNSpL9vnASJwrPQ==}
-    engines: {node: '>=18.14.1'}
+  '@hono/node-server@2.1.1':
+    resolution: {integrity: sha512-ELuehkj5VCBdgEw9zs+ivkKwyzzUCSQuE96YmiPvn1ECBoZCczbFXJLeEGMTYjphP6gydh4pHMqEYPVMYUVgQg==}
+    engines: {node: '>=20'}
     peerDependencies:
       hono: ^4
 
@@ -1182,12 +1185,11 @@ packages:
   '@types/json-schema@7.0.15':
     resolution: {integrity: sha512-5+fP8P8MFNC+AyZCDxrB2pkZFPGzqQWUzpSeuuVLvm8VMcorNYavBqoFcxK8bQz4Qsbn4oUEEem4wDLfcysGHA==}
 
+  '@types/node@22.20.1':
+    resolution: {integrity: sha512-EANqOCF9QFyra+4pfxUcX9STKJpCLjMbObVzljIJomAWSnuSIEAvyzEU53GaajbXJEgdh0iEcPL+DGvpUd4k1Q==}
+
   '@types/node@26.1.2':
     resolution: {integrity: sha512-Vu4a5UFA9rIIFJ7rB/Vaafh9lrCQszopTCx6KjFboXTGQbPNasehVR5TEiithSDGyd1DEiUByggTZsg8jukeIg==}
-
-  '@types/pino@7.0.5':
-    resolution: {integrity: sha512-wKoab31pknvILkxAF8ss+v9iNyhw5Iu/0jLtRkUD74cNfOOLJNnqfFKAv0r7wVaTQxRZtWrMpGfShwwBjOcgcg==}
-    deprecated: This is a stub types definition. pino provides its own type definitions, so you do not need this installed.
 
   '@types/prop-types@15.7.15':
     resolution: {integrity: sha512-F6bEyamV9jKGAFBEmlQnesRPGOQqS2+Uwi0Em15xenOxHaf2hv6L8YCVn3rPdPJOiJfPiCnLIRyvwVaqMY3MIw==}
@@ -1750,6 +1752,7 @@ packages:
   eslint@9.39.5:
     resolution: {integrity: sha512-DgZS62aPLXKlnxILS/AYCoRvHaZeXceIzlXPkkGGzJWSow1aEk0lbTlxUSlyjC8jcaKxAdOnTDz+o1JFSBsyjw==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
+    deprecated: This version is no longer supported. Please see https://eslint.org/version-support for other options.
     hasBin: true
     peerDependencies:
       jiti: '*'
@@ -2667,6 +2670,9 @@ packages:
     resolution: {integrity: sha512-xY7c8LPyzvhvew0Fn+Ek3wBC9STZAuDI/Y5andCKi9AX6/jvfaX45PhsDX8oxgPL0YFp0Jhr8qWMbS/p9375Xg==}
     engines: {node: '>=16'}
 
+  undici-types@6.21.0:
+    resolution: {integrity: sha512-iwDZqg0QAGrg9Rav5H4n0M64c3mkR59cJ6wQp+7C4nI0gsmExaedaYLNO44eT4AtBBwjbTiGPMlt2Md0T9H9JQ==}
+
   undici-types@8.3.0:
     resolution: {integrity: sha512-j375ScV60dom+YkPFIfTLcOiPxkN/buHz5GobjLhixFuANaNs3C9l4GmrWqejgXWJ7BbJcFYpTEUkS1Ge8bpZQ==}
 
@@ -3036,7 +3042,7 @@ snapshots:
       '@eslint/core': 0.17.0
       levn: 0.4.1
 
-  '@hono/node-server@1.19.17(hono@4.12.32)':
+  '@hono/node-server@2.1.1(hono@4.12.32)':
     dependencies:
       hono: 4.12.32
 
@@ -3091,7 +3097,7 @@ snapshots:
 
   '@modelcontextprotocol/sdk@1.30.0(zod@4.4.3)':
     dependencies:
-      '@hono/node-server': 1.19.17(hono@4.12.32)
+      '@hono/node-server': 2.1.1(hono@4.12.32)
       ajv: 8.20.0
       ajv-formats: 3.0.1(ajv@8.20.0)
       content-type: 1.0.5
@@ -3233,7 +3239,7 @@ snapshots:
 
   '@types/better-sqlite3@7.6.13':
     dependencies:
-      '@types/node': 26.1.2
+      '@types/node': 22.20.1
 
   '@types/chai@5.2.3':
     dependencies:
@@ -3246,13 +3252,14 @@ snapshots:
 
   '@types/json-schema@7.0.15': {}
 
+  '@types/node@22.20.1':
+    dependencies:
+      undici-types: 6.21.0
+
   '@types/node@26.1.2':
     dependencies:
       undici-types: 8.3.0
-
-  '@types/pino@7.0.5':
-    dependencies:
-      pino: 10.3.1
+    optional: true
 
   '@types/prop-types@15.7.15': {}
 
@@ -3263,7 +3270,7 @@ snapshots:
 
   '@types/ws@8.18.1':
     dependencies:
-      '@types/node': 26.1.2
+      '@types/node': 22.20.1
 
   '@typescript-eslint/eslint-plugin@8.65.0(@typescript-eslint/parser@8.65.0(eslint@9.39.5)(typescript@5.9.3))(eslint@9.39.5)(typescript@5.9.3)':
     dependencies:
@@ -4770,7 +4777,10 @@ snapshots:
     dependencies:
       layerr: 3.0.0
 
-  undici-types@8.3.0: {}
+  undici-types@6.21.0: {}
+
+  undici-types@8.3.0:
+    optional: true
 
   undici@7.29.0: {}
 

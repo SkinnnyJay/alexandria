@@ -15,7 +15,6 @@ import { err, appError, ok } from "@alexandria/errors";
 import { StagedPatchSchema } from "@alexandria/contracts";
 import type { PageId, PatchId } from "@alexandria/domain";
 import { VaultPath } from "@alexandria/domain";
-import { createHash } from "node:crypto";
 import type {
   PatchStorePort,
   KnowledgeWriterPort,
@@ -39,30 +38,23 @@ export async function commitPatch(
 
   const patch = patchResult.value;
 
-  if (patch.state !== "approved" && patch.state !== "validated") {
+  if (patch.state !== "approved") {
     return err(
       appError(
-        "PATCH_INVALID",
-        `Patch ${id} must be in 'approved' or 'validated' state to commit (got '${patch.state}')`,
+        "PATCH_APPROVAL_REQUIRED",
+        `Patch ${id} must be approved before it can be committed (got '${patch.state}')`,
       ),
     );
   }
 
-  const contentHash = createHash("sha256")
-    .update(patch.proposedContent)
-    .digest("hex");
-
-  const stagedParsed = StagedPatchSchema.safeParse({
-    ...patch,
-    state: "validated" as const,
-    stagingPath: `.tmp/staging/${patch.id}.md`,
-    contentHash,
-    stagedAt: new Date().toISOString(),
-  });
+  const stagedParsed = StagedPatchSchema.safeParse(patch);
 
   if (!stagedParsed.success) {
     return err(
-      appError("PATCH_INVALID", `StagedPatch validation failed: ${stagedParsed.error.message}`),
+      appError(
+        "PATCH_INVALID",
+        `StagedPatch validation failed: ${stagedParsed.error.message}`,
+      ),
     );
   }
 
@@ -74,9 +66,26 @@ export async function commitPatch(
   const stateUpdate = await ports.patches.updatePatchState(id, "committed", {
     commitSha,
   });
-  if (!stateUpdate.ok) return stateUpdate;
+  if (!stateUpdate.ok) {
+    // Git already holds the commit. Returning the bare store error would drop
+    // the sha on the floor and leave the patch looking un-committed with no way
+    // to find what landed, so carry it in the message and the details.
+    return err(
+      appError(
+        stateUpdate.error.code,
+        `Committed ${commitSha} but recording the patch state failed: ` +
+          `${stateUpdate.error.message}. The commit is in Git; the patch row is stale.`,
+        { ...(stateUpdate.error.details ?? {}), commitSha },
+      ),
+    );
+  }
 
-  const indexed = await updateIndexAfterCommit(ports, patch.op, patch.targetPath, patch.targetPageId);
+  const indexed = await updateIndexAfterCommit(
+    ports,
+    patch.op,
+    patch.targetPath,
+    patch.targetPageId,
+  );
   if (!indexed.ok) {
     return ok({
       commitSha,
@@ -86,6 +95,10 @@ export async function commitPatch(
 
   return ok({ commitSha });
 }
+
+// Optimistic concurrency lives in the writer (`GitVaultAdapter.commitPatch`),
+// not here: the check has to happen inside the vault lock, or two approvals
+// racing on the same page both pass it and the second reverts the first.
 
 async function updateIndexAfterCommit(
   ports: CommitPatchPorts,
@@ -100,7 +113,9 @@ async function updateIndexAfterCommit(
 
   const pathParsed = VaultPath.safeParse(targetPath);
   if (!pathParsed.success) {
-    return err(appError("VAULT_PATH_VIOLATION", `Invalid target path: ${targetPath}`));
+    return err(
+      appError("VAULT_PATH_VIOLATION", `Invalid target path: ${targetPath}`),
+    );
   }
 
   const pageResult = await ports.vault.getPage(pathParsed.data);

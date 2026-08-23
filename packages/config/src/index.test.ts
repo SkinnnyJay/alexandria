@@ -12,6 +12,7 @@ import {
   loadEnv,
   assertLlmKeysPresent,
   tryLoadConfig,
+  requireConfig,
   DEFAULT_LLM_MODEL,
 } from "./index.js";
 import { DEFAULT_OLLAMA_BASE_URL } from "@alexandria/domain";
@@ -60,7 +61,11 @@ describe("AlexandriaConfig", () => {
     expect(() =>
       AlexandriaConfig.parse({
         vault: { path: "/tmp/vault" },
-        llm: { provider: "anthropic", model: "claude-sonnet-4-5", budgetUsd: 1 },
+        llm: {
+          provider: "anthropic",
+          model: "claude-sonnet-4-5",
+          budgetUsd: 1,
+        },
       }),
     ).toThrow(/fallbackCostPerMillionUsd/);
   });
@@ -105,9 +110,7 @@ describe("EnvSchema / loadEnv", () => {
 describe("assertLlmKeysPresent", () => {
   it("no-ops when llm disabled", () => {
     const cfg = createDefaultConfig("/tmp/v");
-    expect(() =>
-      assertLlmKeysPresent(cfg, loadEnv({})),
-    ).not.toThrow();
+    expect(() => assertLlmKeysPresent(cfg, loadEnv({}))).not.toThrow();
   });
 
   it("throws when anthropic enabled without key", () => {
@@ -137,6 +140,38 @@ describe("assertLlmKeysPresent", () => {
     });
     expect(() => assertLlmKeysPresent(cfg, loadEnv({}))).not.toThrow();
   });
+
+  it("throws when the openai embedding provider has no key, even with llm disabled", () => {
+    const cfg = AlexandriaConfig.parse({
+      vault: { path: "/tmp/v" },
+      llm: { provider: "anthropic", model: "claude-sonnet-4-5" },
+      search: { enableVector: true, embeddingProvider: "openai" },
+    });
+    expect(cfg.llm.enabled).toBe(false);
+    expect(() => assertLlmKeysPresent(cfg, loadEnv({}))).toThrow(
+      /OPENAI_API_KEY/,
+    );
+  });
+
+  it("allows the openai embedding provider when the key is present", () => {
+    const cfg = AlexandriaConfig.parse({
+      vault: { path: "/tmp/v" },
+      llm: { provider: "anthropic", model: "claude-sonnet-4-5" },
+      search: { enableVector: true, embeddingProvider: "openai" },
+    });
+    expect(() =>
+      assertLlmKeysPresent(cfg, loadEnv({ OPENAI_API_KEY: "sk-test" })),
+    ).not.toThrow();
+  });
+
+  it("does not require an embedding key when vector search is off", () => {
+    const cfg = AlexandriaConfig.parse({
+      vault: { path: "/tmp/v" },
+      llm: { provider: "anthropic", model: "claude-sonnet-4-5" },
+      search: { enableVector: false, embeddingProvider: "openai" },
+    });
+    expect(() => assertLlmKeysPresent(cfg, loadEnv({}))).not.toThrow();
+  });
 });
 
 describe("relative path resolution", () => {
@@ -157,8 +192,59 @@ pluginsDir: ./plugins
     );
     const cfg = tryLoadConfig(dir);
     expect(cfg).toBeDefined();
+    if (cfg === undefined) return;
     // Paths resolve relative to the config file directory (.alexandria/)
-    expect(cfg!.vault.path).toBe(join(dir, ".alexandria", "vault"));
-    expect(cfg!.pluginsDir).toBe(join(dir, ".alexandria", "plugins"));
+    expect(cfg.vault.path).toBe(join(dir, ".alexandria", "vault"));
+    expect(cfg.pluginsDir).toBe(join(dir, ".alexandria", "plugins"));
+  });
+});
+
+describe("config loader precedence and failure modes", () => {
+  function withConfig(files: Record<string, string>): string {
+    const dir = mkdtempSync(join(tmpdir(), "alexandria-cfg-"));
+    for (const [name, body] of Object.entries(files)) {
+      const full = join(dir, name);
+      mkdirSync(join(full, ".."), { recursive: true });
+      writeFileSync(full, body, "utf-8");
+    }
+    return dir;
+  }
+
+  const MINIMAL = `vault:\n  path: ./v\nllm:\n  provider: anthropic\n  model: m\n`;
+
+  it("returns undefined when no config file exists", () => {
+    expect(
+      tryLoadConfig(mkdtempSync(join(tmpdir(), "alexandria-empty-"))),
+    ).toBeUndefined();
+  });
+
+  it("throws on malformed YAML rather than reporting it missing", () => {
+    const dir = withConfig({ "alexandria.yaml": "vault: [unclosed\n" });
+    expect(() => tryLoadConfig(dir)).toThrow(/Invalid YAML/);
+  });
+
+  it("throws when the file parses but violates the schema", () => {
+    const dir = withConfig({ "alexandria.yaml": "vault: {}\n" });
+    expect(() => tryLoadConfig(dir)).toThrow();
+  });
+
+  it("prefers .alexandria/config.yaml over a sibling alexandria.yaml", () => {
+    const dir = withConfig({
+      ".alexandria/config.yaml": MINIMAL.replace("./v", "./from-dot-dir"),
+      "alexandria.yaml": MINIMAL.replace("./v", "./from-root"),
+    });
+    const cfg = tryLoadConfig(dir);
+    // Relative to the winning config file's own directory, not the search dir.
+    expect(cfg?.vault.path).toBe(join(dir, ".alexandria", "from-dot-dir"));
+  });
+
+  it("requireConfig throws with the transport hint when nothing is found", () => {
+    const dir = mkdtempSync(join(tmpdir(), "alexandria-none-"));
+    expect(() => requireConfig(dir)).toThrow(/Agent transports require/);
+  });
+
+  it("requireConfig surfaces the parse error, not the missing-config hint", () => {
+    const dir = withConfig({ "alexandria.yaml": "vault: [unclosed\n" });
+    expect(() => requireConfig(dir)).toThrow(/Invalid YAML/);
   });
 });

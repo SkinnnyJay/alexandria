@@ -5,23 +5,11 @@
  * @packageDocumentation
  */
 import { z } from "zod";
-import { SessionId, WorkflowRunId, PatchId, SourceId } from "@alexandria/domain";
+import { SessionId, PatchId, SourceId } from "@alexandria/domain";
 
 // ── Session event types ────────────────────────────────────────────────────────
 
 export const SessionEventKind = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal("workflow-started"),
-    workflowRunId: WorkflowRunId,
-    workflowName: z.string(),
-  }),
-  z.object({
-    kind: z.literal("workflow-completed"),
-    workflowRunId: WorkflowRunId,
-    status: z.enum(["succeeded", "failed", "cancelled"]),
-    tokensUsed: z.number().int().nonnegative(),
-    costUsd: z.number().nonnegative(),
-  }),
   z.object({
     kind: z.literal("source-acquired"),
     sourceId: SourceId,
@@ -46,11 +34,6 @@ export const SessionEventKind = z.discriminatedUnion("kind", [
     kind: z.literal("patch-committed"),
     patchId: PatchId,
     commitSha: z.string(),
-  }),
-  z.object({
-    kind: z.literal("user-message"),
-    role: z.enum(["user", "assistant"]),
-    content: z.string(),
   }),
   z.object({
     kind: z.literal("tool-invoked"),

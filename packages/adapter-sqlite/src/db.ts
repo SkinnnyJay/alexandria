@@ -22,6 +22,26 @@ export function openDb(dbPath: string): DB {
  * Run all CREATE TABLE IF NOT EXISTS migrations.
  * Idempotent — safe to call on startup every time.
  */
+/**
+ * Add `column` to `table` when it is not already there.
+ *
+ * Idempotent and cheap: `PRAGMA table_info` on every open is a single read of
+ * an already-cached schema. Kept separate from `schema_migrations` because an
+ * additive column is safe to re-check rather than record.
+ */
+function addColumnIfMissing(
+  db: DB,
+  table: string,
+  column: string,
+  definition: string,
+): void {
+  const columns = db
+    .prepare<[], { name: string }>(`PRAGMA table_info(${table})`)
+    .all();
+  if (columns.some((c) => c.name === column)) return;
+  db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`).run();
+}
+
 export function runMigrations(db: DB): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS sessions (
@@ -69,9 +89,6 @@ export function runMigrations(db: DB): void {
       statement TEXT NOT NULL,
       polarity TEXT NOT NULL DEFAULT 'asserted',
       confidence REAL NOT NULL DEFAULT 0.5,
-      span_start INTEGER,
-      span_end INTEGER,
-      source_ids TEXT NOT NULL DEFAULT '[]',
       created_at TEXT NOT NULL
     );
 
@@ -85,7 +102,7 @@ export function runMigrations(db: DB): void {
       op TEXT NOT NULL,
       target_path TEXT NOT NULL,
       proposed_content TEXT NOT NULL,
-      diff TEXT NOT NULL DEFAULT '',
+      base_content_hash TEXT,
       rationale TEXT NOT NULL,
       source_ids TEXT NOT NULL DEFAULT '[]',
       claim_ids TEXT NOT NULL DEFAULT '[]',
@@ -94,10 +111,7 @@ export function runMigrations(db: DB): void {
       updated_at TEXT NOT NULL,
       commit_sha TEXT,
       rejection_reason TEXT,
-      target_page_id TEXT,
-      staging_path TEXT,
-      content_hash TEXT,
-      staged_at TEXT
+      target_page_id TEXT
     );
 
     CREATE INDEX IF NOT EXISTS idx_patches_state ON patches(state);
@@ -131,6 +145,33 @@ export function runMigrations(db: DB): void {
     CREATE INDEX IF NOT EXISTS idx_source_revisions_hash
       ON source_revisions(content_hash);
 
+    CREATE TABLE IF NOT EXISTS workflow_runs (
+      id TEXT PRIMARY KEY,
+      schema_version INTEGER NOT NULL,
+      workflow_name TEXT NOT NULL,
+      status TEXT NOT NULL,
+      steps TEXT NOT NULL DEFAULT '[]',
+      trigger_input TEXT,
+      total_tokens_used INTEGER NOT NULL DEFAULT 0,
+      total_cost_usd REAL NOT NULL DEFAULT 0,
+      budget_usd REAL NOT NULL DEFAULT 0,
+      session_id TEXT,
+      started_at TEXT NOT NULL,
+      finished_at TEXT,
+      error TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      name TEXT PRIMARY KEY,
+      applied_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS content_blobs (
+      content_hash TEXT PRIMARY KEY,
+      raw_text TEXT NOT NULL,
+      byte_size INTEGER NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS pages (
       rowid      INTEGER PRIMARY KEY AUTOINCREMENT,
       page_id    TEXT    UNIQUE NOT NULL,
@@ -154,4 +195,36 @@ export function runMigrations(db: DB): void {
       content_rowid='rowid'
     );
   `);
+
+  // `CREATE TABLE IF NOT EXISTS` is a no-op on a database that already has the
+  // table, so a new column in the DDL above never reaches an existing vault —
+  // every write then fails with "no such column". Columns added after a
+  // release need an explicit ALTER. Patches live only in SQLite, so "delete
+  // the database" is not a recovery here.
+  addColumnIfMissing(db, "patches", "base_content_hash", "TEXT");
+
+  const migrationName = "canonical_content_blobs_v1";
+  const alreadyApplied = db
+    .prepare<[string], { name: string }>(
+      "SELECT name FROM schema_migrations WHERE name = ?",
+    )
+    .get(migrationName);
+  if (alreadyApplied !== undefined) return;
+
+  // Migrate pre-blob revisions once. The marker is inserted in the same
+  // transaction, so an interrupted migration is retried instead of leaving
+  // partially moved source content behind.
+  db.transaction(() => {
+    db.prepare(
+      `INSERT OR IGNORE INTO content_blobs (content_hash, raw_text, byte_size)
+       SELECT content_hash, raw_text, byte_size
+       FROM source_revisions`,
+    ).run();
+    db.prepare(
+      "UPDATE source_revisions SET raw_text = '' WHERE raw_text <> ''",
+    ).run();
+    db.prepare(
+      "INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)",
+    ).run(migrationName, new Date().toISOString());
+  })();
 }

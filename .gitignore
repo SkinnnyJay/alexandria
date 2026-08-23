@@ -12,3 +12,19 @@ coverage/
 .logs/
 .venv/
 __pycache__/
+
+# Alexandria runtime state — never commit a local vault or its read model
+.alexandria/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+/vault/
+
+# Local config (copy alexandria.example.yaml → alexandria.yaml)
+alexandria.yaml
+alexandria.yml
+
+# Agent tooling (Claude Code plans/specs). Scratch stays local; shared settings
+# can still be committed deliberately.
+.claude/*
+!.claude/settings.json

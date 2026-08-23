@@ -4,20 +4,37 @@
  * @packageDocumentation
  */
 import { z } from "zod";
-import { PageId, SourceId } from "@alexandria/domain";
-import { PageKind } from "@alexandria/domain";
+import {
+  DEFAULT_SEARCH_TOP_K,
+  DEFAULT_VECTOR_WEIGHT,
+  MAX_SEARCH_FILTER_VALUES,
+  MAX_SEARCH_QUERY_CHARS,
+  MAX_SEARCH_TAG_CHARS,
+  MAX_SEARCH_TOP_K,
+  PageId,
+  PageKind,
+  SourceId,
+} from "@alexandria/domain";
 
 export const RetrievalQuery = z.object({
   /** Natural language query string */
-  query: z.string().min(1),
+  query: z.string().min(1).max(MAX_SEARCH_QUERY_CHARS),
   /** Max number of results to return */
-  topK: z.number().int().positive().default(8),
+  topK: z
+    .number()
+    .int()
+    .positive()
+    .max(MAX_SEARCH_TOP_K)
+    .default(DEFAULT_SEARCH_TOP_K),
   /** Optional filter by page kind */
-  kinds: z.array(PageKind).optional(),
+  kinds: z.array(PageKind).max(MAX_SEARCH_FILTER_VALUES).optional(),
   /** Optional tag filter (AND semantics) */
-  tags: z.array(z.string()).optional(),
+  tags: z
+    .array(z.string().min(1).max(MAX_SEARCH_TAG_CHARS))
+    .max(MAX_SEARCH_FILTER_VALUES)
+    .optional(),
   /** 0-1 blend of lexical vs. vector score: 0 = pure lexical, 1 = pure vector */
-  vectorWeight: z.number().min(0).max(1).default(0.5),
+  vectorWeight: z.number().min(0).max(1).default(DEFAULT_VECTOR_WEIGHT),
   /** Minimum RRF score threshold (0 disables) */
   minScore: z.number().nonnegative().default(0),
 });

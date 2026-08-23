@@ -21,7 +21,9 @@ export interface ClaimStoreLike {
 }
 
 /** Deterministic vault claims from page bodies (no store I/O). */
-export function extractVaultClaimsFromPages(pages: KnowledgePage[]): VaultClaim[] {
+export function extractVaultClaimsFromPages(
+  pages: KnowledgePage[],
+): VaultClaim[] {
   const now = new Date().toISOString();
   const claims: VaultClaim[] = [];
   for (const page of pages) {
@@ -70,7 +72,9 @@ export async function syncClaimsFromPages(
  * Detect conflicts from VaultClaims by synthesizing minimal pages
  * and reusing the sentence-level detector (structured polarity preserved).
  */
-export function detectConflictsFromClaims(claims: VaultClaim[]): ConflictPair[] {
+export function detectConflictsFromClaims(
+  claims: VaultClaim[],
+): ConflictPair[] {
   const byPath = new Map<string, KnowledgePage>();
   for (const c of claims) {
     const existing = byPath.get(c.vaultPath);

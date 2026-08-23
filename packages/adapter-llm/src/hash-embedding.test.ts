@@ -1,12 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { createHashEmbedding, HASH_EMBEDDING_DIMENSIONS } from "./hash-embedding.js";
+import { DEFAULT_HASH_EMBEDDING_DIMENSIONS } from "@alexandria/domain";
+import { createHashEmbedding } from "./hash-embedding.js";
 
 describe("HashEmbedding", () => {
   const embedder = createHashEmbedding();
 
   it("uses default dimensions of 384", () => {
-    expect(embedder.dimensions).toBe(HASH_EMBEDDING_DIMENSIONS);
-    expect(HASH_EMBEDDING_DIMENSIONS).toBe(384);
+    expect(embedder.dimensions).toBe(DEFAULT_HASH_EMBEDDING_DIMENSIONS);
+    expect(DEFAULT_HASH_EMBEDDING_DIMENSIONS).toBe(384);
   });
 
   it("is deterministic: same text → same vector", async () => {
@@ -14,7 +15,7 @@ describe("HashEmbedding", () => {
     const b = await embedder.embed(["The quick brown fox"]);
     expect(a.ok && b.ok).toBe(true);
     if (!a.ok || !b.ok) return;
-    expect(a.value[0]).toEqual(b.value[0]);
+    expect(a.value.vectors[0]).toEqual(b.value.vectors[0]);
   });
 
   it("produces different vectors for different texts", async () => {
@@ -24,14 +25,16 @@ describe("HashEmbedding", () => {
     ]);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.value[0]).not.toEqual(result.value[1]);
+    expect(result.value.vectors[0]).not.toEqual(result.value.vectors[1]);
   });
 
   it("L2-normalizes non-empty embeddings to ~1", async () => {
     const result = await embedder.embed(["alexandria knowledge vault search"]);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    const v = result.value[0]!;
+    const v = result.value.vectors[0];
+    expect(v).toBeDefined();
+    if (v === undefined) return;
     const norm = Math.sqrt(v.reduce((s, x) => s + x * x, 0));
     expect(norm).toBeCloseTo(1, 5);
   });
@@ -40,7 +43,9 @@ describe("HashEmbedding", () => {
     const result = await embedder.embed(["知識庫検索システム"]);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    const v = result.value[0]!;
+    const v = result.value.vectors[0];
+    expect(v).toBeDefined();
+    if (v === undefined) return;
     const sumSq = v.reduce((s, x) => s + x * x, 0);
     expect(sumSq).toBeGreaterThan(0);
   });
@@ -50,7 +55,7 @@ describe("HashEmbedding", () => {
     const result = await small.embed(["hello world"]);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.value[0]).toHaveLength(16);
+    expect(result.value.vectors[0]).toHaveLength(16);
     expect(small.dimensions).toBe(16);
   });
 });

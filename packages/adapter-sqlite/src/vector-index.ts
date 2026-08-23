@@ -16,6 +16,11 @@ export type SimilarHit = {
   distance: number;
 };
 
+export type EmbeddingFilter = {
+  kinds?: string[];
+  tags?: string[];
+};
+
 export type EmbeddingIndexMeta = {
   model: string;
   dimensions: number;
@@ -46,6 +51,12 @@ export interface PageEmbeddingIndex {
   upsertEmbedding(pageId: string, embedding: number[]): Result<void>;
   deleteEmbedding(pageId: string): Result<void>;
   searchSimilar(queryEmbedding: number[], limit: number): Result<SimilarHit[]>;
+  /** Exact metadata-filtered L2 search, retaining only the requested top results. */
+  searchSimilarFiltered(
+    queryEmbedding: number[],
+    limit: number,
+    filter: EmbeddingFilter,
+  ): Result<SimilarHit[]>;
   clearAll(): Result<void>;
 }
 
@@ -62,10 +73,9 @@ function ensureMetaTable(db: Database.Database): void {
 
 function readMeta(db: Database.Database): EmbeddingIndexMeta | undefined {
   const row = db
-    .prepare<
-      [],
-      { model: string; dimensions: number; algorithm: string }
-    >("SELECT model, dimensions, algorithm FROM page_embedding_meta WHERE singleton = 1")
+    .prepare<[], { model: string; dimensions: number; algorithm: string }>(
+      "SELECT model, dimensions, algorithm FROM page_embedding_meta WHERE singleton = 1",
+    )
     .get();
   return row;
 }
@@ -94,10 +104,9 @@ export function createPageEmbeddingIndex(
     ensureMetaTable(db);
     const existing = readMeta(db);
     const tableExists = db
-      .prepare<
-        [string],
-        { name: string }
-      >("SELECT name FROM sqlite_master WHERE type='table' AND name = ?")
+      .prepare<[string], { name: string }>(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name = ?",
+      )
       .get("page_embeddings");
 
     const mismatch =
@@ -180,7 +189,10 @@ export function createPageEmbeddingIndex(
         }
         const vec = new Float32Array(queryEmbedding);
         const rows = db
-          .prepare<[Float32Array, number], { page_id: string; distance: number }>(
+          .prepare<
+            [Float32Array, number],
+            { page_id: string; distance: number }
+          >(
             `SELECT page_id, distance
              FROM page_embeddings
              WHERE embedding MATCH ?
@@ -193,6 +205,79 @@ export function createPageEmbeddingIndex(
         );
       } catch (e) {
         logger.error({ err: e }, "Vector KNN search failed");
+        return err(appError("RETRIEVAL_INDEX_UNAVAILABLE", String(e)));
+      }
+    },
+
+    searchSimilarFiltered(
+      queryEmbedding: number[],
+      limit: number,
+      filter: EmbeddingFilter,
+    ): Result<SimilarHit[]> {
+      if (queryEmbedding.length !== dimensions) {
+        return err(
+          appError(
+            "INVARIANT_VIOLATION",
+            `Query embedding length ${queryEmbedding.length} !== index dimensions ${dimensions}`,
+          ),
+        );
+      }
+      try {
+        const conditions: string[] = [];
+        const parameters: string[] = [];
+        if (filter.kinds !== undefined && filter.kinds.length > 0) {
+          conditions.push(
+            `p.kind IN (${filter.kinds.map(() => "?").join(",")})`,
+          );
+          parameters.push(...filter.kinds);
+        }
+        if (filter.tags !== undefined) {
+          for (const tag of filter.tags) {
+            conditions.push(
+              "EXISTS (SELECT 1 FROM json_each(p.tags) WHERE json_each.value = ?)",
+            );
+            parameters.push(tag);
+          }
+        }
+
+        const rows = db
+          .prepare<string[], { page_id: string; embedding: Buffer }>(
+            `SELECT e.page_id, e.embedding
+             FROM page_embeddings e
+             JOIN pages p ON p.page_id = e.page_id
+             ${conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : ""}`,
+          )
+          .iterate(...parameters);
+
+        const best: SimilarHit[] = [];
+        for (const row of rows) {
+          const embedding = new Float32Array(
+            row.embedding.buffer,
+            row.embedding.byteOffset,
+            row.embedding.byteLength / Float32Array.BYTES_PER_ELEMENT,
+          );
+          let squaredDistance = 0;
+          for (let i = 0; i < dimensions; i++) {
+            const delta = (embedding[i] ?? 0) - (queryEmbedding[i] ?? 0);
+            squaredDistance += delta * delta;
+          }
+          const hit = {
+            pageId: row.page_id,
+            distance: Math.sqrt(squaredDistance),
+          };
+          const insertionIndex = best.findIndex(
+            (existing) => existing.distance > hit.distance,
+          );
+          best.splice(
+            insertionIndex === -1 ? best.length : insertionIndex,
+            0,
+            hit,
+          );
+          if (best.length > limit) best.pop();
+        }
+        return ok(best);
+      } catch (e) {
+        logger.error({ err: e }, "Filtered vector search failed");
         return err(appError("RETRIEVAL_INDEX_UNAVAILABLE", String(e)));
       }
     },

@@ -84,12 +84,16 @@ export class SqliteDecisionStore implements DecisionStorePort {
   async listByPatch(patchId: PatchId): Promise<Result<Decision[]>> {
     try {
       const rows = this.db
-        .prepare("SELECT * FROM decisions WHERE patch_id = ? ORDER BY decided_at")
+        .prepare(
+          "SELECT * FROM decisions WHERE patch_id = ? ORDER BY decided_at",
+        )
         .all(patchId) as DecisionRow[];
       return ok(rows.map(rowToDecision));
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("INTERNAL_ERROR", `Failed to list decisions: ${msg}`));
+      return err(
+        appError("INTERNAL_ERROR", `Failed to list decisions: ${msg}`),
+      );
     }
   }
 }

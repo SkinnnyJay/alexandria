@@ -6,7 +6,10 @@
 import { Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { AlexandriaConfig } from "@alexandria/config";
-import { withSession } from "@alexandria/runtime";
+import {
+  withSession,
+  isBearerAuthorized as sharedIsBearerAuthorized,
+} from "@alexandria/runtime";
 import type { AlexandriaContainer } from "@alexandria/runtime";
 import type { AppError, ErrorCode } from "@alexandria/errors";
 import {
@@ -17,11 +20,17 @@ import {
   rejectPatch,
   runLibrarian,
   inferSourceKind,
+  listPatches,
+  reviewPatch,
 } from "@alexandria/application";
 import {
   SourceDescriptor,
   PatchId,
+  KnowledgeState,
+  PageKind,
   DEFAULT_LIBRARIAN_MAX_CANDIDATES,
+  MAX_SEARCH_QUERY_CHARS,
+  MAX_SEARCH_TOP_K,
 } from "@alexandria/contracts";
 
 function httpStatus(code: ErrorCode): ContentfulStatusCode {
@@ -29,25 +38,27 @@ function httpStatus(code: ErrorCode): ContentfulStatusCode {
     case "PAGE_NOT_FOUND":
     case "SOURCE_NOT_FOUND":
     case "SESSION_NOT_FOUND":
-    case "VAULT_NOT_FOUND":
+    case "CLAIM_NOT_FOUND":
       return 404;
     case "NOT_IMPLEMENTED":
       return 501;
     case "POLICY_CAPABILITY_DENIED":
     case "PLUGIN_CAPABILITY_DENIED":
-    case "APPROVAL_REQUIRED":
     case "NETWORK_SSRF_BLOCKED":
-    case "NETWORK_REDIRECT_BLOCKED":
       return 403;
     case "PATCH_INVALID":
     case "PAGE_VALIDATION_FAILED":
     case "SOURCE_UNSUPPORTED_TYPE":
     case "SOURCE_TOO_LARGE":
     case "VAULT_PATH_VIOLATION":
-    case "RESEARCH_SPEC_INVALID":
+    case "VALIDATION_FAILED":
+      return 400;
+    // Wrong lifecycle state or a stale base, not a malformed request.
     case "PATCH_APPROVAL_REQUIRED":
     case "PATCH_CONFLICT":
-      return 400;
+    case "VAULT_COMMIT_CONFLICT":
+    case "VAULT_LOCK_TIMEOUT":
+      return 409;
     case "SOURCE_FETCH_FAILED":
     case "NETWORK_FETCH_FAILED":
     case "NETWORK_TIMEOUT":
@@ -70,7 +81,11 @@ function createIntakeRateLimiter(maxPerMinute: number) {
   const hits: number[] = [];
   return (): boolean => {
     const now = Date.now();
-    while (hits.length > 0 && now - hits[0]! > 60_000) hits.shift();
+    while (hits.length > 0) {
+      const oldest = hits[0];
+      if (oldest === undefined || now - oldest <= 60_000) break;
+      hits.shift();
+    }
     if (hits.length >= maxPerMinute) return false;
     hits.push(now);
     return true;
@@ -84,6 +99,18 @@ export interface CreateAppOptions {
   intakeRateLimitPerMinute?: number;
 }
 
+/**
+ * Compare complete bearer credentials without exposing a prefix timing oracle.
+ * Delegates to the shared guard in @alexandria/runtime so the HTTP and WS
+ * transports cannot drift apart on credential handling.
+ */
+export function isBearerAuthorized(
+  authorization: string | undefined,
+  apiToken: string,
+): boolean {
+  return sharedIsBearerAuthorized(authorization, apiToken);
+}
+
 export function createApp(
   container: AlexandriaContainer,
   config: AlexandriaConfig,
@@ -94,14 +121,16 @@ export function createApp(
     options.intakeRateLimitPerMinute ?? 30,
   );
 
-  if (options.apiToken !== undefined) {
+  const { apiToken } = options;
+  if (apiToken !== undefined) {
     app.use("*", async (c, next) => {
       if (c.req.path === "/health") return next();
-      const auth = c.req.header("authorization") ?? "";
-      const expected = `Bearer ${options.apiToken}`;
-      if (auth !== expected) {
+      if (!isBearerAuthorized(c.req.header("authorization"), apiToken)) {
         return c.json(
-          errorBody({ code: "POLICY_CAPABILITY_DENIED", message: "Unauthorized" }),
+          errorBody({
+            code: "POLICY_CAPABILITY_DENIED",
+            message: "Unauthorized",
+          }),
           401,
         );
       }
@@ -127,13 +156,13 @@ export function createApp(
       body = await c.req.json();
     } catch {
       return c.json(
-        errorBody({ code: "INTERNAL_ERROR", message: "Invalid JSON body" }),
+        errorBody({ code: "VALIDATION_FAILED", message: "Invalid JSON body" }),
         400,
       );
     }
     if (!body.uri || typeof body.uri !== "string") {
       return c.json(
-        errorBody({ code: "INTERNAL_ERROR", message: "uri is required" }),
+        errorBody({ code: "VALIDATION_FAILED", message: "uri is required" }),
         400,
       );
     }
@@ -148,7 +177,8 @@ export function createApp(
       return c.json(
         errorBody({
           code: "SOURCE_UNSUPPORTED_TYPE",
-          message: parsed.error.issues[0]?.message ?? "Invalid source descriptor",
+          message:
+            parsed.error.issues[0]?.message ?? "Invalid source descriptor",
         }),
         400,
       );
@@ -166,6 +196,10 @@ export function createApp(
           sources: container.sources,
           patches: container.patches,
           approvalMode: config.approvalMode,
+          writer: container.writer,
+          vault: container.vault,
+          search: container.search,
+          decisions: container.decisions,
         }),
     );
 
@@ -178,13 +212,41 @@ export function createApp(
   app.get("/search", async (c) => {
     const q = c.req.query("q") ?? "";
     const topKRaw = c.req.query("topK");
-    const topK = topKRaw ? parseInt(topKRaw, 10) : config.search.defaultTopK;
-    if (!Number.isFinite(topK) || topK < 1) {
+    const topK = topKRaw ? Number(topKRaw) : config.search.defaultTopK;
+    if (q.trim().length === 0 || q.length > MAX_SEARCH_QUERY_CHARS) {
       return c.json(
-        errorBody({ code: "INTERNAL_ERROR", message: "topK must be a positive integer" }),
+        errorBody({
+          code: "VALIDATION_FAILED",
+          message: `q must contain 1-${MAX_SEARCH_QUERY_CHARS} characters`,
+        }),
         400,
       );
     }
+    if (!Number.isInteger(topK) || topK < 1 || topK > MAX_SEARCH_TOP_K) {
+      return c.json(
+        errorBody({
+          code: "VALIDATION_FAILED",
+          message: `topK must be an integer from 1 to ${MAX_SEARCH_TOP_K}`,
+        }),
+        400,
+      );
+    }
+
+    // `?tag=a&tag=b` and `?kind=concept` — both filters are implemented in
+    // both index paths and were previously reachable from MCP only.
+    const tags = c.req.queries("tag") ?? [];
+    const kindParams = c.req.queries("kind") ?? [];
+    const parsedKinds = kindParams.map((k) => PageKind.safeParse(k));
+    if (parsedKinds.some((k) => !k.success)) {
+      return c.json(
+        errorBody({
+          code: "VALIDATION_FAILED",
+          message: `kind must be one of: ${PageKind.options.join(", ")}`,
+        }),
+        400,
+      );
+    }
+    const kinds = parsedKinds.flatMap((k) => (k.success ? [k.data] : []));
 
     const result = await withSession(
       container.sessions,
@@ -198,6 +260,8 @@ export function createApp(
             topK,
             vectorWeight: config.search.defaultVectorWeight,
             minScore: 0,
+            ...(tags.length > 0 ? { tags } : {}),
+            ...(kinds.length > 0 ? { kinds } : {}),
           },
           { search: container.search },
         ),
@@ -215,16 +279,20 @@ export function createApp(
       body = await c.req.json();
     } catch {
       return c.json(
-        errorBody({ code: "INTERNAL_ERROR", message: "Invalid JSON body" }),
+        errorBody({ code: "VALIDATION_FAILED", message: "Invalid JSON body" }),
         400,
       );
     }
     if (!body.question || typeof body.question !== "string") {
       return c.json(
-        errorBody({ code: "INTERNAL_ERROR", message: "question is required" }),
+        errorBody({
+          code: "VALIDATION_FAILED",
+          message: "question is required",
+        }),
         400,
       );
     }
+    const question = body.question;
 
     const result = await withSession(
       container.sessions,
@@ -233,7 +301,7 @@ export function createApp(
       body,
       () =>
         answerQuestion(
-          body.question!,
+          question,
           {
             search: container.search,
             ...(container.llm !== undefined ? { llm: container.llm } : {}),
@@ -246,6 +314,52 @@ export function createApp(
         ),
     );
 
+    if (!result.ok) {
+      return c.json(errorBody(result.error), httpStatus(result.error.code));
+    }
+    return c.json(result.value);
+  });
+
+  // Without a way to learn a patch id over HTTP, POST /patches/:id/approve is
+  // unreachable and the transport cannot be used on its own.
+  app.get("/patches", async (c) => {
+    const stateParam = c.req.query("state") ?? "staged";
+    const state = KnowledgeState.safeParse(stateParam);
+    if (!state.success) {
+      return c.json(
+        errorBody({
+          code: "PATCH_INVALID",
+          message: `Invalid state ${stateParam}. Expected one of: ${KnowledgeState.options.join(", ")}`,
+        }),
+        400,
+      );
+    }
+
+    const result = await listPatches(
+      { patches: container.patches },
+      state.data,
+    );
+    if (!result.ok) {
+      return c.json(errorBody(result.error), httpStatus(result.error.code));
+    }
+    return c.json({ patches: result.value });
+  });
+
+  app.get("/patches/:id", async (c) => {
+    const idParsed = PatchId.safeParse(c.req.param("id"));
+    if (!idParsed.success) {
+      return c.json(
+        errorBody({ code: "PATCH_INVALID", message: "Invalid patch ID" }),
+        400,
+      );
+    }
+
+    // The diff is computed against the vault's current bytes, not stored — a
+    // stored diff goes stale the moment the target page changes.
+    const result = await reviewPatch(idParsed.data, {
+      patches: container.patches,
+      vault: container.vault,
+    });
     if (!result.ok) {
       return c.json(errorBody(result.error), httpStatus(result.error.code));
     }
@@ -286,11 +400,11 @@ export function createApp(
           patchId: idParsed.data,
           approver: "human",
         });
-        if (value.committed) {
+        if (value.commit.status === "committed") {
           await container.sessions.appendEvent(sessionId, {
             kind: "patch-committed",
             patchId: idParsed.data,
-            commitSha: value.commitSha,
+            commitSha: value.commit.commitSha,
           });
         }
       },
@@ -299,24 +413,32 @@ export function createApp(
     if (!result.ok) {
       return c.json(errorBody(result.error), httpStatus(result.error.code));
     }
-    if (!result.value.committed) {
+    const { commit } = result.value;
+    if (commit.status === "failed") {
       return c.json(
         {
           approved: true,
           committed: false,
           decisionId: result.value.decision.id,
-          warning: result.value.commitError,
+          warning: commit.error.message,
         },
         409,
       );
+    }
+    if (commit.status === "skipped") {
+      return c.json({
+        approved: true,
+        committed: false,
+        decisionId: result.value.decision.id,
+      });
     }
     return c.json({
       approved: true,
       committed: true,
       decisionId: result.value.decision.id,
-      commitSha: result.value.commitSha,
-      ...(result.value.indexWarning !== undefined
-        ? { indexWarning: result.value.indexWarning }
+      commitSha: commit.commitSha,
+      ...(commit.indexWarning !== undefined
+        ? { indexWarning: commit.indexWarning }
         : {}),
     });
   });
@@ -387,10 +509,14 @@ export function createApp(
             librarian: container.librarian,
             patches: container.patches,
             approvalMode: config.approvalMode,
+            writer: container.writer,
+            search: container.search,
+            decisions: container.decisions,
           },
           {
             ...(body.dryRun !== undefined ? { dryRun: body.dryRun } : {}),
-            maxCandidates: body.maxCandidates ?? DEFAULT_LIBRARIAN_MAX_CANDIDATES,
+            maxCandidates:
+              body.maxCandidates ?? DEFAULT_LIBRARIAN_MAX_CANDIDATES,
           },
         ),
     );

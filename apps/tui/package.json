@@ -2,8 +2,19 @@
   "name": "@alexandria/app-tui",
   "version": "0.1.0",
   "private": true,
-  "type": "module",
   "description": "Ink TUI transport. Minimal search + answer over application use cases.",
+  "license": "MIT",
+  "author": "Jonathan <SkinnnyJay@users.noreply.github.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SkinnnyJay/alexandria.git",
+    "directory": "apps/tui"
+  },
+  "homepage": "https://github.com/SkinnnyJay/alexandria#readme",
+  "bugs": {
+    "url": "https://github.com/SkinnnyJay/alexandria/issues"
+  },
+  "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
@@ -20,13 +31,14 @@
     "typecheck": "tsc --project tsconfig.json --noEmit",
     "test": "vitest run",
     "lint": "eslint src",
-    "clean": "rm -rf dist *.tsbuildinfo",
+    "clean": "rm -rf dist",
     "start": "node dist/index.js"
   },
   "dependencies": {
     "@alexandria/application": "workspace:*",
     "@alexandria/config": "workspace:*",
     "@alexandria/contracts": "workspace:*",
+    "@alexandria/errors": "workspace:*",
     "@alexandria/observability": "workspace:*",
     "@alexandria/runtime": "workspace:*",
     "ink": "^5",
@@ -34,7 +46,7 @@
     "react": "^18"
   },
   "devDependencies": {
-    "@types/node": "^26.1.2",
+    "@types/node": "^22.15.3",
     "@types/react": "^18",
     "ink-testing-library": "^4"
   }

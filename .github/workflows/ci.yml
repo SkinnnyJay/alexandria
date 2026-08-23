@@ -1,24 +1,111 @@
 name: CI
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main]
   pull_request:
 
+# Cancel superseded runs on the same ref.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  check:
+  # Fast static gates — one platform, fail early before the matrix spends time.
+  static:
+    name: static checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
         with:
-          version: 10
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck
+      - run: pnpm run lint
+      - run: pnpm run lint:root
+      - run: pnpm run format:check
+      - run: pnpm run check-deps
+
+  # better-sqlite3 and sqlite-vec are native. Test where users actually run.
+  test:
+    name: test (${{ matrix.os }}, node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm run test:scripts
+
+  # Windows is not yet a supported target — report, do not block.
+  test-windows:
+    name: test (windows, experimental)
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm run typecheck
-      - run: pnpm run lint
       - run: pnpm test
-      - run: pnpm run check-deps
+
+  # End-to-end proof plus the coverage gate.
+  e2e:
+    name: e2e + coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run example:verify
+      - name: Stress + correctness demo
+        run: pnpm run stress
+        env:
+          STRESS_DOCS: 40
+          STRESS_CONCURRENCY: 8
+      - run: pnpm run test:coverage
+      - name: Upload coverage
+        uses: codecov/codecov-action@v5
+        continue-on-error: true
+        with:
+          files: ./coverage/coverage-final.json
+          fail_ci_if_error: false
+
+  # Blocks a PR that introduces a dependency with a known vulnerability or a
+  # disallowed licence. The weekly full audit lives in audit.yml.
+  # Requires a public repository, or GitHub Advanced Security on a private one.
+  # On a private repo without GHAS this job fails on every PR — delete it or
+  # enable GHAS rather than leaving it red.
+  dependency-review:
+    name: dependency review
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+          # sqlite-vec declares a malformed SPDX string ("MIT OR Apache").
+          allow-dependencies-licenses: pkg:npm/sqlite-vec

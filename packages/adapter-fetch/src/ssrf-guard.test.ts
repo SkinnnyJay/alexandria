@@ -19,7 +19,9 @@ describe("isSsrfBlocked", () => {
   });
 
   it("blocks 169.254.169.254 (AWS metadata)", () => {
-    expect(isSsrfBlocked("http://169.254.169.254/latest/meta-data/")).toBe(true);
+    expect(isSsrfBlocked("http://169.254.169.254/latest/meta-data/")).toBe(
+      true,
+    );
   });
 
   it("blocks metadata.google.internal", () => {
@@ -106,6 +108,12 @@ describe("resolvePublicAddresses", () => {
     expect(isPrivateIp("100.64.0.1")).toBe(true);
     expect(isPrivateIp("169.254.1.1")).toBe(true);
     expect(isPrivateIp("8.8.8.8")).toBe(false);
+  });
+
+  it("rejects non-public reserved IPv4 ranges", () => {
+    expect(isPrivateIp("0.0.0.1")).toBe(true);
+    expect(isPrivateIp("198.18.0.1")).toBe(true);
+    expect(isPrivateIp("224.0.0.1")).toBe(true);
   });
 
   it("allowlist rejects hosts outside suffixes", async () => {

@@ -14,13 +14,20 @@ import type { LlmProviderConfig } from "@alexandria/config";
 import { resolveLlmBaseUrl } from "@alexandria/config";
 import { VercelAiAdapter } from "./vercel-adapter.js";
 import { BudgetGuard } from "./budget-guard.js";
+import type { SpendLedger } from "./spend-ledger.js";
 import type { LlmPort } from "./port.js";
 
 /**
  * Create an LlmPort from a provider config.
- * Wraps it in a BudgetGuard if budgetUsd > 0.
+ *
+ * Wrapped in a BudgetGuard when `budgetUsd > 0`. Pass `ledger` to share the
+ * cap with everything else that spends in the same container — embeddings in
+ * particular, which would otherwise bill outside it entirely.
  */
-export function createLlmPort(config: LlmProviderConfig): LlmPort {
+export function createLlmPort(
+  config: LlmProviderConfig,
+  ledger?: SpendLedger,
+): LlmPort {
   const model = createLanguageModel(config);
   const adapter = new VercelAiAdapter(
     model,
@@ -29,7 +36,7 @@ export function createLlmPort(config: LlmProviderConfig): LlmPort {
   );
 
   if (config.budgetUsd > 0) {
-    return new BudgetGuard(adapter, config.budgetUsd);
+    return new BudgetGuard(adapter, config.budgetUsd, ledger);
   }
   return adapter;
 }
@@ -41,14 +48,19 @@ function createLanguageModel(config: LlmProviderConfig): LanguageModel {
 
     case "openai": {
       const baseURL = resolveLlmBaseUrl(config);
-      return createOpenAI(baseURL !== undefined ? { baseURL } : {})(config.model);
+      return createOpenAI(baseURL !== undefined ? { baseURL } : {})(
+        config.model,
+      );
     }
 
     case "google":
       return google(config.model);
 
     case "ollama": {
-      const baseURL = resolveLlmBaseUrl(config)!;
+      const baseURL = resolveLlmBaseUrl(config);
+      if (baseURL === undefined) {
+        throw new Error("Ollama requires a configured base URL");
+      }
       return createOpenAI({
         baseURL,
         apiKey: "ollama",

@@ -5,8 +5,8 @@
  *
  * @packageDocumentation
  */
-import { realpathSync, lstatSync, existsSync } from "node:fs";
-import { resolve, relative, sep } from "node:path";
+import { realpathSync } from "node:fs";
+import { resolve, basename, dirname, sep } from "node:path";
 import { appError, err, ok } from "@alexandria/errors";
 import type { Result } from "@alexandria/errors";
 import { VaultPath } from "@alexandria/domain";
@@ -37,8 +37,34 @@ export function normalizePath(path: string): string {
 }
 
 /**
+ * Resolve symlinks in the deepest existing ancestor of `absPath`, then re-append
+ * the segments that do not exist yet. Unlike `realpathSync`, this works for
+ * paths that have not been created, and unlike an `lstat` of the leaf it also
+ * canonicalizes symlinked parent directories.
+ * Throws whatever `realpathSync` throws for non-`ENOENT` failures.
+ */
+function canonicalize(absPath: string): string {
+  const missing: string[] = [];
+  let current = absPath;
+  for (;;) {
+    try {
+      return resolve(realpathSync(current), ...missing);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      const parent = dirname(current);
+      if (parent === current) return resolve(current, ...missing);
+      missing.unshift(basename(current));
+      current = parent;
+    }
+  }
+}
+
+/**
  * Resolve `relativePath` under `vaultRoot` and ensure it cannot escape the root
- * via `..`, absolute segments, or symlink traversal.
+ * via `..`, absolute segments, or symlink traversal (of the leaf or of any
+ * parent directory).
+ * Returns the lexical absolute path — canonicalization is used for the
+ * containment check only, so callers write to the path they asked for.
  */
 export function resolveContainedPath(
   vaultRoot: string,
@@ -56,37 +82,23 @@ export function resolveContainedPath(
   }
 
   const absPath = resolve(rootReal, pathResult.value);
-  const rel = relative(rootReal, absPath);
-  if (rel.startsWith("..") || rel.startsWith(`..${sep}`) || rel === "..") {
+
+  let canonical: string;
+  try {
+    canonical = canonicalize(absPath);
+  } catch {
+    return err(
+      appError("VAULT_PATH_VIOLATION", `Cannot inspect path: ${relativePath}`),
+    );
+  }
+
+  if (canonical !== rootReal && !canonical.startsWith(rootReal + sep)) {
     return err(
       appError(
         "VAULT_PATH_VIOLATION",
         `Path escapes vault root: ${relativePath}`,
       ),
     );
-  }
-
-  // Reject symlinks that point outside the vault (existing paths only).
-  if (existsSync(absPath)) {
-    try {
-      const st = lstatSync(absPath);
-      if (st.isSymbolicLink()) {
-        const linkReal = realpathSync(absPath);
-        const linkRel = relative(rootReal, linkReal);
-        if (linkRel.startsWith("..") || linkRel.startsWith(`..${sep}`)) {
-          return err(
-            appError(
-              "VAULT_PATH_VIOLATION",
-              `Symlink escapes vault root: ${relativePath}`,
-            ),
-          );
-        }
-      }
-    } catch {
-      return err(
-        appError("VAULT_PATH_VIOLATION", `Cannot inspect path: ${relativePath}`),
-      );
-    }
   }
 
   return ok(absPath);

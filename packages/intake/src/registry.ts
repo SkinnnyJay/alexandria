@@ -7,10 +7,7 @@
  *
  * @packageDocumentation
  */
-import {
-  newSourceId,
-  newSourceRevisionId,
-} from "@alexandria/domain";
+import { newSourceId, newSourceRevisionId } from "@alexandria/domain";
 import type {
   Source,
   SourceRevision,
@@ -22,9 +19,8 @@ import { err, ok, appError } from "@alexandria/errors";
 import type { SourceAdapter, AcquireOptions } from "./types.js";
 
 export interface SourceStore {
-  findByContentHash(
-    hash: string,
-  ): Promise<Result<SourceRevision | undefined>>;
+  findSourceByUri(uri: string): Promise<Result<Source | undefined>>;
+  findByContentHash(hash: string): Promise<Result<SourceRevision | undefined>>;
 }
 
 export class AdapterRegistry {
@@ -41,10 +37,7 @@ export class AdapterRegistry {
       if (adapter.canHandle(uri)) return ok(adapter);
     }
     return err(
-      appError(
-        "SOURCE_UNSUPPORTED_TYPE",
-        `No adapter found for URI: ${uri}`,
-      ),
+      appError("SOURCE_UNSUPPORTED_TYPE", `No adapter found for URI: ${uri}`),
     );
   }
 
@@ -64,30 +57,35 @@ export class AdapterRegistry {
     if (!revResult.ok) return err(revResult.error);
 
     const partialRevision = revResult.value;
+    let source: Source | undefined;
 
     if (this.store) {
+      const sourceResult = await this.store.findSourceByUri(descriptor.uri);
+      if (!sourceResult.ok) return err(sourceResult.error);
+      source = sourceResult.value;
+
       const existingResult = await this.store.findByContentHash(
         partialRevision.contentHash,
       );
       if (!existingResult.ok) return err(existingResult.error);
-      if (existingResult.value !== undefined) {
+      if (
+        source !== undefined &&
+        existingResult.value?.sourceId === source.id
+      ) {
         const existing = existingResult.value;
-        const source = buildSource(descriptor, existing.sourceId);
         return ok({ source, revision: existing });
       }
     }
 
-    const sourceId = newSourceId();
-    const now = new Date().toISOString();
-    const source: Source = buildSource(descriptor, sourceId, now);
+    const resolvedSource = source ?? buildSource(descriptor, newSourceId());
 
     const revision: SourceRevision = {
       ...partialRevision,
       id: newSourceRevisionId(),
-      sourceId,
+      sourceId: resolvedSource.id,
     };
 
-    return ok({ source, revision });
+    return ok({ source: resolvedSource, revision });
   }
 }
 

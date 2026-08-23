@@ -15,6 +15,7 @@ import type {
   SourceId,
   DecisionId,
   ClaimId,
+  WorkflowRunId,
 } from "@alexandria/domain";
 import type {
   KnowledgePage,
@@ -28,6 +29,7 @@ import type {
   SourceDescriptor,
   Evidence,
   Claim,
+  WorkflowRun,
   RetrievalQuery,
   RetrievalResult,
   AssembledContext,
@@ -47,6 +49,14 @@ export interface KnowledgeVaultPort {
     tags?: string[];
   }): Promise<Result<KnowledgePage[]>>;
   pageExists(path: VaultPath): Promise<boolean>;
+  /**
+   * The bytes currently at `path`, or undefined when nothing is there.
+   *
+   * `getPage` returns a parsed page; re-serializing that is not the file. A
+   * review diff has to be against what is actually on disk, or every
+   * normalization the writer applies is invisible to the reviewer.
+   */
+  getRawPage(path: VaultPath): Promise<Result<string | undefined>>;
   getHeadSha(): Promise<Result<string>>;
 }
 
@@ -58,15 +68,18 @@ export interface KnowledgeWriterPort {
 // ── Session ───────────────────────────────────────────────────────────────────
 
 export interface SessionStorePort {
-  createSession(
-    transport: Session["transport"],
-  ): Promise<Result<Session>>;
+  createSession(transport: Session["transport"]): Promise<Result<Session>>;
   getSession(id: SessionId): Promise<Result<Session>>;
   appendEvent(
     sessionId: SessionId,
     event: SessionEventKind,
   ): Promise<Result<SessionEvent>>;
   getEvents(sessionId: SessionId): Promise<Result<SessionEvent[]>>;
+  /** Add one tool call's LLM spend to the session totals. */
+  recordUsage(
+    id: SessionId,
+    usage: { tokens: number; costUsd: number },
+  ): Promise<Result<void>>;
   endSession(id: SessionId): Promise<Result<Session>>;
 }
 
@@ -76,6 +89,8 @@ export interface SourceStorePort {
   upsertSource(source: Source): Promise<Result<Source>>;
   getSource(id: SourceId): Promise<Result<Source>>;
   findSourceByUri(uri: string): Promise<Result<Source | undefined>>;
+  /** Every source ever ingested, newest first. */
+  listSources(limit?: number): Promise<Result<Source[]>>;
   findByContentHash(hash: string): Promise<Result<SourceRevision | undefined>>;
   putRevision(revision: SourceRevision): Promise<Result<void>>;
 }
@@ -85,9 +100,7 @@ export interface SourceStorePort {
 export interface PatchStorePort {
   savePatch(patch: KnowledgePatch): Promise<Result<KnowledgePatch>>;
   getPatch(id: PatchId): Promise<Result<KnowledgePatch>>;
-  listPatchesByState(
-    state: KnowledgeState,
-  ): Promise<Result<KnowledgePatch[]>>;
+  listPatchesByState(state: KnowledgeState): Promise<Result<KnowledgePatch[]>>;
   updatePatchState(
     id: PatchId,
     state: KnowledgeState,
@@ -105,12 +118,36 @@ export interface IntakePort {
 
 // ── Compiler ──────────────────────────────────────────────────────────────────
 
+/**
+ * Page facts the compiler cannot derive from claims alone.
+ *
+ * These have to reach the compiler rather than be patched onto the returned
+ * record, because the compiler serializes the page's frontmatter — anything
+ * applied afterwards would be missing from the bytes that get committed.
+ */
+export interface PatchHints {
+  /** Human-readable page title; falls back to a generated one when absent. */
+  title?: string;
+  /** Sources this page is synthesized from, written into `sourceIds`. */
+  sourceIds?: SourceId[];
+  /**
+   * The ingested text this page is compiled from.
+   *
+   * Claims carry only one sentence per chunk, so a page built from claims
+   * alone drops most of the document — it commits cleanly and then cannot be
+   * found by search. The page body is the knowledge artifact; this is what
+   * goes in it.
+   */
+  sourceText?: string;
+}
+
 export interface CompilerPort {
   extractEvidence(revision: SourceRevision): Promise<Result<Evidence[]>>;
   extractClaims(evidence: Evidence[]): Promise<Result<Claim[]>>;
   generatePatch(
     claims: Claim[],
     existingPage?: KnowledgePage,
+    hints?: PatchHints,
   ): Promise<Result<KnowledgePatch>>;
 }
 
@@ -128,8 +165,20 @@ export interface SearchPort {
 }
 
 /** Deterministic or API-backed text embeddings for hybrid vector search. */
+/**
+ * A batch of vectors plus what the provider charged for them.
+ *
+ * `tokens` is absent for local providers (hash embedding costs nothing), and
+ * present for metered ones — without it, embedding spend is invisible to both
+ * the session ledger and the budget cap.
+ */
+export interface EmbeddingBatch {
+  vectors: number[][];
+  tokens?: number;
+}
+
 export interface EmbeddingPort {
-  embed(texts: string[]): Promise<Result<number[][]>>;
+  embed(texts: string[]): Promise<Result<EmbeddingBatch>>;
   readonly dimensions: number;
   /** Stable id for index meta / mismatch detection (e.g. hash-embedding, text-embedding-3-small). */
   readonly model: string;
@@ -178,6 +227,18 @@ export interface LibrarianPort {
   >;
 }
 
+// ── Workflow runs ─────────────────────────────────────────────────────────────
+
+/**
+ * The per-run LLM ledger (ADR-0011). `KnowledgePatch.workflowRunId` points
+ * here, so a reviewer can ask what a patch cost to generate and how many
+ * attempts it took.
+ */
+export interface WorkflowRunStorePort {
+  save(run: WorkflowRun): Promise<Result<WorkflowRun>>;
+  get(id: WorkflowRunId): Promise<Result<WorkflowRun>>;
+}
+
 // ── LLM ──────────────────────────────────────────────────────────────────────
 
 export interface LlmPort {
@@ -197,9 +258,7 @@ export interface ResearchExperimentInput {
 }
 
 export interface ResearchPort {
-  runExperiment(
-    input: ResearchExperimentInput,
-  ): Promise<
+  runExperiment(input: ResearchExperimentInput): Promise<
     Result<{
       run: ResearchRun;
       patch: KnowledgePatch;

@@ -1,6 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
 import { ok, err, appError } from "@alexandria/errors";
-import type { KnowledgePage, RetrievalHit, RetrievalResult } from "@alexandria/contracts";
+import type {
+  KnowledgePage,
+  RetrievalHit,
+  RetrievalResult,
+} from "@alexandria/contracts";
 import { newPageId } from "@alexandria/domain";
 import type { KnowledgeVaultPort } from "@alexandria/application";
 import type { SearchIndexPort } from "./ports.js";
@@ -73,10 +77,7 @@ describe("createSearchPort", () => {
   });
 
   it("rebuildIndex clears then reindexes vault pages", async () => {
-    const pages = [
-      page("concepts/a.md", "one"),
-      page("concepts/b.md", "two"),
-    ];
+    const pages = [page("concepts/a.md", "one"), page("concepts/b.md", "two")];
     const indexed: string[] = [];
     let cleared = false;
     const index: SearchIndexPort = {

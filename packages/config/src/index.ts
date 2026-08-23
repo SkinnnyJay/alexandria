@@ -10,6 +10,7 @@ import { z } from "zod";
 import {
   DEFAULT_SEARCH_TOP_K,
   DEFAULT_VECTOR_WEIGHT,
+  DEFAULT_HASH_EMBEDDING_DIMENSIONS,
   DEFAULT_LOCK_TIMEOUT_SEC,
   DEFAULT_OLLAMA_BASE_URL,
 } from "@alexandria/domain";
@@ -33,7 +34,18 @@ export const LlmProviderConfig = z
   .object({
     provider: z.enum(["anthropic", "openai", "google", "ollama"]),
     model: z.string().min(1),
-    /** Max USD per workflow run (0 = disabled unless explicitly enabled) */
+    /**
+     * USD spend cap enforced at the LLM boundary, cumulative for the lifetime
+     * of one container — a per-invocation cap for the CLI, a per-process cap
+     * for the API/MCP/WS servers. Not per request and not per workflow run;
+     * `WorkflowRun.budgetUsd` is a separate per-run ledger (ADR-0011).
+     * 0 = disabled unless explicitly enabled.
+     *
+     * Covers completions, and embeddings too once
+     * `search.embeddingCostPerMillionTokens` is set — without a price the
+     * meter cannot convert tokens to dollars, so embedding spend is counted
+     * in tokens but not charged here. `hash` embeddings are local and free.
+     */
     budgetUsd: z.number().nonnegative().default(0),
     /** Explicit enable; when false, OfflineCompiler is used regardless of API keys */
     enabled: z.boolean().default(false),
@@ -61,7 +73,9 @@ export const LlmProviderConfig = z
 export type LlmProviderConfig = z.infer<typeof LlmProviderConfig>;
 
 /** Resolved base URL for OpenAI-compatible providers. */
-export function resolveLlmBaseUrl(config: LlmProviderConfig): string | undefined {
+export function resolveLlmBaseUrl(
+  config: LlmProviderConfig,
+): string | undefined {
   if (config.baseUrl !== undefined) return config.baseUrl;
   if (config.provider === "ollama") return DEFAULT_OLLAMA_BASE_URL;
   return undefined;
@@ -85,12 +99,32 @@ export const SearchConfig = z.object({
   defaultTopK: z.number().int().positive().default(DEFAULT_SEARCH_TOP_K),
   defaultVectorWeight: z.number().min(0).max(1).default(DEFAULT_VECTOR_WEIGHT),
   enableVector: z.boolean().default(false),
-  /** Provider for embeddings when enableVector is true. */
+  /**
+   * Provider for embeddings when enableVector is true.
+   *
+   * `openai` bills per token and is **not** covered by `llm.budgetUsd` — see
+   * that field. `hash` is deterministic, local, and free.
+   */
   embeddingProvider: EmbeddingProvider.default("hash"),
   /** Model id for OpenAI provider (ignored for hash). */
   embeddingModel: z.string().default("text-embedding-3-small"),
+  /**
+   * Price per million embedding tokens, for cost accounting and for charging
+   * embeddings against `llm.budgetUsd`.
+   *
+   * No default on purpose: guessing a provider's price would put a
+   * confidently wrong number in your audit trail. Leave it unset and tokens
+   * are still counted and reported — only the USD figure and the cap are
+   * skipped. Set it from your provider's current pricing to include
+   * embeddings in the budget.
+   */
+  embeddingCostPerMillionTokens: z.number().positive().optional(),
   /** Embedding dimensions (hash default 384; openai text-embedding-3-small often 1536). */
-  embeddingDimensions: z.number().int().positive().default(384),
+  embeddingDimensions: z
+    .number()
+    .int()
+    .positive()
+    .default(DEFAULT_HASH_EMBEDDING_DIMENSIONS),
 });
 export type SearchConfig = z.infer<typeof SearchConfig>;
 
@@ -104,13 +138,13 @@ export const AlexandriaConfig = z.object({
     enableVector: false,
     embeddingProvider: "hash",
     embeddingModel: "text-embedding-3-small",
-    embeddingDimensions: 384,
+    embeddingDimensions: DEFAULT_HASH_EMBEDDING_DIMENSIONS,
   }),
   /** Approval policy — maps 1:1 to @alexandria/policy ApprovalPolicy */
   approvalMode: ApprovalMode.default("human"),
   /** Operating policy level gating network / LLM / Docker */
   policyLevel: PolicyLevel.default("local"),
-  /** Allowlisted docker images for research (empty = deny all except when policyLevel allows) */
+  /** Allowlisted Docker images for research (empty = deny all). */
   dockerAllowedImages: z.array(z.string()).default([]),
   /**
    * Optional hostname allowlist for URL intake (suffixes). Empty = deny-list only.
@@ -128,6 +162,14 @@ export const AlexandriaConfig = z.object({
    * Default: warn and continue.
    */
   pluginsStrict: z.boolean().default(false),
+  /**
+   * Per-plugin config, keyed by plugin id, handed to each plugin's `onLoad`.
+   * Alexandria does not interpret the values — a plugin declaring
+   * `configSchema` validates its own entry.
+   */
+  pluginConfig: z
+    .record(z.string(), z.record(z.string(), z.unknown()))
+    .default({}),
   /** Log level */
   logLevel: z.enum(["trace", "debug", "info", "warn", "error"]).default("info"),
 });
@@ -140,7 +182,7 @@ export const DEFAULT_LLM_MODEL = "claude-sonnet-4-5";
 
 /**
  * Create a complete AlexandriaConfig for a vault path (CLI/TUI fallback,
- * vault:init). Prefer loadConfig when a YAML file exists.
+ * vault:init). Prefer tryLoadConfig when a YAML file exists.
  */
 export function createDefaultConfig(vaultPath: string): AlexandriaConfig {
   return AlexandriaConfig.parse({
@@ -174,13 +216,29 @@ export function loadEnv(env: NodeJS.ProcessEnv = process.env): Env {
 }
 
 /**
- * Fail closed when llm.enabled and the provider needs an API key that is missing.
- * Ollama is exempt (local).
+ * Fail closed when a configured provider needs an API key that is missing.
+ *
+ * Covers two independent providers:
+ * - `llm.provider`, checked only when `llm.enabled` (Ollama is exempt — local).
+ * - `search.embeddingProvider`, checked whenever `search.enableVector` is on.
+ *   Embeddings are independent of `llm.enabled`, so an offline-LLM config that
+ *   still embeds through OpenAI is caught here rather than at first embed call.
  */
 export function assertLlmKeysPresent(
   config: AlexandriaConfig,
   env: Env = loadEnv(),
 ): void {
+  if (
+    config.search.enableVector &&
+    config.search.embeddingProvider === "openai" &&
+    !env.OPENAI_API_KEY
+  ) {
+    throw new Error(
+      `search.embeddingProvider="openai" requires OPENAI_API_KEY ` +
+        `(set the env var; secrets must not be in YAML)`,
+    );
+  }
+
   if (!config.llm.enabled) return;
   const provider = config.llm.provider;
   const ok =
@@ -228,76 +286,43 @@ function parseConfigFile(filePath: string): AlexandriaConfig {
   };
 }
 
-export function loadConfig(searchDir: string = process.cwd()): AlexandriaConfig {
-  const dir = resolve(searchDir);
-
+/** First config file present in `dir`, in precedence order, or undefined. */
+function findConfigFile(dir: string): string | undefined {
   for (const filename of CONFIG_FILENAMES) {
     const filePath = resolve(dir, filename);
-    if (existsSync(filePath)) {
-      return parseConfigFile(filePath);
-    }
-  }
-
-  throw new Error(
-    `No Alexandria config found in ${dir}. ` +
-      `Create ${CONFIG_FILENAMES[0]} or alexandria.yaml.`,
-  );
-}
-
-export type TryLoadConfigResult =
-  | { ok: true; config: AlexandriaConfig }
-  | { ok: false; reason: "missing" | "invalid"; message: string };
-
-/** Distinguishes missing config from invalid YAML/schema. */
-export function tryLoadConfigDetailed(searchDir?: string): TryLoadConfigResult {
-  const dir = resolve(searchDir ?? process.cwd());
-  let sawFile = false;
-  try {
-    for (const filename of CONFIG_FILENAMES) {
-      const filePath = resolve(dir, filename);
-      if (existsSync(filePath)) {
-        sawFile = true;
-        return { ok: true, config: parseConfigFile(filePath) };
-      }
-    }
-    return {
-      ok: false,
-      reason: "missing",
-      message: `No Alexandria config found in ${dir}`,
-    };
-  } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
-    return {
-      ok: false,
-      reason: sawFile ? "invalid" : "missing",
-      message,
-    };
-  }
-}
-
-/** Load config or return undefined when missing (invalid configs throw via loadConfig). */
-export function tryLoadConfig(searchDir?: string): AlexandriaConfig | undefined {
-  const result = tryLoadConfigDetailed(searchDir);
-  if (result.ok) return result.config;
-  if (result.reason === "invalid") {
-    throw new Error(result.message);
+    if (existsSync(filePath)) return filePath;
   }
   return undefined;
 }
 
 /**
- * Resolve config for agent-facing transports (MCP/API): missing or invalid → error.
- * Does not fall back to cwd-as-vault.
+ * Load config from `searchDir`, or `undefined` when there is none.
+ *
+ * Missing and malformed are deliberately different outcomes: a missing config
+ * is a normal state the CLI and TUI recover from with `createDefaultConfig`,
+ * while a malformed one is a mistake the user needs to see, so it throws.
+ */
+export function tryLoadConfig(
+  searchDir?: string,
+): AlexandriaConfig | undefined {
+  const filePath = findConfigFile(resolve(searchDir ?? process.cwd()));
+  return filePath === undefined ? undefined : parseConfigFile(filePath);
+}
+
+/**
+ * Resolve config for agent-facing transports (MCP/API/WS): missing or invalid
+ * is fatal. Does not fall back to cwd-as-vault.
  */
 export function requireConfig(searchDir?: string): AlexandriaConfig {
-  const result = tryLoadConfigDetailed(searchDir);
-  if (!result.ok) {
+  const dir = resolve(searchDir ?? process.cwd());
+  const config = tryLoadConfig(dir);
+  if (config === undefined) {
     throw new Error(
-      `${result.message}. Agent transports require an explicit Alexandria config ` +
-        `(alexandria.yaml or .alexandria/config.yaml).`,
+      `No Alexandria config found in ${dir}. Agent transports require an ` +
+        `explicit Alexandria config (alexandria.yaml or .alexandria/config.yaml).`,
     );
   }
-  return result.config;
+  return config;
 }
 
 /** Whether LLM compilation is allowed under this config. */

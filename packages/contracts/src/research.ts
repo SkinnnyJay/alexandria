@@ -4,7 +4,7 @@
  * @packageDocumentation
  */
 import { z } from "zod";
-import { ResearchRunId, WorkflowRunId, PageId } from "@alexandria/domain";
+import { ResearchRunId, PageId } from "@alexandria/domain";
 
 export const ResearchMetric = z.object({
   name: z.string().min(1),
@@ -32,7 +32,6 @@ export const ResearchRunSchema = z.object({
   /** Vault path for the generated wiki page */
   wikiPagePath: z.string().optional(),
   wikiPageId: PageId.optional(),
-  workflowRunId: WorkflowRunId.optional(),
   startedAt: z.string().datetime(),
   finishedAt: z.string().datetime().optional(),
   /** Container exit code */

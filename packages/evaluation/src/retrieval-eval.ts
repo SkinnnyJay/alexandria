@@ -3,6 +3,7 @@
  *
  * @packageDocumentation
  */
+import { DEFAULT_SEARCH_TOP_K } from "@alexandria/domain";
 import type { EvalSuiteDefinition } from "./harness.js";
 import type { RetrievalQuery, RetrievalResult } from "@alexandria/contracts";
 
@@ -13,7 +14,11 @@ export interface RetrievalEvalCase {
 }
 
 /** Precision@k: fraction of top-k results that are relevant */
-function precisionAtK(hits: string[], relevant: Set<string>, k: number): number {
+function precisionAtK(
+  hits: string[],
+  relevant: Set<string>,
+  k: number,
+): number {
   const topK = hits.slice(0, k);
   const relevantHits = topK.filter((h) => relevant.has(h)).length;
   return k > 0 ? relevantHits / k : 0;
@@ -29,7 +34,8 @@ function recallAtK(hits: string[], relevant: Set<string>, k: number): number {
 /** Mean Reciprocal Rank */
 function mrr(hits: string[], relevant: Set<string>): number {
   for (let i = 0; i < hits.length; i++) {
-    if (relevant.has(hits[i]!)) {
+    const hit = hits[i];
+    if (hit !== undefined && relevant.has(hit)) {
       return 1 / (i + 1);
     }
   }
@@ -39,9 +45,12 @@ function mrr(hits: string[], relevant: Set<string>): number {
 export function buildRetrievalEvalSuite(
   cases: RetrievalEvalCase[],
   searchFn: (query: RetrievalQuery) => Promise<RetrievalResult>,
-  options: { topK?: number; thresholds?: { precisionAtK?: number; recallAtK?: number; mrr?: number } } = {},
+  options: {
+    topK?: number;
+    thresholds?: { precisionAtK?: number; recallAtK?: number; mrr?: number };
+  } = {},
 ): EvalSuiteDefinition<RetrievalEvalCase, RetrievalResult> {
-  const k = options.topK ?? 8;
+  const k = options.topK ?? DEFAULT_SEARCH_TOP_K;
   const thresholds = options.thresholds ?? {};
 
   return {
@@ -49,7 +58,8 @@ export function buildRetrievalEvalSuite(
     suite: "retrieval",
     label: `Retrieval precision@${k} / recall@${k} / MRR`,
     cases: cases.map((c, i) => ({ id: `case-${i}`, input: c })),
-    run: async (input) => searchFn({ query: input.query, topK: k, vectorWeight: 0.5, minScore: 0 }),
+    run: async (input) =>
+      searchFn({ query: input.query, topK: k, vectorWeight: 0.5, minScore: 0 }),
     judge: async (input, actual, _expected) => {
       const relevant = new Set(input.relevantPaths);
       const paths = actual.hits.map((h) => h.vaultPath);
@@ -60,10 +70,27 @@ export function buildRetrievalEvalSuite(
         mrr: mrr(paths, relevant),
       };
     },
+    // All three retrieval metrics are higher-is-better.
     thresholds: {
-      ...(thresholds.precisionAtK !== undefined ? { [`precision@${k}`]: thresholds.precisionAtK } : {}),
-      ...(thresholds.recallAtK !== undefined ? { [`recall@${k}`]: thresholds.recallAtK } : {}),
-      ...(thresholds.mrr !== undefined ? { mrr: thresholds.mrr } : {}),
+      ...(thresholds.precisionAtK !== undefined
+        ? {
+            [`precision@${k}`]: {
+              value: thresholds.precisionAtK,
+              direction: "at-least" as const,
+            },
+          }
+        : {}),
+      ...(thresholds.recallAtK !== undefined
+        ? {
+            [`recall@${k}`]: {
+              value: thresholds.recallAtK,
+              direction: "at-least" as const,
+            },
+          }
+        : {}),
+      ...(thresholds.mrr !== undefined
+        ? { mrr: { value: thresholds.mrr, direction: "at-least" as const } }
+        : {}),
     },
   };
 }

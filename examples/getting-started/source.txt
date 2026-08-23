@@ -1,0 +1,3 @@
+Alexandria keeps canonical knowledge in Git-backed Markdown while SQLite provides
+a fast local read model. Every proposed knowledge page is staged as a patch and
+requires an explicit approval before it is committed and searchable.

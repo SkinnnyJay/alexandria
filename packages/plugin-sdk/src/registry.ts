@@ -3,12 +3,24 @@
  *
  * @packageDocumentation
  */
-import type { PluginManifest, SourceKind, SourceRevision } from "@alexandria/contracts";
-import type { Result } from "@alexandria/errors";
-import { ok } from "@alexandria/errors";
+import type {
+  KnowledgePage,
+  KnowledgePatch,
+  PluginManifest,
+  SourceKind,
+  SourceRevision,
+} from "@alexandria/contracts";
+import type { TrustLevel } from "@alexandria/domain";
+import type { AppError, Result } from "@alexandria/errors";
+import { ok, err, appError } from "@alexandria/errors";
 
 export interface PluginContext {
-  /** Plugin's own config, validated against manifest.configSchema */
+  /**
+   * This plugin's entry from `pluginConfig` in `alexandria.yaml`, passed
+   * through unvalidated — the host ships no JSON Schema validator, so a plugin
+   * that declares `configSchema` is responsible for checking its own input.
+   * `{}` when the config names no entry for this plugin.
+   */
   config: Record<string, unknown>;
   /** Plugin-scoped logger name */
   loggerName: string;
@@ -20,7 +32,7 @@ export interface PluginSourceAdapter {
   canHandle(uri: string): boolean;
   acquire(
     uri: string,
-    options?: { trust?: string; timeoutMs?: number; maxBytes?: number },
+    options?: { trust?: TrustLevel; timeoutMs?: number; maxBytes?: number },
   ): Promise<Result<SourceRevision>>;
 }
 
@@ -28,7 +40,16 @@ export interface PluginSourceAdapter {
 export interface PluginMaintenanceWorkflow {
   name: string;
   handles: string[];
-  run(candidate: unknown): Promise<Result<unknown>>;
+  run(
+    candidate: PluginMaintenanceCandidate,
+  ): Promise<Result<KnowledgePatch | null>>;
+}
+
+/** Stable plugin-facing subset of a librarian maintenance candidate. */
+export interface PluginMaintenanceCandidate {
+  page: KnowledgePage;
+  reasons: string[];
+  priority: number;
 }
 
 export interface Plugin {
@@ -41,10 +62,22 @@ export interface Plugin {
   getWorkflows?(): PluginMaintenanceWorkflow[];
 }
 
+/** Single source of the plugin-id uniqueness failure, shared with the loader. */
+export function duplicatePluginError(id: string): AppError {
+  return appError(
+    "PLUGIN_EXECUTION_FAILED",
+    `Plugin '${id}' is already registered`,
+  );
+}
+
 export class PluginRegistry {
   private readonly plugins = new Map<string, Plugin>();
 
+  /** Registers a plugin. Errs when the id is already taken; the first plugin wins. */
   register(plugin: Plugin): Result<void> {
+    if (this.plugins.has(plugin.manifest.id)) {
+      return err(duplicatePluginError(plugin.manifest.id));
+    }
     this.plugins.set(plugin.manifest.id, plugin);
     return ok(undefined);
   }
@@ -84,6 +117,13 @@ export class PluginRegistry {
     }
     return workflows;
   }
-}
 
-export const globalRegistry = new PluginRegistry();
+  /** Release plugin resources in reverse registration order. Safe to call repeatedly. */
+  async unloadAll(): Promise<void> {
+    const plugins = this.list().reverse();
+    this.plugins.clear();
+    for (const plugin of plugins) {
+      await plugin.onUnload?.();
+    }
+  }
+}

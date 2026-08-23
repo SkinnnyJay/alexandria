@@ -1,0 +1,144 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { err, ok, appError } from "@alexandria/errors";
+import { FileAdapter } from "./file-adapter.js";
+import { UrlAdapter } from "./url-adapter.js";
+
+describe("source adapters", () => {
+  const directories: string[] = [];
+
+  afterEach(async () => {
+    await Promise.all(
+      directories.splice(0).map((dir) => rm(dir, { recursive: true })),
+    );
+  });
+
+  it("acquires a percent-encoded file URI within the configured root", async () => {
+    const root = await mkdtemp(join(tmpdir(), "alex-intake-"));
+    directories.push(root);
+    const path = join(root, "source with spaces.txt");
+    await writeFile(path, " hello\n\nAlexandria ");
+
+    const result = await new FileAdapter({ allowedRoots: [root] }).acquire(
+      pathToFileURL(path).href,
+    );
+
+    expect(result).toMatchObject({ ok: true });
+    if (!result.ok) return;
+    expect(result.value.rawText).toBe("hello Alexandria");
+    expect(result.value.metadata).toMatchObject({ filePath: path });
+  });
+
+  it("enforces roots and byte limits before accepting a local source", async () => {
+    const root = await mkdtemp(join(tmpdir(), "alex-intake-"));
+    const outside = await mkdtemp(join(tmpdir(), "alex-outside-"));
+    directories.push(root, outside);
+    const insidePath = join(root, "large.txt");
+    const outsidePath = join(outside, "outside.txt");
+    await writeFile(insidePath, "too large");
+    await writeFile(outsidePath, "outside");
+    const adapter = new FileAdapter({ allowedRoots: [root] });
+
+    const oversized = await adapter.acquire(insidePath, { maxBytes: 3 });
+    expect(oversized).toMatchObject({ ok: false });
+    if (!oversized.ok) expect(oversized.error.code).toBe("SOURCE_TOO_LARGE");
+
+    const denied = await adapter.acquire(outsidePath);
+    expect(denied).toMatchObject({ ok: false });
+    if (!denied.ok) {
+      expect(denied.error.message).toContain("outside allowlisted roots");
+    }
+  });
+
+  it("returns a typed failure for malformed file URIs instead of throwing", async () => {
+    const adapter = new FileAdapter({ allowedRoots: [process.cwd()] });
+
+    await expect(adapter.acquire("file:///%ZZ")).resolves.toMatchObject({
+      ok: false,
+    });
+  });
+
+  it("normalizes HTML and forwards source-fetch options without changing errors", async () => {
+    const fetchText = vi.fn().mockResolvedValue(
+      ok({
+        text: "<style>.hidden {}</style><h1>Hello &amp; goodbye</h1><script>bad()</script>",
+        contentType: "text/html; charset=utf-8",
+        finalUrl: "https://example.test/final",
+      }),
+    );
+    const adapter = new UrlAdapter(fetchText);
+
+    const acquired = await adapter.acquire("https://example.test/start", {
+      timeoutMs: 50,
+      maxBytes: 100,
+    });
+    expect(acquired).toMatchObject({ ok: true });
+    if (!acquired.ok) return;
+    expect(acquired.value.rawText).toBe("Hello & goodbye");
+    expect(acquired.value.metadata).toEqual({
+      contentType: "text/html; charset=utf-8",
+      finalUrl: "https://example.test/final",
+    });
+    expect(fetchText).toHaveBeenCalledWith("https://example.test/start", {
+      timeoutMs: 50,
+      maxBytes: 100,
+    });
+
+    fetchText.mockResolvedValueOnce(
+      err(appError("NETWORK_TIMEOUT", "timed out")),
+    );
+    const failed = await adapter.acquire("https://example.test/timeout");
+    expect(failed).toMatchObject({ ok: false });
+    if (!failed.ok) expect(failed.error.code).toBe("NETWORK_TIMEOUT");
+  });
+});
+
+describe("UrlAdapter content-type handling", () => {
+  const adapterReturning = (contentType: string, body: string) =>
+    new UrlAdapter(async () =>
+      ok({ text: body, contentType, finalUrl: "https://example.test/x" }),
+    );
+
+  it("refuses a PDF rather than compiling claims from mojibake", async () => {
+    // Nothing upstream filters by type: the fetch client reports the header and
+    // defaults to text/plain when absent, so a PDF used to be decoded as UTF-8,
+    // hashed, chunked and turned into claims with no error anywhere.
+    const result = await adapterReturning(
+      "application/pdf",
+      "%PDF-1.7",
+    ).acquire("https://example.test/paper.pdf");
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.code).toBe("SOURCE_UNSUPPORTED_TYPE");
+    expect(result.error.message).toContain("application/pdf");
+  });
+
+  it("refuses an image", async () => {
+    const result = await adapterReturning("image/png", "PNG").acquire(
+      "https://example.test/x.png",
+    );
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.code).toBe("SOURCE_UNSUPPORTED_TYPE");
+  });
+
+  it("accepts the textual types a knowledge base actually ingests", async () => {
+    for (const type of [
+      "text/plain",
+      "text/markdown; charset=utf-8",
+      "text/html",
+      "application/json",
+      "application/xml",
+      "application/ld+json",
+    ]) {
+      const result = await adapterReturning(type, "hello world").acquire(
+        "https://example.test/x",
+      );
+      expect(result.ok, `${type} should be accepted`).toBe(true);
+    }
+  });
+});

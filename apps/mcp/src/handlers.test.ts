@@ -10,12 +10,20 @@ import { initVault, approveAndCommit } from "@alexandria/application";
 import { createDefaultConfig } from "@alexandria/config";
 import { SourceDescriptor, PatchId } from "@alexandria/contracts";
 import { handleMcpTool } from "./handlers.js";
-import { IntakeInput, SearchInput, AnswerInput, ApprovePatchInput } from "./schemas.js";
+import {
+  IntakeInput,
+  SearchInput,
+  AnswerInput,
+  ApprovePatchInput,
+} from "./schemas.js";
 import type { AlexandriaContainer } from "@alexandria/runtime";
 
 describe("MCP schemas align with contracts", () => {
   it("IntakeInput trust + uri map to SourceDescriptor", () => {
-    const input = IntakeInput.parse({ uri: "/tmp/notes.txt", trust: "standard" });
+    const input = IntakeInput.parse({
+      uri: "/tmp/notes.txt",
+      trust: "standard",
+    });
     const d = SourceDescriptor.parse({
       kind: "file",
       uri: input.uri,
@@ -33,6 +41,15 @@ describe("MCP schemas align with contracts", () => {
   it("SearchInput requires non-empty query", () => {
     expect(() => SearchInput.parse({ query: "" })).toThrow();
     expect(SearchInput.parse({ query: "knowledge" }).query).toBe("knowledge");
+    expect(() =>
+      SearchInput.parse({ query: "knowledge", topK: 101 }),
+    ).toThrow();
+    expect(() =>
+      SearchInput.parse({
+        query: "knowledge",
+        tags: Array.from({ length: 17 }, () => "tag"),
+      }),
+    ).toThrow();
   });
 
   it("AnswerInput requires question", () => {
@@ -52,13 +69,17 @@ describe("MCP handlers (behavioral)", () => {
       sourceFile,
       "Alexandria stores knowledge in Git. SQLite is the read model.\n",
     );
-    const config = { ...createDefaultConfig(vaultDir), logLevel: "warn" as const };
+    const config = {
+      ...createDefaultConfig(vaultDir),
+      logLevel: "warn" as const,
+    };
     container = await createContainer(config);
     const init = await initVault(vaultDir, { writer: container.writer });
     expect(init.ok).toBe(true);
   });
 
   afterAll(async () => {
+    await container.close();
     await rm(vaultDir, { recursive: true, force: true });
   });
 
@@ -69,7 +90,13 @@ describe("MCP handlers (behavioral)", () => {
       title: "Notes",
     });
     expect(r.isError).toBeFalsy();
-    const body = JSON.parse(r.content[0]!.text) as { patchId: string; state: string };
+    const firstContent = r.content[0];
+    expect(firstContent).toBeDefined();
+    if (firstContent === undefined) return;
+    const body = JSON.parse(firstContent.text) as {
+      patchId: string;
+      state: string;
+    };
     expect(body.patchId).toMatch(/^kp_/);
     expect(body.state).toBeTruthy();
 
@@ -83,7 +110,7 @@ describe("MCP handlers (behavioral)", () => {
       decisions: container.decisions,
     });
     expect(ac.ok).toBe(true);
-    if (ac.ok) expect(ac.value.committed).toBe(true);
+    if (ac.ok) expect(ac.value.commit.status).toBe("committed");
   });
 
   it("search finds committed content", async () => {
@@ -92,7 +119,9 @@ describe("MCP handlers (behavioral)", () => {
       topK: 5,
     });
     expect(r.isError).toBeFalsy();
-    expect(r.content[0]!.text.toLowerCase()).toMatch(/git|knowledge|hit/i);
+    const firstContent = r.content[0];
+    expect(firstContent).toBeDefined();
+    expect(firstContent?.text.toLowerCase()).toMatch(/git|knowledge|hit/i);
   });
 
   it("answer returns extractive mode with citations", async () => {
@@ -100,7 +129,10 @@ describe("MCP handlers (behavioral)", () => {
       question: "Where is knowledge stored?",
     });
     expect(r.isError).toBeFalsy();
-    const body = JSON.parse(r.content[0]!.text) as {
+    const firstContent = r.content[0];
+    expect(firstContent).toBeDefined();
+    if (firstContent === undefined) return;
+    const body = JSON.parse(firstContent.text) as {
       answer: string;
       mode: string;
       citations: string[];

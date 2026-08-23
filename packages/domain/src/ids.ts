@@ -28,10 +28,6 @@ function newId(prefix: string): string {
 
 // ── Entity IDs ─────────────────────────────────────────────────────────────────
 
-export const VaultId = idSchema("vault");
-export type VaultId = z.infer<typeof VaultId>;
-export const newVaultId = (): VaultId => newId("vault") as VaultId;
-
 export const SourceId = idSchema("src");
 export type SourceId = z.infer<typeof SourceId>;
 export const newSourceId = (): SourceId => newId("src") as SourceId;

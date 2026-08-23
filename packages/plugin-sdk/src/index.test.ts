@@ -11,7 +11,6 @@ function makePlugin(id: string): Plugin {
       tier: "in-process",
       capabilities: [],
       description: "test plugin",
-      hooks: [],
     },
   };
 }
@@ -32,18 +31,46 @@ describe("PluginRegistry", () => {
     expect(registry.list()).toHaveLength(2);
   });
 
-  it("allows idempotent re-registration", () => {
+  it("rejects a duplicate id and keeps the first plugin", () => {
     const registry = new PluginRegistry();
     const p1 = makePlugin("@test/plugin-a");
     const p2 = makePlugin("@test/plugin-a");
     registry.register(p1);
     const r = registry.register(p2);
-    expect(r.ok).toBe(true);
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.error.message).toBe(
+      "Plugin '@test/plugin-a' is already registered",
+    );
     expect(registry.list()).toHaveLength(1);
+    expect(registry.get("@test/plugin-a")).toBe(p1);
   });
 
   it("returns undefined for unknown plugin", () => {
     const registry = new PluginRegistry();
     expect(registry.get("@unknown/plugin")).toBeUndefined();
+  });
+
+  it("unloads plugins in reverse registration order and is idempotent", async () => {
+    const registry = new PluginRegistry();
+    const unloaded: string[] = [];
+    registry.register({
+      ...makePlugin("@test/first"),
+      onUnload: async () => {
+        unloaded.push("first");
+      },
+    });
+    registry.register({
+      ...makePlugin("@test/second"),
+      onUnload: async () => {
+        unloaded.push("second");
+      },
+    });
+
+    await registry.unloadAll();
+    await registry.unloadAll();
+
+    expect(unloaded).toEqual(["second", "first"]);
+    expect(registry.list()).toHaveLength(0);
   });
 });

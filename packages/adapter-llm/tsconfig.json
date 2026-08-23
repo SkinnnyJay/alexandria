@@ -10,6 +10,7 @@
   "references": [
     { "path": "../errors" },
     { "path": "../contracts" },
+    { "path": "../domain" },
     { "path": "../config" },
     { "path": "../application" }
   ]

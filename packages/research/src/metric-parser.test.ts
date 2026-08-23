@@ -10,7 +10,11 @@ describe("parseMetrics", () => {
 
     const metrics = parseMetrics(output);
     expect(metrics).toHaveLength(2);
-    expect(metrics[0]).toMatchObject({ name: "accuracy", value: 0.92, step: 10 });
+    expect(metrics[0]).toMatchObject({
+      name: "accuracy",
+      value: 0.92,
+      step: 10,
+    });
     expect(metrics[1]).toMatchObject({ name: "loss", value: 0.34, step: 10 });
   });
 
@@ -20,6 +24,15 @@ describe("parseMetrics", () => {
     expect(metrics.length).toBeGreaterThanOrEqual(1);
     const acc = metrics.find((m) => m.name === "accuracy");
     expect(acc?.value).toBe(0.92);
+  });
+
+  it("parses colon metrics and applies a sibling step without emitting step itself", () => {
+    const metrics = parseMetrics("accuracy: 0.92\nloss=0.34 step=10");
+
+    expect(metrics).toEqual([
+      { name: "accuracy", value: 0.92 },
+      { name: "loss", value: 0.34, step: 10 },
+    ]);
   });
 
   it("returns empty array for no matches", () => {

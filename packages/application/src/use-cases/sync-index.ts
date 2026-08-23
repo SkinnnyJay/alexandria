@@ -4,10 +4,14 @@
  * @packageDocumentation
  */
 import type { Result } from "@alexandria/errors";
-import type { KnowledgeVaultPort, SearchPort } from "../ports.js";
+import type { SearchPort } from "../ports.js";
 
-export async function syncIndex(
-  ports: { vault: KnowledgeVaultPort; search: SearchPort },
-): Promise<Result<{ indexed: number }>> {
+/**
+ * The index is rebuilt from the vault, but the reading is done by the search
+ * adapter itself — this use case needs no vault port of its own.
+ */
+export async function syncIndex(ports: {
+  search: SearchPort;
+}): Promise<Result<{ indexed: number }>> {
   return ports.search.rebuildIndex();
 }

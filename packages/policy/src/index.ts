@@ -11,7 +11,8 @@ import type { GitLifecyclePhase } from "@alexandria/domain";
 
 // ── Auto-approval policy ───────────────────────────────────────────────────────
 
-export type ApprovalPolicy = "human" | "auto-approve-librarian" | "auto-approve-all";
+export type ApprovalPolicy =
+  "human" | "auto-approve-librarian" | "auto-approve-all";
 
 export function shouldAutoApprove(
   phase: GitLifecyclePhase,

@@ -5,7 +5,38 @@ import tsParser from "@typescript-eslint/parser";
 /** @type {import("eslint").Linter.Config[]} */
 export default [
   {
-    ignores: ["**/dist/**", "**/node_modules/**", "**/*.js", "**/*.mjs"],
+    ignores: ["**/dist/**", "**/node_modules/**", "**/coverage/**"],
+  },
+  {
+    // Plain ESM tooling: the stress demo, the migration scripts, the coverage
+    // gate, and the config files themselves. These used to be ignored
+    // wholesale, so several hundred lines had no correctness gate at all.
+    // Core rules only — no plugin, so no new dependency.
+    files: ["**/*.mjs", "**/*.js", "**/*.cjs"],
+    languageOptions: {
+      ecmaVersion: 2023,
+      sourceType: "module",
+      globals: {
+        console: "readonly",
+        process: "readonly",
+        Buffer: "readonly",
+        URL: "readonly",
+        TextEncoder: "readonly",
+        TextDecoder: "readonly",
+        setTimeout: "readonly",
+        clearTimeout: "readonly",
+        fetch: "readonly",
+        structuredClone: "readonly",
+      },
+    },
+    rules: {
+      "no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
+      "no-undef": "error",
+      "no-var": "error",
+      "prefer-const": "error",
+      eqeqeq: ["error", "smart"],
+      "no-constant-condition": ["error", { checkLoops: false }],
+    },
   },
   {
     files: ["**/*.ts", "**/*.tsx"],
@@ -24,7 +55,10 @@ export default [
 
       // TypeScript rules
       "@typescript-eslint/no-explicit-any": "error",
-      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
+      "@typescript-eslint/no-unused-vars": [
+        "error",
+        { argsIgnorePattern: "^_" },
+      ],
       "@typescript-eslint/consistent-type-imports": [
         "error",
         { prefer: "type-imports", fixStyle: "separate-type-imports" },

@@ -10,6 +10,7 @@ import type { Session, SessionEventKind } from "@alexandria/contracts";
 import type { SessionStorePort } from "@alexandria/application";
 import type { Result } from "@alexandria/errors";
 import { createLogger } from "@alexandria/observability";
+import { runWithUsage } from "./usage-context.js";
 
 const logger = createLogger("session-recorder");
 
@@ -56,6 +57,24 @@ async function softAppend(
       { sessionId, kind: event.kind, err: e },
       "Failed to append session event",
     );
+  }
+}
+
+async function softRecordUsage(
+  sessions: SessionStorePort,
+  sessionId: SessionId,
+  usage: { tokens: number; costUsd: number },
+): Promise<void> {
+  try {
+    const result = await sessions.recordUsage(sessionId, usage);
+    if (!result.ok) {
+      logger.warn(
+        { sessionId, error: result.error },
+        "Failed to record session usage",
+      );
+    }
+  } catch (e) {
+    logger.warn({ sessionId, err: e }, "Failed to record session usage");
   }
 }
 
@@ -118,8 +137,19 @@ export async function withSession<T>(
 
   const startedAt = Date.now();
   let result: Result<T>;
+  const usage = { tokens: 0, costUsd: 0 };
   try {
-    result = await fn(sessionId);
+    result = await runWithUsage(async (totals) => {
+      try {
+        return await fn(sessionId);
+      } finally {
+        // Captured in `finally`: money spent before a throw was still spent,
+        // and recording it only on the happy path loses it exactly when
+        // something went wrong.
+        usage.tokens = totals.tokens;
+        usage.costUsd = totals.costUsd;
+      }
+    });
   } catch (thrown) {
     if (logging) {
       const message = thrown instanceof Error ? thrown.message : String(thrown);
@@ -128,6 +158,9 @@ export async function withSession<T>(
         code: "INTERNAL_ERROR",
         message,
       });
+      if (usage.tokens > 0 || usage.costUsd > 0) {
+        await softRecordUsage(sessions, sessionId, usage);
+      }
       await softEnd(sessions, sessionId);
     }
     throw thrown;
@@ -157,6 +190,9 @@ export async function withSession<T>(
         code: result.error.code,
         message: result.error.message,
       });
+    }
+    if (usage.tokens > 0 || usage.costUsd > 0) {
+      await softRecordUsage(sessions, sessionId, usage);
     }
     await softEnd(sessions, sessionId);
   }

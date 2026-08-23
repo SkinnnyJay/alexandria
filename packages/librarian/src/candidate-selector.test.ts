@@ -25,15 +25,22 @@ function makePage(overrides: Partial<KnowledgePage> = {}): KnowledgePage {
 
 describe("selectMaintenanceCandidates", () => {
   it("returns no candidates for healthy pages", () => {
-    const page = makePage({ wordCount: 200, claimIds: ["clm_01JAAAAAAAAAAAAAAAAAAAAAAA"] });
+    const page = makePage({
+      wordCount: 200,
+      claimIds: ["clm_01JAAAAAAAAAAAAAAAAAAAAAAA"],
+    });
     const result = selectMaintenanceCandidates([page]);
     expect(result).toHaveLength(0);
   });
 
   it("flags stale pages", () => {
-    const oldDate = new Date(Date.now() - 120 * 24 * 60 * 60 * 1000).toISOString();
+    const oldDate = new Date(
+      Date.now() - 120 * 24 * 60 * 60 * 1000,
+    ).toISOString();
     const page = makePage({ updatedAt: oldDate, wordCount: 200 });
-    const candidates = selectMaintenanceCandidates([page], { staleThresholdDays: 90 });
+    const candidates = selectMaintenanceCandidates([page], {
+      staleThresholdDays: 90,
+    });
     expect(candidates.some((c) => c.reasons.includes("stale"))).toBe(true);
   });
 
@@ -51,7 +58,9 @@ describe("selectMaintenanceCandidates", () => {
 
   it("flags too-short pages", () => {
     const page = makePage({ wordCount: 10 });
-    const candidates = selectMaintenanceCandidates([page], { shortWordThreshold: 50 });
+    const candidates = selectMaintenanceCandidates([page], {
+      shortWordThreshold: 50,
+    });
     expect(candidates.some((c) => c.reasons.includes("too-short"))).toBe(true);
   });
 
@@ -61,17 +70,23 @@ describe("selectMaintenanceCandidates", () => {
       makePage({ title: "Duplicate Topic", wordCount: 200 }),
     ];
     const candidates = selectMaintenanceCandidates(pages);
-    expect(candidates.some((c) => c.reasons.includes("duplicate-title"))).toBe(true);
+    expect(candidates.some((c) => c.reasons.includes("duplicate-title"))).toBe(
+      true,
+    );
   });
 
   it("sorts by priority descending", () => {
     const pages = [
       makePage({ tags: [], sourceIds: [], wordCount: 10 }), // many reasons = high priority
-      makePage({ tags: [], wordCount: 200 }),               // one reason = lower priority
+      makePage({ tags: [], wordCount: 200 }), // one reason = lower priority
     ];
     const candidates = selectMaintenanceCandidates(pages);
     if (candidates.length >= 2) {
-      expect(candidates[0]!.priority).toBeGreaterThanOrEqual(candidates[1]!.priority);
+      const first = candidates[0];
+      const second = candidates[1];
+      expect(first).toBeDefined();
+      expect(second).toBeDefined();
+      expect(first?.priority).toBeGreaterThanOrEqual(second?.priority ?? 0);
     }
   });
 

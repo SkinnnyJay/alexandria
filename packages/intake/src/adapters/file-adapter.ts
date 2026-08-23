@@ -5,6 +5,7 @@
  */
 import { readFile, lstat, realpath } from "node:fs/promises";
 import { resolve, relative, sep, isAbsolute } from "node:path";
+import { fileURLToPath } from "node:url";
 import { newSourceRevisionId } from "@alexandria/domain";
 import type { SourceId } from "@alexandria/domain";
 import { DEFAULT_MAX_SOURCE_BYTES } from "@alexandria/domain";
@@ -16,7 +17,7 @@ import type { SourceAdapter, AcquireOptions } from "../types.js";
 
 function uriToPath(uri: string): string {
   if (uri.startsWith("file://")) {
-    return new URL(uri).pathname;
+    return fileURLToPath(uri);
   }
   return uri;
 }
@@ -37,11 +38,15 @@ export class FileAdapter implements SourceAdapter {
   }
 
   canHandle(uri: string): boolean {
-    return uri.startsWith("file://") || (!uri.includes("://") && uri.length > 0);
+    return (
+      uri.startsWith("file://") || (!uri.includes("://") && uri.length > 0)
+    );
   }
 
   private async assertAllowed(filePath: string): Promise<Result<string>> {
-    const abs = isAbsolute(filePath) ? resolve(filePath) : resolve(process.cwd(), filePath);
+    const abs = isAbsolute(filePath)
+      ? resolve(filePath)
+      : resolve(process.cwd(), filePath);
 
     let real: string;
     try {
@@ -54,7 +59,9 @@ export class FileAdapter implements SourceAdapter {
 
     const allowed = this.allowedRoots.some((root) => {
       const rel = relative(root, real);
-      return rel === "" || (!rel.startsWith("..") && !rel.startsWith(`..${sep}`));
+      return (
+        rel === "" || (!rel.startsWith("..") && !rel.startsWith(`..${sep}`))
+      );
     });
 
     if (!allowed) {
@@ -73,7 +80,13 @@ export class FileAdapter implements SourceAdapter {
     uri: string,
     options: AcquireOptions = {},
   ): Promise<Result<SourceRevision>> {
-    const filePath = uriToPath(uri);
+    let filePath: string;
+    try {
+      filePath = uriToPath(uri);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      return err(appError("SOURCE_FETCH_FAILED", `Invalid file URI: ${msg}`));
+    }
     const maxBytes = options.maxBytes ?? DEFAULT_MAX_SOURCE_BYTES;
 
     const allowed = await this.assertAllowed(filePath);
@@ -93,9 +106,9 @@ export class FileAdapter implements SourceAdapter {
       );
     }
 
-    const rawText = raw.toString("utf8").replace(/\s+/g, " ").trim();
+    const rawText = raw.toString("utf-8").replace(/\s+/g, " ").trim();
     const contentHash = computeContentHash(rawText);
-    const byteSize = Buffer.byteLength(rawText, "utf8");
+    const byteSize = Buffer.byteLength(rawText, "utf-8");
 
     const revision: SourceRevision = {
       id: newSourceRevisionId(),

@@ -2,14 +2,15 @@
  * API smoke tests via Hono app.request() against a temp vault.
  */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createContainer } from "@alexandria/runtime";
+import type { AlexandriaContainer } from "@alexandria/runtime";
 import { initVault } from "@alexandria/application";
 import { createDefaultConfig } from "@alexandria/config";
 import type { AlexandriaConfig } from "@alexandria/config";
-import { createApp } from "./server.js";
+import { createApp, isBearerAuthorized } from "./server.js";
 
 function makeConfig(vaultPath: string): AlexandriaConfig {
   return {
@@ -26,17 +27,19 @@ function makeConfig(vaultPath: string): AlexandriaConfig {
 describe("HTTP API", () => {
   let vaultDir: string;
   let app: ReturnType<typeof createApp>;
+  let container: AlexandriaContainer;
 
   beforeAll(async () => {
     vaultDir = await mkdtemp(join(tmpdir(), "alex-api-"));
     const config = makeConfig(vaultDir);
-    const container = await createContainer(config);
+    container = await createContainer(config);
     const init = await initVault(vaultDir, { writer: container.writer });
     expect(init.ok).toBe(true);
     app = createApp(container, config);
   });
 
   afterAll(async () => {
+    await container.close();
     await rm(vaultDir, { recursive: true });
   });
 
@@ -52,5 +55,101 @@ describe("HTTP API", () => {
     const body = (await res.json()) as { hits: unknown[] };
     expect(Array.isArray(body.hits)).toBe(true);
     expect(body.hits).toHaveLength(0);
+  });
+
+  it("proves the public HTTP workflow: intake, approve+commit, then search", async () => {
+    const sourcePath = join(vaultDir, "http-workflow.txt");
+    await writeFile(
+      sourcePath,
+      "Alexandria makes Git-backed knowledge searchable for AI agents.",
+    );
+
+    const intake = await app.request("/intake", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ uri: sourcePath, trust: "standard" }),
+    });
+    expect(intake.status).toBe(201);
+    const staged = (await intake.json()) as { id: string; state: string };
+    expect(staged.id).toMatch(/^kp_/);
+    expect(staged.state).toBe("staged");
+
+    const approval = await app.request(`/patches/${staged.id}/approve`, {
+      method: "POST",
+    });
+    expect(approval.status).toBe(200);
+    expect(await approval.json()).toMatchObject({
+      approved: true,
+      committed: true,
+    });
+
+    const search = await app.request("/search?q=Git-backed%20knowledge&topK=5");
+    expect(search.status).toBe(200);
+    const result = (await search.json()) as { hits: Array<{ title: string }> };
+    expect(result.hits.length).toBeGreaterThan(0);
+  });
+
+  it("rejects malformed requests and enforces bearer authentication", async () => {
+    const invalidSearch = await app.request("/search?q=x&topK=not-a-number");
+    expect(invalidSearch.status).toBe(400);
+    const decimalTopK = await app.request("/search?q=x&topK=1.5");
+    expect(decimalTopK.status).toBe(400);
+    const trailingTextTopK = await app.request("/search?q=x&topK=1junk");
+    expect(trailingTextTopK.status).toBe(400);
+    const tooLargeTopK = await app.request("/search?q=x&topK=101");
+    expect(tooLargeTopK.status).toBe(400);
+    const blankQuery = await app.request("/search?q=%20%20%20");
+    expect(blankQuery.status).toBe(400);
+
+    const secured = createApp(container, makeConfig(vaultDir), {
+      apiToken: "test-token",
+    });
+    const unauthorized = await secured.request("/search?q=x");
+    expect(unauthorized.status).toBe(401);
+    const health = await secured.request("/health");
+    expect(health.status).toBe(200);
+    expect(isBearerAuthorized("Bearer test-token", "test-token")).toBe(true);
+    expect(isBearerAuthorized("Bearer wrong-token", "test-token")).toBe(false);
+    expect(isBearerAuthorized("Bearer x", "test-token")).toBe(false);
+    expect(isBearerAuthorized(undefined, "test-token")).toBe(false);
+  });
+
+  it("answers from committed context, runs a dry librarian pass, and rejects a staged patch", async () => {
+    const answer = await app.request("/answer", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ question: "What is Alexandria searchable with?" }),
+    });
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toMatchObject({ mode: "extractive" });
+
+    const librarian = await app.request("/librarian/run", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ dryRun: true, maxCandidates: 5 }),
+    });
+    expect(librarian.status).toBe(200);
+    expect(await librarian.json()).toMatchObject({ patchesSaved: 0 });
+
+    const sourcePath = join(vaultDir, "rejected-workflow.txt");
+    await writeFile(
+      sourcePath,
+      "This source should be rejected before commit.",
+    );
+    const intake = await app.request("/intake", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ uri: sourcePath }),
+    });
+    expect(intake.status).toBe(201);
+    const staged = (await intake.json()) as { id: string };
+
+    const rejection = await app.request(`/patches/${staged.id}/reject`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ reason: "not relevant" }),
+    });
+    expect(rejection.status).toBe(200);
+    expect(await rejection.json()).toMatchObject({ outcome: "rejected" });
   });
 });

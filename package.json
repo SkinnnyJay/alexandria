@@ -3,14 +3,43 @@
   "version": "0.1.0",
   "private": true,
   "description": "Knowledge operating system for AI agents",
+  "license": "MIT",
+  "author": "Jonathan <SkinnnyJay@users.noreply.github.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SkinnnyJay/alexandria.git"
+  },
+  "homepage": "https://github.com/SkinnnyJay/alexandria#readme",
+  "bugs": {
+    "url": "https://github.com/SkinnnyJay/alexandria/issues"
+  },
+  "keywords": [
+    "knowledge-base",
+    "ai-agents",
+    "mcp",
+    "model-context-protocol",
+    "git",
+    "sqlite",
+    "rag",
+    "retrieval",
+    "typescript",
+    "monorepo"
+  ],
   "scripts": {
     "build": "turbo build",
     "test": "turbo test",
+    "test:coverage": "vitest run --coverage && node scripts/check-coverage.mjs",
+    "test:scripts": "node --test \"scripts/**/*.test.mjs\"",
+    "example:verify": "pnpm run build && bash examples/getting-started/run.sh",
     "typecheck": "turbo typecheck",
-    "lint": "turbo lint",
+    "lint": "turbo lint -- --max-warnings=0",
     "check-deps": "depcruise packages apps --config .dependency-cruiser.mjs",
     "clean": "turbo clean",
-    "format": "prettier --write \"**/*.{ts,tsx,json,md,yaml,yml}\" --ignore-path .gitignore"
+    "format": "prettier --write \"**/*.{ts,tsx,mjs,cjs,js,json,md,yaml,yml}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,mjs,cjs,js,json,md,yaml,yml}\"",
+    "verify": "pnpm run typecheck && pnpm run lint && pnpm run lint:root && pnpm run format:check && pnpm test && pnpm run test:scripts && pnpm run check-deps",
+    "stress": "pnpm run build && node examples/stress/run.mjs",
+    "lint:root": "eslint examples scripts *.mjs --max-warnings=0"
   },
   "devDependencies": {
     "@typescript-eslint/eslint-plugin": "^8",
@@ -19,13 +48,15 @@
     "dependency-cruiser": "^16",
     "eslint": "^9",
     "eslint-import-resolver-typescript": "^3",
-    "prettier": "^3",
+    "prettier": "3.9.6",
     "turbo": "^2",
     "typescript": "^5",
-    "vitest": "^3"
+    "ulidx": "^2.4.1",
+    "vitest": "^3",
+    "yaml": "^2.9.0"
   },
   "packageManager": "pnpm@10.13.1",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.6"
   }
 }

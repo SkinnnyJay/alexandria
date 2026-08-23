@@ -23,13 +23,17 @@ const BLOCKED_HOSTNAMES = new Set([
 ]);
 
 const PRIVATE_IP_PATTERNS: ReadonlyArray<RegExp> = [
+  /^0\./,
   /^127\./,
   /^10\./,
   /^172\.(1[6-9]|2\d|3[01])\./,
   /^192\.168\./,
   /^169\.254\./,
-  /^0\.0\.0\.0$/,
   /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./,
+  /^192\.(0\.0|0\.2|31\.196|52\.193|88\.99|168|175\.48)\./,
+  /^198\.(1[89]|51\.100)\./,
+  /^203\.0\.113\./,
+  /^(22[4-9]|23\d|24\d|25[0-5])\./,
   /^::1$/,
   /^::$/,
   /^fc[\da-f]{2}:/i,
@@ -41,8 +45,10 @@ const PRIVATE_IP_PATTERNS: ReadonlyArray<RegExp> = [
 function expandMappedIpv4(ip: string): string | undefined {
   const m = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(ip);
   if (m) {
-    const hi = parseInt(m[1]!, 16);
-    const lo = parseInt(m[2]!, 16);
+    const [, highHex, lowHex] = m;
+    if (highHex === undefined || lowHex === undefined) return undefined;
+    const hi = parseInt(highHex, 16);
+    const lo = parseInt(lowHex, 16);
     return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
   }
   const dotted = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
@@ -108,7 +114,10 @@ export interface SsrfOptions {
   allowedHostSuffixes?: string[];
 }
 
-function hostAllowedBySuffix(hostname: string, suffixes: string[] | undefined): boolean {
+function hostAllowedBySuffix(
+  hostname: string,
+  suffixes: string[] | undefined,
+): boolean {
   if (suffixes === undefined || suffixes.length === 0) return true;
   const host = hostname.toLowerCase();
   return suffixes.some(
@@ -165,9 +174,13 @@ export async function resolvePublicAddresses(
   if (isIP(hostname)) {
     if (isPrivateIp(hostname)) {
       return err(
-        appError("NETWORK_SSRF_BLOCKED", `Private IP literal blocked: ${hostname}`, {
-          reason: "private_ip_literal",
-        }),
+        appError(
+          "NETWORK_SSRF_BLOCKED",
+          `Private IP literal blocked: ${hostname}`,
+          {
+            reason: "private_ip_literal",
+          },
+        ),
       );
     }
     return ok({
@@ -182,9 +195,13 @@ export async function resolvePublicAddresses(
     const records = await lookupFn(hostname, { all: true, verbatim: true });
     if (records.length === 0) {
       return err(
-        appError("NETWORK_SSRF_BLOCKED", `DNS returned no addresses for ${hostname}`, {
-          reason: "dns_empty",
-        }),
+        appError(
+          "NETWORK_SSRF_BLOCKED",
+          `DNS returned no addresses for ${hostname}`,
+          {
+            reason: "dns_empty",
+          },
+        ),
       );
     }
 
@@ -203,15 +220,30 @@ export async function resolvePublicAddresses(
     }
 
     const pinnedIp =
-      publicAddresses.find((a) => isIP(a) === 4) ?? publicAddresses[0]!;
+      publicAddresses.find((a) => isIP(a) === 4) ?? publicAddresses[0];
+    if (pinnedIp === undefined) {
+      return err(
+        appError(
+          "NETWORK_SSRF_BLOCKED",
+          `DNS returned no public addresses for ${hostname}`,
+          {
+            reason: "dns_no_public_addresses",
+          },
+        ),
+      );
+    }
 
     return ok({ url, hostname, pinnedIp, publicAddresses });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     return err(
-      appError("NETWORK_SSRF_BLOCKED", `DNS lookup failed for ${hostname}: ${msg}`, {
-        reason: "dns_error",
-      }),
+      appError(
+        "NETWORK_SSRF_BLOCKED",
+        `DNS lookup failed for ${hostname}: ${msg}`,
+        {
+          reason: "dns_error",
+        },
+      ),
     );
   }
 }

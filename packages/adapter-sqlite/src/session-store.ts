@@ -82,12 +82,19 @@ export class SqliteSessionStore implements SessionStorePort {
         .get(id) as SessionRow | undefined;
 
       if (row === undefined) {
-        return err(appError("SESSION_STORE_UNAVAILABLE", "Insert succeeded but row missing"));
+        return err(
+          appError(
+            "SESSION_STORE_UNAVAILABLE",
+            "Insert succeeded but row missing",
+          ),
+        );
       }
       return ok(rowToSession(row));
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("SESSION_STORE_UNAVAILABLE", `createSession failed: ${msg}`));
+      return err(
+        appError("SESSION_STORE_UNAVAILABLE", `createSession failed: ${msg}`),
+      );
     }
   }
 
@@ -103,7 +110,9 @@ export class SqliteSessionStore implements SessionStorePort {
       return ok(rowToSession(row));
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("SESSION_STORE_UNAVAILABLE", `getSession failed: ${msg}`));
+      return err(
+        appError("SESSION_STORE_UNAVAILABLE", `getSession failed: ${msg}`),
+      );
     }
   }
 
@@ -117,11 +126,15 @@ export class SqliteSessionStore implements SessionStorePort {
         .get(sessionId) as { id: string } | undefined;
 
       if (sessionRow === undefined) {
-        return err(appError("SESSION_NOT_FOUND", `Session ${sessionId} not found`));
+        return err(
+          appError("SESSION_NOT_FOUND", `Session ${sessionId} not found`),
+        );
       }
 
       const countRow = this.db
-        .prepare("SELECT COUNT(*) as cnt FROM session_events WHERE session_id = ?")
+        .prepare(
+          "SELECT COUNT(*) as cnt FROM session_events WHERE session_id = ?",
+        )
         .get(sessionId) as { cnt: number };
 
       const seq = countRow.cnt;
@@ -139,12 +152,19 @@ export class SqliteSessionStore implements SessionStorePort {
         .get(insertedId) as SessionEventRow | undefined;
 
       if (row === undefined) {
-        return err(appError("SESSION_STORE_UNAVAILABLE", "Event insert succeeded but row missing"));
+        return err(
+          appError(
+            "SESSION_STORE_UNAVAILABLE",
+            "Event insert succeeded but row missing",
+          ),
+        );
       }
       return ok(rowToEvent(row));
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("SESSION_STORE_UNAVAILABLE", `appendEvent failed: ${msg}`));
+      return err(
+        appError("SESSION_STORE_UNAVAILABLE", `appendEvent failed: ${msg}`),
+      );
     }
   }
 
@@ -155,7 +175,9 @@ export class SqliteSessionStore implements SessionStorePort {
         .get(sessionId) as { id: string } | undefined;
 
       if (sessionRow === undefined) {
-        return err(appError("SESSION_NOT_FOUND", `Session ${sessionId} not found`));
+        return err(
+          appError("SESSION_NOT_FOUND", `Session ${sessionId} not found`),
+        );
       }
 
       const rows = this.db
@@ -167,7 +189,37 @@ export class SqliteSessionStore implements SessionStorePort {
       return ok(rows.map(rowToEvent));
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("SESSION_STORE_UNAVAILABLE", `getEvents failed: ${msg}`));
+      return err(
+        appError("SESSION_STORE_UNAVAILABLE", `getEvents failed: ${msg}`),
+      );
+    }
+  }
+
+  async recordUsage(
+    id: SessionId,
+    usage: { tokens: number; costUsd: number },
+  ): Promise<Result<void>> {
+    try {
+      const result = this.db
+        .prepare(
+          "UPDATE sessions SET total_tokens_used = total_tokens_used + ?, " +
+            "total_cost_usd = total_cost_usd + ? WHERE id = ?",
+        )
+        .run(
+          Math.max(0, Math.trunc(usage.tokens)),
+          Math.max(0, usage.costUsd),
+          id,
+        );
+
+      if (result.changes === 0) {
+        return err(appError("SESSION_NOT_FOUND", `Session ${id} not found`));
+      }
+      return ok(undefined);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      return err(
+        appError("SESSION_STORE_UNAVAILABLE", `recordUsage failed: ${msg}`),
+      );
     }
   }
 
@@ -191,12 +243,19 @@ export class SqliteSessionStore implements SessionStorePort {
         .get(id) as SessionRow | undefined;
 
       if (row === undefined) {
-        return err(appError("SESSION_STORE_UNAVAILABLE", "Update succeeded but row missing"));
+        return err(
+          appError(
+            "SESSION_STORE_UNAVAILABLE",
+            "Update succeeded but row missing",
+          ),
+        );
       }
       return ok(rowToSession(row));
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("SESSION_STORE_UNAVAILABLE", `endSession failed: ${msg}`));
+      return err(
+        appError("SESSION_STORE_UNAVAILABLE", `endSession failed: ${msg}`),
+      );
     }
   }
 }

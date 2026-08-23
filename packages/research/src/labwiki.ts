@@ -15,12 +15,30 @@ import { parseMetrics } from "./metric-parser.js";
 import { serializePage } from "@alexandria/vault";
 import type { KnowledgePage } from "@alexandria/contracts";
 
-export interface DockerExecutionResult {
-  exitCode: number;
-  stdout: string;
-  stderr: string;
-  durationMs: number;
-}
+/**
+ * What actually happened to the experiment container.
+ *
+ * Mirrors `DockerRunOutcome` in `@alexandria/adapter-docker`. A `Result` error
+ * from the port now means "no outcome could be produced at all"; a container
+ * that timed out or never started is still an outcome, so its partial work is
+ * recorded rather than discarded.
+ */
+export type DockerExecutionResult =
+  | {
+      kind: "exited";
+      exitCode: number;
+      stdout: string;
+      stderr: string;
+      durationMs: number;
+    }
+  | {
+      kind: "timedOut";
+      timeoutMs: number;
+      stdout: string;
+      stderr: string;
+      durationMs: number;
+    }
+  | { kind: "startFailed"; reason: string; durationMs: number };
 
 export interface DockerExecutionOptions {
   image: string;
@@ -51,7 +69,9 @@ export async function labWikiRun(
 ): Promise<Result<{ run: ResearchRun; patch: KnowledgePatch }>> {
   const available = await runner.isAvailable();
   if (!available) {
-    return err(appError("DOCKER_NOT_AVAILABLE", "Docker is not available in PATH"));
+    return err(
+      appError("DOCKER_NOT_AVAILABLE", "Docker is not available in PATH"),
+    );
   }
 
   const runId = newResearchRunId();
@@ -59,7 +79,9 @@ export async function labWikiRun(
 
   const dockerResult = await runner.run({
     image: options.image,
-    ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
+    ...(options.timeoutMs !== undefined
+      ? { timeoutMs: options.timeoutMs }
+      : {}),
     ...(options.env !== undefined ? { env: options.env } : {}),
     ...(options.volumes !== undefined ? { volumes: options.volumes } : {}),
   });
@@ -69,31 +91,61 @@ export async function labWikiRun(
     return err(dockerResult.error);
   }
 
-  const { exitCode, stdout, stderr, durationMs } = dockerResult.value;
+  const outcome = dockerResult.value;
+
+  let status: ResearchRun["status"];
+  switch (outcome.kind) {
+    case "startFailed":
+      // The adapter never got a container running, so there is nothing to
+      // report on: this genuinely is an adapter failure, not a run result.
+      return err(
+        appError("DOCKER_RUN_FAILED", outcome.reason, { image: options.image }),
+      );
+    case "exited":
+      status = outcome.exitCode === 0 ? "succeeded" : "failed";
+      break;
+    case "timedOut":
+      // The run was terminated by us, not by the experiment. "cancelled" is
+      // already part of the ResearchRun status enum, so the record and its
+      // partial logs survive instead of vanishing.
+      status = "cancelled";
+      break;
+  }
+
+  const { stdout, stderr, durationMs } = outcome;
   const combinedOutput = `${stdout}\n${stderr}`;
   const metrics = parseMetrics(combinedOutput);
+
+  const wikiPath = `runs/${runId}.md`;
+  const pageId = newPageId();
 
   const run: ResearchRun = {
     id: runId,
     schemaVersion: 1,
     name: options.name,
     description: options.description,
-    status: exitCode === 0 ? "succeeded" : "failed",
+    status,
     runner: options.image,
     config: options.config ?? {},
     metrics,
     logs: combinedOutput.slice(0, 64 * 1024),
+    wikiPagePath: wikiPath,
+    wikiPageId: pageId,
     startedAt,
     finishedAt,
-    exitCode,
+    ...(outcome.kind === "exited" ? { exitCode: outcome.exitCode } : {}),
   };
 
-  const wikiPath = `runs/${runId}.md`;
-  const pageId = newPageId();
-  const metricsTable = metrics.length > 0
-    ? `\n\n## Metrics\n\n| Metric | Value | Step |\n|--------|-------|------|\n` +
-      metrics.map((m) => `| ${m.name} | ${m.value}${m.unit ? " " + m.unit : ""} | ${m.step ?? "-"} |`).join("\n")
-    : "";
+  const metricsTable =
+    metrics.length > 0
+      ? `\n\n## Metrics\n\n| Metric | Value | Step |\n|--------|-------|------|\n` +
+        metrics
+          .map(
+            (m) =>
+              `| ${m.name} | ${m.value}${m.unit ? " " + m.unit : ""} | ${m.step ?? "-"} |`,
+          )
+          .join("\n")
+      : "";
 
   const body = `# ${options.name}
 
@@ -102,7 +154,11 @@ ${options.description}
 **Status:** ${run.status}  
 **Image:** \`${options.image}\`  
 **Duration:** ${(durationMs / 1000).toFixed(1)}s  
-**Exit Code:** ${exitCode}
+**Exit Code:** ${
+    outcome.kind === "exited"
+      ? outcome.exitCode
+      : `none — timed out after ${(outcome.timeoutMs / 1000).toFixed(1)}s`
+  }
 ${metricsTable}
 
 ## Logs

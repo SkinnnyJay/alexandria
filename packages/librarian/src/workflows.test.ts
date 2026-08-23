@@ -1,8 +1,16 @@
 import { describe, it, expect } from "vitest";
-import { stubExpanderWorkflow, tagNormalizerWorkflow } from "./workflows.js";
+import {
+  stubExpanderWorkflow,
+  tagNormalizerWorkflow,
+  splitLongPageWorkflow,
+  builtinWorkflows,
+} from "./workflows.js";
 import { newPageId } from "@alexandria/domain";
 import type { KnowledgePage } from "@alexandria/contracts";
-import type { MaintenanceCandidate } from "./candidate-selector.js";
+import type {
+  MaintenanceCandidate,
+  MaintenanceReason,
+} from "./candidate-selector.js";
 
 const now = new Date().toISOString();
 
@@ -34,9 +42,7 @@ function candidate(
 
 describe("stubExpanderWorkflow", () => {
   it("expands short pages into a structured outline", async () => {
-    const r = await stubExpanderWorkflow.run(
-      candidate(page(), ["too-short"]),
-    );
+    const r = await stubExpanderWorkflow.run(candidate(page(), ["too-short"]));
     expect(r.ok).toBe(true);
     if (!r.ok || r.value === null) return;
     expect(r.value.proposedContent).toContain("## Overview");
@@ -70,5 +76,82 @@ describe("tagNormalizerWorkflow", () => {
     expect(r.ok).toBe(true);
     if (!r.ok || r.value === null) return;
     expect(r.value.proposedContent).toMatch(/tags:/);
+  });
+});
+
+/**
+ * Every reason the selector can emit, as a runtime value.
+ *
+ * Typed as `Record<MaintenanceReason, true>`, so adding a member to the union
+ * without listing it here is a compile error — which is what keeps the
+ * coverage assertion below honest as the reason set grows.
+ */
+const ALL_REASONS: Record<MaintenanceReason, true> = {
+  stale: true,
+  "no-sources": true,
+  "no-tags": true,
+  "too-short": true,
+  "too-long": true,
+  "duplicate-title": true,
+  "no-claims": true,
+};
+
+describe("builtin workflow coverage", () => {
+  it("handles every reason the candidate selector can produce", () => {
+    // `too-long` was produced by the selector and handled by nothing, so a page
+    // could be selected as a candidate and then silently dropped.
+    const handled = new Set(builtinWorkflows.flatMap((w) => w.handles));
+    const unhandled = Object.keys(ALL_REASONS).filter((r) => !handled.has(r));
+    expect(unhandled).toEqual([]);
+  });
+
+  it("declares no handler for a reason that cannot be produced", () => {
+    // A workflow keyed to a nonexistent reason is dead code that reads as a
+    // live feature — `librarian.resolve-contradiction` was exactly that.
+    const known = new Set(Object.keys(ALL_REASONS));
+    const phantom = builtinWorkflows
+      .flatMap((w) => w.handles.map((h) => [w.name, h] as const))
+      .filter(([, h]) => !known.has(h));
+    expect(phantom).toEqual([]);
+  });
+
+  it("gives every workflow a unique name", () => {
+    const names = builtinWorkflows.map((w) => w.name);
+    expect(new Set(names).size).toBe(names.length);
+  });
+});
+
+describe("splitLongPageWorkflow", () => {
+  it("flags an over-long page once and is idempotent", async () => {
+    const p = page({ body: "word ".repeat(6000), wordCount: 6000 });
+    const candidate: MaintenanceCandidate = {
+      page: p,
+      reasons: ["too-long"],
+      priority: 1,
+    };
+
+    const first = await splitLongPageWorkflow.run(candidate);
+    expect(first.ok).toBe(true);
+    if (!first.ok || first.value === null) throw new Error("expected a patch");
+    expect(first.value.proposedContent).toContain("consider splitting");
+
+    const second = await splitLongPageWorkflow.run({
+      ...candidate,
+      page: { ...p, body: `${p.body}\n\nconsider splitting` },
+    });
+    expect(second.ok).toBe(true);
+    if (!second.ok) return;
+    expect(second.value).toBeNull();
+  });
+
+  it("ignores a candidate that is not too long", async () => {
+    const r = await splitLongPageWorkflow.run({
+      page: page(),
+      reasons: ["no-tags"],
+      priority: 1,
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value).toBeNull();
   });
 });

@@ -13,8 +13,12 @@ import type { ResearchMetric } from "@alexandria/contracts";
 // JSON line: {"metric": "accuracy", "value": 0.92, "step": 10}
 // Key=value: accuracy=0.92
 // MLflow-style: MLFLOW_RUN_ID=xxx, then metric lines
-const JSON_METRIC_RE = /\{"metric"\s*:\s*"([^"]+)"\s*,\s*"value"\s*:\s*([0-9.eE+\-]+)(?:\s*,\s*"step"\s*:\s*([0-9]+))?/g;
-const KV_METRIC_RE = /\b([A-Za-z_][A-Za-z0-9_]*(?:\/[A-Za-z_][A-Za-z0-9_]*)*)\s*=\s*([0-9]+\.?[0-9]*(?:[eE][+\-]?[0-9]+)?)\b/g;
+const JSON_METRIC_RE =
+  /\{"metric"\s*:\s*"([^"]+)"\s*,\s*"value"\s*:\s*([0-9.eE+\-]+)(?:\s*,\s*"step"\s*:\s*([0-9]+))?/g;
+const KV_METRIC_RE =
+  /\b([A-Za-z_][A-Za-z0-9_]*(?:\/[A-Za-z_][A-Za-z0-9_]*)*)\s*=\s*([0-9]+\.?[0-9]*(?:[eE][+\-]?[0-9]+)?)\b/g;
+const COLON_METRIC_RE =
+  /\b([A-Za-z_][A-Za-z0-9_]*(?:\/[A-Za-z_][A-Za-z0-9_]*)*)\s*:\s*([0-9]+\.?[0-9]*(?:[eE][+\-]?[0-9]+)?)\b/g;
 
 const JsonMetricLine = z.object({
   metric: z.string(),
@@ -67,15 +71,38 @@ export function parseMetrics(output: string): ResearchMetric[] {
     }
   }
 
-  // Fall back to key=value patterns (skip common non-metric vars)
-  const SKIP = new Set(["MLFLOW_RUN_ID", "PATH", "HOME", "USER", "TERM", "SHELL"]);
+  // Fall back to key=value and `metric: value` patterns (skip common
+  // non-metric vars). A line-level `step` annotates its sibling metrics.
+  const SKIP = new Set([
+    "MLFLOW_RUN_ID",
+    "PATH",
+    "HOME",
+    "USER",
+    "TERM",
+    "SHELL",
+    "step",
+  ]);
   if (metrics.length === 0) {
-    for (const match of output.matchAll(KV_METRIC_RE)) {
-      const name = match[1] ?? "";
-      const value = parseFloat(match[2] ?? "0");
-      if (!SKIP.has(name) && !isNaN(value) && !seen.has(name)) {
-        seen.add(name);
-        metrics.push({ name, value });
+    for (const line of lines) {
+      const stepMatch = /\bstep\s*=\s*(\d+)\b/i.exec(line);
+      const step =
+        stepMatch?.[1] !== undefined ? parseInt(stepMatch[1], 10) : undefined;
+      const matches = [
+        ...line.matchAll(KV_METRIC_RE),
+        ...line.matchAll(COLON_METRIC_RE),
+      ];
+      for (const match of matches) {
+        const name = match[1] ?? "";
+        const value = parseFloat(match[2] ?? "0");
+        const key = `${name}:${step ?? ""}`;
+        if (!SKIP.has(name) && !isNaN(value) && !seen.has(key)) {
+          seen.add(key);
+          metrics.push({
+            name,
+            value,
+            ...(step !== undefined ? { step } : {}),
+          });
+        }
       }
     }
   }

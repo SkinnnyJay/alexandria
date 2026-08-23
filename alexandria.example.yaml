@@ -10,9 +10,9 @@ vault:
   lockTimeoutSec: 30
 
 llm:
-  provider: anthropic          # anthropic | openai | google | ollama
+  provider: anthropic # anthropic | openai | google | ollama
   model: claude-sonnet-4-5
-  enabled: false               # must be true AND budgetUsd > 0 to use LlmCompiler
+  enabled: false # must be true AND budgetUsd > 0 to use LlmCompiler
   budgetUsd: 0
   # Required when budgetUsd > 0 (unknown models use this; never silent $0):
   # fallbackCostPerMillionUsd: 5
@@ -23,25 +23,37 @@ llm:
 # - research|public: network intake + Docker (allowlisted images)
 policyLevel: local
 
-approvalMode: human            # human | auto-approve-librarian | auto-approve-all
+approvalMode: human # human | auto-approve-librarian | auto-approve-all
 
 search:
   defaultTopK: 8
   defaultVectorWeight: 0.5
-  enableVector: false          # true → hybrid FTS + vector (HashEmbedding offline, or OpenAI)
-  embeddingProvider: hash      # hash | openai
-  embeddingModel: text-embedding-3-small  # used when embeddingProvider=openai
-  embeddingDimensions: 384     # hash default; openai text-embedding-3-small often 1536
+  enableVector: false # true → hybrid FTS + vector (HashEmbedding offline, or OpenAI)
+  # `openai` bills per token. Set embeddingCostPerMillionTokens below to
+  # include that spend in llm.budgetUsd; `hash` is local and free.
+  embeddingProvider: hash # hash | openai
+  # embeddingCostPerMillionTokens: 0.02   # from your provider's pricing page
+  embeddingModel: text-embedding-3-small # used when embeddingProvider=openai
+  embeddingDimensions: 384 # hash default; openai text-embedding-3-small often 1536
 
 # pluginsDir: ./plugins        # relative to this file; optional
 # pluginsStrict: false         # true → fail bootstrap if any plugin fails to load
 
-dockerAllowedImages: []        # e.g. ["ghcr.io/org/experiment:latest"]
+# Per-plugin config, keyed by plugin id, handed to each plugin's onLoad as
+# ctx.config. Alexandria passes these through unvalidated — a plugin that
+# declares configSchema validates its own entry.
+# pluginConfig:
+#   "@acme/notion-source":
+#     workspace: engineering
+
+dockerAllowedImages: [] # e.g. ["ghcr.io/org/experiment:latest"]
 
 # When non-empty, URL fetch must match one of these host suffixes (SSRF allowlist).
 # Empty = deny-by-default host checks still apply (private/link-local blocked).
 # fetchAllowedHostSuffixes: ["example.com", "docs.github.com"]
 
+# Applies to every transport. The CLI's `--log-level` flag overrides it for a
+# single invocation; the servers read it at startup.
 logLevel: info
 
 # Environment (not in YAML — never put secrets here):

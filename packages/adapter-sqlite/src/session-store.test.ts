@@ -39,14 +39,15 @@ describe("SqliteSessionStore", () => {
     const sessionId = created.value.id;
 
     const e1 = await store.appendEvent(sessionId, {
-      kind: "user-message",
-      role: "user",
-      content: "hello",
+      kind: "tool-invoked",
+      toolName: "search",
+      input: { query: "hello" },
     });
     const e2 = await store.appendEvent(sessionId, {
-      kind: "user-message",
-      role: "assistant",
-      content: "hi",
+      kind: "tool-result",
+      toolName: "search",
+      output: { hits: 0 },
+      durationMs: 3,
     });
 
     expect(e1.ok).toBe(true);
@@ -59,7 +60,10 @@ describe("SqliteSessionStore", () => {
     expect(events.value).toHaveLength(2);
     expect(events.value[0]?.seq).toBe(0);
     expect(events.value[1]?.seq).toBe(1);
-    expect(events.value[0]?.payload).toMatchObject({ kind: "user-message", role: "user" });
+    expect(events.value[0]?.payload).toMatchObject({
+      kind: "tool-invoked",
+      toolName: "search",
+    });
   });
 
   it("ends session and updates endedAt", async () => {
@@ -79,7 +83,9 @@ describe("SqliteSessionStore", () => {
 
   it("returns SESSION_NOT_FOUND for non-existent session", async () => {
     const result = await store.getSession(
-      "ses_01JXXXXXXXXXXXXXXXXXXXXXXXXX" as Parameters<typeof store.getSession>[0],
+      "ses_01JXXXXXXXXXXXXXXXXXXXXXXXXX" as Parameters<
+        typeof store.getSession
+      >[0],
     );
     expect(result.ok).toBe(false);
     if (result.ok) return;
@@ -88,7 +94,9 @@ describe("SqliteSessionStore", () => {
 
   it("returns SESSION_NOT_FOUND when appending event to missing session", async () => {
     const result = await store.appendEvent(
-      "ses_01JXXXXXXXXXXXXXXXXXXXXXXXXX" as Parameters<typeof store.appendEvent>[0],
+      "ses_01JXXXXXXXXXXXXXXXXXXXXXXXXX" as Parameters<
+        typeof store.appendEvent
+      >[0],
       { kind: "error", code: "INTERNAL_ERROR", message: "test" },
     );
     expect(result.ok).toBe(false);

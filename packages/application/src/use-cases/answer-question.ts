@@ -9,7 +9,10 @@
 import type { Result } from "@alexandria/errors";
 import { ok, err, appError } from "@alexandria/errors";
 import type { AssembledContext, RetrievalQuery } from "@alexandria/contracts";
-import { DEFAULT_SEARCH_TOP_K, DEFAULT_VECTOR_WEIGHT } from "@alexandria/domain";
+import {
+  DEFAULT_SEARCH_TOP_K,
+  DEFAULT_VECTOR_WEIGHT,
+} from "@alexandria/domain";
 import type { SearchPort, LlmPort } from "../ports.js";
 
 export interface AnswerBundle {
@@ -19,6 +22,14 @@ export interface AnswerBundle {
   citations: string[];
   /** How the answer was produced */
   mode: "extractive" | "llm";
+  /**
+   * Why an LLM-capable setup produced an extractive answer anyway.
+   *
+   * Degrading to extraction is the design; degrading silently is not — an
+   * exhausted budget or a dead provider would otherwise look like an
+   * unexplained, permanent drop in answer quality.
+   */
+  fallbackReason?: string;
 }
 
 export interface AnswerQuestionOptions {
@@ -52,7 +63,9 @@ export async function answerQuestion(
     vectorWeight: queryOverrides.vectorWeight ?? DEFAULT_VECTOR_WEIGHT,
     minScore: queryOverrides.minScore ?? 0,
     ...(queryOverrides.tags !== undefined ? { tags: queryOverrides.tags } : {}),
-    ...(queryOverrides.kinds !== undefined ? { kinds: queryOverrides.kinds } : {}),
+    ...(queryOverrides.kinds !== undefined
+      ? { kinds: queryOverrides.kinds }
+      : {}),
   });
   if (!assembled.ok) return assembled;
 
@@ -65,6 +78,8 @@ export async function answerQuestion(
     ports.llm !== undefined &&
     options.extractiveOnly !== true &&
     context.chunks.length > 0;
+
+  let fallbackReason: string | undefined;
 
   if (useLlm && ports.llm !== undefined) {
     if (options.model === undefined || options.model.trim().length === 0) {
@@ -103,6 +118,10 @@ export async function answerQuestion(
         mode: "llm",
       });
     }
+
+    fallbackReason = llmResult.ok
+      ? "the model returned an empty completion"
+      : `${llmResult.error.code}: ${llmResult.error.message}`;
   }
 
   return ok({
@@ -111,6 +130,7 @@ export async function answerQuestion(
     answer: extractiveAnswer(context),
     citations,
     mode: "extractive",
+    ...(fallbackReason !== undefined ? { fallbackReason } : {}),
   });
 }
 

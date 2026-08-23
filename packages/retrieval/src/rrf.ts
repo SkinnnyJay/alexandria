@@ -35,7 +35,9 @@ export function fuseRankedLists(
   const lexicalFallbackRank = lexical.length + 1;
   const vectorFallbackRank = vector.length + 1;
 
-  const lexicalMap = new Map<string, number>(lexical.map((x) => [x.id, x.rank]));
+  const lexicalMap = new Map<string, number>(
+    lexical.map((x) => [x.id, x.rank]),
+  );
   const vectorMap = new Map<string, number>(vector.map((x) => [x.id, x.rank]));
 
   const allIds = new Set<string>([
