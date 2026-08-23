@@ -45,6 +45,39 @@ function isAppError(e: unknown): e is AppError {
 /** A full Git object name, as required by `KnowledgePatchSchema.commitSha`. */
 const FULL_SHA = /^[0-9a-f]{40}$/;
 
+/**
+ * Descriptors held open at once while reading a vault.
+ *
+ * Chosen to keep the filesystem busy without approaching the process limit.
+ * The gain is in overlapping latency, and that flattens out well before the
+ * point where open descriptors become the problem.
+ */
+const LIST_PAGES_READ_CONCURRENCY = 16;
+
+/** Map `items` through `fn`, at most `limit` at a time, preserving order. */
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const workers = Array.from(
+    { length: Math.min(limit, items.length) },
+    async () => {
+      while (next < items.length) {
+        const i = next++;
+        // Guarded because noUncheckedIndexedAccess widens the element type.
+        const item = items[i];
+        if (item === undefined) continue;
+        out[i] = await fn(item);
+      }
+    },
+  );
+  await Promise.all(workers);
+  return out;
+}
+
 export class GitVaultAdapter
   implements KnowledgeVaultPort, KnowledgeWriterPort
 {
@@ -167,21 +200,38 @@ export class GitVaultAdapter
       .map((f) => f.trim())
       .filter((f) => f.endsWith(".md") && f.length > 0);
 
-    const pages: KnowledgePage[] = [];
-    for (const relPath of mdFiles) {
-      const abs = this.resolvePath(relPath);
-      if (!abs.ok) {
-        log.warn({ relPath, error: abs.error.message }, "Skipping unsafe path");
-        continue;
-      }
+    // Read the files concurrently, parse them in order.
+    //
+    // These were read one at a time, which on a vault of several thousand
+    // pages is several thousand serial round trips to the filesystem for work
+    // that has no ordering constraint. Bounded rather than unbounded: a plain
+    // Promise.all over every path opens as many descriptors as the vault has
+    // pages and trades one bottleneck for EMFILE.
+    const contents = await mapWithConcurrency(
+      mdFiles,
+      LIST_PAGES_READ_CONCURRENCY,
+      async (relPath) => {
+        const abs = this.resolvePath(relPath);
+        if (!abs.ok) {
+          log.warn(
+            { relPath, error: abs.error.message },
+            "Skipping unsafe path",
+          );
+          return null;
+        }
+        try {
+          return await readFile(abs.value, "utf-8");
+        } catch {
+          log.warn({ relPath }, "Skipping unreadable file");
+          return null;
+        }
+      },
+    );
 
-      let content: string;
-      try {
-        content = await readFile(abs.value, "utf-8");
-      } catch {
-        log.warn({ relPath }, "Skipping unreadable file");
-        continue;
-      }
+    const pages: KnowledgePage[] = [];
+    for (const [i, relPath] of mdFiles.entries()) {
+      const content = contents[i];
+      if (content === null || content === undefined) continue;
 
       const parsed = parseFrontmatter(content);
       if (!parsed.ok) {
