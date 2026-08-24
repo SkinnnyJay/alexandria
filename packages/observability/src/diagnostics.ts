@@ -32,7 +32,7 @@ import { statfs } from "node:fs/promises";
 import { cpus, freemem, loadavg, totalmem } from "node:os";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import type { IntervalHistogram } from "node:perf_hooks";
-import { createLogger } from "./logger.js";
+import { createLogger, getRootLogger } from "./logger.js";
 import type { Logger } from "./logger.js";
 
 /**
@@ -44,8 +44,19 @@ import type { Logger } from "./logger.js";
  */
 let logger: Logger | undefined;
 
-function diagnosticsLogger(): Logger {
-  logger ??= createLogger("diagnostics");
+/**
+ * Reports emit at `warn`, so a vault configured with `logLevel: error`
+ * swallowed them: diagnostics announced themselves as enabled and then printed
+ * nothing, which is worse than being off. When the environment asked for
+ * diagnostics, the child logger carries its own level so the report survives a
+ * raised root level. Left to its default, it respects whatever is configured.
+ */
+function diagnosticsLogger(explicit: boolean): Logger {
+  if (logger === undefined) {
+    logger = explicit
+      ? getRootLogger().child({ module: "diagnostics" }, { level: "warn" })
+      : createLogger("diagnostics");
+  }
   return logger;
 }
 
@@ -55,6 +66,12 @@ export const DEFAULT_SLOW_MS = 5_000;
 export interface DiagnosticsSettings {
   enabled: boolean;
   slowMs: number;
+  /**
+   * Whether the environment asked for this, rather than it being on by
+   * default. An explicit request outranks a raised log level; the default
+   * does not.
+   */
+  explicit: boolean;
 }
 
 /**
@@ -70,10 +87,15 @@ export function diagnosticsSettings(
   const flag = env["ALEXANDRIA_DIAGNOSTICS"]?.trim().toLowerCase();
   const enabled = !(flag === "0" || flag === "false" || flag === "off");
 
-  const raw = Number(env["ALEXANDRIA_DIAGNOSTICS_SLOW_MS"]);
+  const rawSlow = env["ALEXANDRIA_DIAGNOSTICS_SLOW_MS"];
+  const raw = Number(rawSlow);
   const slowMs = Number.isFinite(raw) && raw >= 0 ? raw : DEFAULT_SLOW_MS;
 
-  return { enabled, slowMs };
+  return {
+    enabled,
+    slowMs,
+    explicit: flag !== undefined || rawSlow !== undefined,
+  };
 }
 
 /** A started measurement. `end()` decides whether it is worth reporting. */
@@ -150,7 +172,7 @@ export function beginProbe(
       const disk =
         options.diskPath === undefined ? null : await diskFor(options.diskPath);
 
-      diagnosticsLogger().warn(
+      diagnosticsLogger(settings.explicit).warn(
         {
           op: name,
           durationMs: Math.round(durationMs),

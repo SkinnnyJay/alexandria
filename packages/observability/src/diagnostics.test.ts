@@ -10,6 +10,7 @@ describe("diagnosticsSettings", () => {
     const s = diagnosticsSettings({});
     expect(s.enabled).toBe(true);
     expect(s.slowMs).toBe(DEFAULT_SLOW_MS);
+    expect(s.explicit).toBe(false);
   });
 
   it.each(["0", "false", "off", "OFF", " off "])(
@@ -25,6 +26,17 @@ describe("diagnosticsSettings", () => {
     expect(diagnosticsSettings({ ALEXANDRIA_DIAGNOSTICS: "1" }).enabled).toBe(
       true,
     );
+  });
+
+  it("marks env-configured settings explicit, so a raised log level cannot hide them", () => {
+    // A vault with `logLevel: error` swallowed every report: diagnostics said
+    // they were enabled and printed nothing.
+    expect(diagnosticsSettings({ ALEXANDRIA_DIAGNOSTICS: "1" }).explicit).toBe(
+      true,
+    );
+    expect(
+      diagnosticsSettings({ ALEXANDRIA_DIAGNOSTICS_SLOW_MS: "10" }).explicit,
+    ).toBe(true);
   });
 
   it("reads a custom threshold", () => {
@@ -49,14 +61,14 @@ describe("diagnosticsSettings", () => {
 describe("beginProbe", () => {
   it("returns null when disabled, so callers cost nothing", () => {
     const probe = beginProbe("noop", {
-      settings: { enabled: false, slowMs: 0 },
+      settings: { enabled: false, slowMs: 0, explicit: true },
     });
     expect(probe).toBeNull();
   });
 
   it("stays quiet for an operation under the threshold", async () => {
     const probe = beginProbe("fast", {
-      settings: { enabled: true, slowMs: 60_000 },
+      settings: { enabled: true, slowMs: 60_000, explicit: true },
     });
     expect(probe).not.toBeNull();
     await expect(probe?.end()).resolves.toBe(false);
@@ -64,14 +76,14 @@ describe("beginProbe", () => {
 
   it("reports an operation over the threshold", async () => {
     const probe = beginProbe("slow", {
-      settings: { enabled: true, slowMs: 0 },
+      settings: { enabled: true, slowMs: 0, explicit: true },
     });
     await expect(probe?.end({ note: "forced" })).resolves.toBe(true);
   });
 
   it("reports even when the disk path cannot be read", async () => {
     const probe = beginProbe("slow", {
-      settings: { enabled: true, slowMs: 0 },
+      settings: { enabled: true, slowMs: 0, explicit: true },
       diskPath: "/definitely/not/a/real/path/xyzzy",
     });
     await expect(probe?.end()).resolves.toBe(true);
