@@ -25,15 +25,8 @@ import { serializePage } from "@alexandria/vault";
 import type { CompilerPort, PatchHints } from "./types.js";
 
 const WORDS_PER_CHUNK = 500;
-/** Last-resort page title when neither an existing page nor the caller supplies one. */
 const DEFAULT_SYNTHESIZED_TITLE = "Synthesized Knowledge Page";
 
-/**
- * Source text bounded for embedding in a page, with a visible marker when it
- * was cut. Truncating silently would make the page look complete when the
- * document it came from is not — the full text is still in the source
- * revision, which is what provenance is for.
- */
 function truncateSource(text: string | undefined): string | undefined {
   const trimmed = text?.trim();
   if (trimmed === undefined || trimmed.length === 0) return undefined;
@@ -59,7 +52,7 @@ function splitIntoChunks(
     const start = charOffset;
     const end = start + Buffer.byteLength(excerpt, "utf-8");
     chunks.push({ excerpt, start, end });
-    charOffset = end + 1; // +1 for the space separator
+    charOffset = end + 1;
   }
 
   return chunks;
@@ -93,8 +86,6 @@ export class OfflineCompiler implements CompilerPort {
   async extractClaims(evidence: Evidence[]): Promise<Result<Claim[]>> {
     const now = new Date().toISOString();
 
-    // Bounded: the claim list is a digest of the document, and one entry per
-    // 500-word chunk stops being that well before a large import is done.
     const claims: Claim[] = evidence
       .slice(0, MAX_CLAIMS_PER_PAGE)
       .map((evd) => ({
@@ -131,8 +122,6 @@ export class OfflineCompiler implements CompilerPort {
     const body = [
       `# ${title}`,
       "",
-      // The document first, then what was extracted from it. A claims-only
-      // page loses everything after each chunk's first sentence.
       ...(source !== undefined && source.length > 0 ? [source, ""] : []),
       "## Claims",
       "",
@@ -151,9 +140,6 @@ export class OfflineCompiler implements CompilerPort {
       createdAt: existingPage?.createdAt ?? now,
       updatedAt: now,
       vaultPath: targetPath,
-      // Frontmatter Alexandria does not own survives a recompile: the body is
-      // derived from the source and is ours to rewrite, `author:` and friends
-      // are not.
       ...(existingPage?.extraFrontmatter !== undefined
         ? { extraFrontmatter: existingPage.extraFrontmatter }
         : {}),

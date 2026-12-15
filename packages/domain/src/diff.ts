@@ -9,24 +9,10 @@
  * @packageDocumentation
  */
 
-/** Lines of unchanged context kept either side of a change. */
 const CONTEXT_LINES = 3;
 
-/**
- * Ceiling on the LCS table, in cells.
- *
- * The table is O(n·m) — a 12 000-line page diffed against itself costs ~5.8s
- * and ~1GB. Common prefix/suffix trimming keeps the realistic cases (a few
- * edited lines in a large page) far below this, so the cap only catches pages
- * that genuinely differ throughout, where a line-accurate diff is not much use
- * to a reviewer anyway. 4M cells is ~32MB and a few hundred milliseconds.
- */
 const MAX_LCS_CELLS = 4_000_000;
 
-/**
- * Length table for the longest common subsequence of `a` and `b`.
- * `lcs[i][j]` is the LCS length of `a[i..]` and `b[j..]`.
- */
 function lcsTable(a: string[], b: string[]): number[][] {
   const table: number[][] = Array.from({ length: a.length + 1 }, () =>
     new Array<number>(b.length + 1).fill(0),
@@ -81,13 +67,6 @@ function splitLines(text: string): string[] {
   return text.replace(/\n$/, "").split("\n");
 }
 
-/**
- * Edits for `a` → `b`, with identical head and tail lines matched off first.
- *
- * The expensive part is quadratic in the length of the region that actually
- * differs, so trimming the shared prefix and suffix turns "two lines appended
- * to a 20 000-line page" from a 1GB allocation into a handful of comparisons.
- */
 function diffLines(a: string[], b: string[]): Edit[] {
   let prefix = 0;
   const shortest = Math.min(a.length, b.length);
@@ -106,9 +85,7 @@ function diffLines(a: string[], b: string[]): Edit[] {
 
   const core: Edit[] =
     coreA.length * coreB.length > MAX_LCS_CELLS
-      ? // Too big to align line by line; report it as a wholesale replacement
-        // rather than spending gigabytes to say the same thing more precisely.
-        [
+      ? [
           ...coreA.map((text): Edit => ({ sign: "-", text })),
           ...coreB.map((text): Edit => ({ sign: "+", text })),
         ]
@@ -137,10 +114,8 @@ export function unifiedDiff(
   const a = splitLines(before);
   const b = splitLines(after);
   const edits = diffLines(a, b);
-  // Differ only by a trailing newline: nothing a reviewer needs to see.
   if (!edits.some((e) => e.sign !== " ")) return "";
 
-  // Keep only the lines within CONTEXT_LINES of a change.
   const keep = new Array<boolean>(edits.length).fill(false);
   edits.forEach((edit, index) => {
     if (edit.sign === " ") return;

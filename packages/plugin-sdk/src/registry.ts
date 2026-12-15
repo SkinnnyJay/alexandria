@@ -56,9 +56,9 @@ export interface Plugin {
   readonly manifest: PluginManifest;
   onLoad?(ctx: PluginContext): Promise<Result<void>>;
   onUnload?(): Promise<void>;
-  /** B1a: register into AdapterRegistry at bootstrap */
+  /** Registered into AdapterRegistry at bootstrap. */
   getSourceAdapter?(ctx?: PluginContext): PluginSourceAdapter;
-  /** B1b: merge into librarian pass */
+  /** Merged into the librarian pass. */
   getWorkflows?(): PluginMaintenanceWorkflow[];
 }
 
@@ -92,10 +92,6 @@ export class PluginRegistry {
 
   has(id: string): boolean {
     return this.plugins.has(id);
-  }
-
-  listByCategory(category: PluginManifest["category"]): Plugin[] {
-    return this.list().filter((p) => p.manifest.category === category);
   }
 
   collectSourceAdapters(ctx?: PluginContext): PluginSourceAdapter[] {

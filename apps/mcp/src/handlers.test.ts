@@ -1,6 +1,3 @@
-/**
- * MCP handler behavioral tests against a temp vault.
- */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -100,7 +97,6 @@ describe("MCP handlers (behavioral)", () => {
     expect(body.patchId).toMatch(/^kp_/);
     expect(body.state).toBeTruthy();
 
-    // Approve + commit so search has content
     const id = PatchId.parse(body.patchId);
     const ac = await approveAndCommit(id, "human", "test", {
       patches: container.patches,

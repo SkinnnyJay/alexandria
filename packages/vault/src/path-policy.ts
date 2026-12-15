@@ -36,13 +36,6 @@ export function normalizePath(path: string): string {
     .replace(/^\//, "");
 }
 
-/**
- * Resolve symlinks in the deepest existing ancestor of `absPath`, then re-append
- * the segments that do not exist yet. Unlike `realpathSync`, this works for
- * paths that have not been created, and unlike an `lstat` of the leaf it also
- * canonicalizes symlinked parent directories.
- * Throws whatever `realpathSync` throws for non-`ENOENT` failures.
- */
 function canonicalize(absPath: string): string {
   const missing: string[] = [];
   let current = absPath;

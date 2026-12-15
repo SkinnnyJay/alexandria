@@ -67,9 +67,7 @@ export async function commitPatch(
     commitSha,
   });
   if (!stateUpdate.ok) {
-    // Git already holds the commit. Returning the bare store error would drop
-    // the sha on the floor and leave the patch looking un-committed with no way
-    // to find what landed, so carry it in the message and the details.
+    // Git already holds the commit, so the error must carry its sha.
     return err(
       appError(
         stateUpdate.error.code,
@@ -95,10 +93,6 @@ export async function commitPatch(
 
   return ok({ commitSha });
 }
-
-// Optimistic concurrency lives in the writer (`GitVaultAdapter.commitPatch`),
-// not here: the check has to happen inside the vault lock, or two approvals
-// racing on the same page both pass it and the second reverts the first.
 
 async function updateIndexAfterCommit(
   ports: CommitPatchPorts,

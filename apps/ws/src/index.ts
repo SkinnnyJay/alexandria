@@ -1,9 +1,8 @@
 /**
- * Alexandria WebSocket transport — fifth thin transport (Sprint E5).
+ * Alexandria WebSocket transport.
+ *
  * Protocol: JSON messages { op, ...args } → { ok, result } | { ok: false, error, code? }.
- * `code` is the `ErrorCode` when the failure came from a use case, so a client
- * can tell a policy denial from an internal fault; it is absent for protocol
- * errors (bad JSON, schema violations) that never reached one.
+ * `code` is the `ErrorCode` for use-case failures and absent for protocol errors.
  *
  * @packageDocumentation
  */
@@ -121,23 +120,12 @@ export async function handleWsMessage(
   };
 }
 
-/**
- * Send only while the socket is still open.
- *
- * `ws` discards a send on a closed socket silently, so this prevents no crash
- * — it skips serialising a reply that has nowhere to go. Measured, not
- * assumed: an earlier version of this comment claimed the discard raised an
- * unhandled `error` event, and it does not.
- */
 function safeSend(socket: WebSocket, payload: unknown): void {
   if (socket.readyState !== socket.OPEN) return;
   try {
     socket.send(JSON.stringify(payload));
   } catch (error) {
-    // Never throws, because it is called from inside a promise fulfillment
-    // handler. A throw there is not caught by that same `then`'s rejection
-    // handler — it escapes through `finally` as an unhandled rejection, which
-    // is the failure this whole path exists to prevent.
+    // Must not throw: inside a fulfillment handler it would become an unhandled rejection.
     const message = error instanceof Error ? error.message : String(error);
     logger.warn({ err: message }, "failed to write websocket reply");
   }
@@ -148,15 +136,11 @@ export function attachWsHandlers(
   container: AlexandriaContainer,
 ): void {
   wss.on("connection", (socket: WebSocket) => {
-    // Transport faults (ECONNRESET and friends) arrive as events, not
-    // exceptions, and an `error` event with no listener is rethrown by
-    // EventEmitter — which would exit the process.
+    // An `error` event with no listener would exit the process.
     socket.on("error", (error: Error) => {
       logger.warn({ err: error.message }, "socket error");
     });
 
-    // Bounded, because `maxPayload` limits one message and nothing limited
-    // how many were in flight. Refuse the excess rather than queue it.
     let inFlight = 0;
 
     socket.on("message", (data) => {
@@ -181,9 +165,6 @@ export function attachWsHandlers(
         .then(
           (result) => safeSend(socket, result),
           (error: unknown) => {
-            // handleWsMessage returns Results rather than throwing, so
-            // reaching here means a genuine fault. Left uncaught it would be
-            // an unhandled rejection, which terminates the process.
             const message =
               error instanceof Error ? error.message : String(error);
             logger.error({ err: message }, "unhandled failure in ws handler");
@@ -209,10 +190,8 @@ if (isMainModule(import.meta.url)) {
     logger.error({ err: msg }, "Failed to load config (WS is fail-closed)");
     process.exit(1);
   }
-  // See apps/mcp/src/index.ts: applies `logLevel` from the loaded config.
   initLogger({ level: config.logLevel });
-  // Validate the bind BEFORE allocating anything. Building the container first
-  // opens SQLite and the vault, and this exit path never calls container.close().
+  // Validate the bind before the container opens SQLite and the vault.
   const port = env.PORT;
   try {
     assertWsBindingAllowed(env);

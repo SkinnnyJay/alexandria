@@ -1,6 +1,3 @@
-/**
- * Unit tests for approveAndCommit (approve → git commit → index) with in-memory fakes.
- */
 import { describe, it, expect, vi } from "vitest";
 import type { Result } from "@alexandria/errors";
 import { ok, err, appError } from "@alexandria/errors";
@@ -44,7 +41,6 @@ function makePatch(
   };
 }
 
-/** Stateful in-memory patch store: updatePatchState mutates what getPatch returns. */
 function makePatchStore(initial: KnowledgePatch) {
   let current = initial;
   const updatePatchState = vi.fn(
@@ -212,7 +208,6 @@ describe("approveAndCommit", () => {
     expect(r.value.commit.error.message).toBe("worktree is dirty");
     expect(commitPatch).toHaveBeenCalledTimes(1);
     expect(indexPage).not.toHaveBeenCalled();
-    // Deliberate asymmetry: the approval stands even though the commit failed.
     expect(store.updatePatchState).toHaveBeenCalledTimes(1);
     expect(store.updatePatchState).toHaveBeenCalledWith(id, "approved");
     expect(store.currentState()).toBe("approved");
@@ -351,8 +346,6 @@ describe("an empty decision reason", () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error.code).toBe("VALIDATION_FAILED");
-    // Mutating first and validating second left the patch terminal with no
-    // Decision row and no way to retry.
     expect(updatePatchState).not.toHaveBeenCalled();
   });
 

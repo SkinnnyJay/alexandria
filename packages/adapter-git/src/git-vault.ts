@@ -32,7 +32,6 @@ import { withVaultFileLock } from "./vault-lock.js";
 
 const log = createLogger("adapter-git");
 
-/** Structural check: an object carrying an ErrorCode and a message. */
 function isAppError(e: unknown): e is AppError {
   return (
     typeof e === "object" &&
@@ -42,18 +41,9 @@ function isAppError(e: unknown): e is AppError {
   );
 }
 
-/** A full Git object name, as required by `KnowledgePatchSchema.commitSha`. */
 const FULL_SHA = /^[0-9a-f]{40}$/;
 
-/**
- * Files read at once while listing a vault.
- *
- * Enough to keep the filesystem busy; small enough that only this many raw
- * documents are resident at a time. Reading the whole vault up front overlaps
- * marginally better and holds every file's text in memory simultaneously,
- * which on a large vault doubles the peak of the biggest allocation the
- * system makes.
- */
+// Bounds how many raw documents are resident at once.
 const LIST_PAGES_READ_CONCURRENCY = 16;
 
 export class GitVaultAdapter
@@ -78,7 +68,6 @@ export class GitVaultAdapter
     return resolveContainedPath(this.config.path, path);
   }
 
-  /** In-process mutex + cross-process file lock. */
   private async withTimedLock<T>(fn: () => Promise<T>): Promise<Result<T>> {
     try {
       const result = await this.mutex.runExclusive(() =>
@@ -97,22 +86,13 @@ export class GitVaultAdapter
           ),
         );
       }
-      // An AppError thrown from inside the locked section already says what
-      // went wrong; re-labelling it VAULT_COMMIT_CONFLICT would lose that.
       if (isAppError(e)) return err(e);
       const msg = e instanceof Error ? e.message : String(e);
       return err(appError("VAULT_COMMIT_CONFLICT", msg));
     }
   }
 
-  /**
-   * The patch's recorded base no longer matches what is on disk.
-   *
-   * Checked here, inside the vault lock, rather than by the caller: two
-   * approvals racing on the same page both pass an unlocked pre-check, and the
-   * second write then reverts the first. Returns null when the patch records
-   * no base (a create, or a patch from before the field existed).
-   */
+  // Checked inside the vault lock so two approvals cannot both pass and overwrite each other.
   private baseConflict(
     patch: StagedPatch,
     onDisk: Buffer | null,
@@ -178,11 +158,6 @@ export class GitVaultAdapter
       .map((f) => f.trim())
       .filter((f) => f.endsWith(".md") && f.length > 0);
 
-    // Read in chunks, parse as each chunk lands.
-    //
-    // These were read one at a time, which on a vault of several thousand
-    // pages is several thousand serial round trips to the filesystem for work
-    // that has no ordering constraint.
     const readOne = async (relPath: string): Promise<string | null> => {
       const abs = this.resolvePath(relPath);
       if (!abs.ok) {
@@ -206,7 +181,6 @@ export class GitVaultAdapter
       const chunk = mdFiles.slice(start, start + LIST_PAGES_READ_CONCURRENCY);
       const contents = await Promise.all(chunk.map(readOne));
 
-      // Iterate the paths, not the contents, so the path type stays narrow.
       for (const [offset, relPath] of chunk.entries()) {
         const content = contents[offset];
         if (content === null || content === undefined) continue;
@@ -281,7 +255,6 @@ export class GitVaultAdapter
     }
   }
 
-  /** Resolved HEAD, or null for a repository with zero commits. */
   private async headSha(): Promise<string | null> {
     try {
       const sha = (await this.git.revparse(["HEAD"])).trim();
@@ -291,15 +264,7 @@ export class GitVaultAdapter
     }
   }
 
-  /**
-   * Undo exactly what this call did — no more.
-   *
-   * Restoring to HEAD would be wrong: the path may have held an untracked file
-   * or an uncommitted local modification that this operation never owned, and
-   * `git checkout HEAD -- <path>` would silently destroy it. So we replay the
-   * pre-write snapshot instead, and un-stage with `reset` (which leaves the
-   * working tree alone) rather than `checkout` (which does not).
-   */
+  // Undo only what this call did. Restoring to HEAD could destroy untracked or uncommitted work.
   private async restorePreWriteState(
     relPath: string,
     absPath: string,
@@ -307,15 +272,12 @@ export class GitVaultAdapter
     hasHead: boolean,
   ): Promise<void> {
     try {
-      // Undo our `git add` only. With no HEAD to reset against, drop the entry.
       await this.git.raw(
         hasHead
           ? ["reset", "--quiet", "HEAD", "--", relPath]
           : ["rm", "--cached", "--quiet", "--", relPath],
       );
-    } catch {
-      // Never reached the index: nothing to un-stage.
-    }
+    } catch {}
 
     if (snapshot === null) {
       await rm(absPath, { force: true });
@@ -324,10 +286,6 @@ export class GitVaultAdapter
     }
   }
 
-  /**
-   * True when the patch would be a no-op: HEAD already holds exactly this
-   * content at this path. Distinguishes "nothing to commit" from a hook veto.
-   */
   private async matchesHead(patch: StagedPatch): Promise<boolean> {
     try {
       const atHead = await this.git.show([`HEAD:${patch.targetPath}`]);
@@ -337,7 +295,6 @@ export class GitVaultAdapter
     }
   }
 
-  /** Working-tree bytes at `absPath`, or null when the file does not exist. */
   private async snapshotWorkingTree(absPath: string): Promise<Buffer | null> {
     try {
       return await readFile(absPath);
@@ -352,9 +309,6 @@ export class GitVaultAdapter
     const abs = this.resolvePath(patch.targetPath);
     if (!abs.ok) return abs;
 
-    // `rename` is declared by PatchOp but has no source and no target field to
-    // rename *to*. Writing proposedContent would create the new path and leave
-    // the old one — worse than refusing.
     if (patch.op === "rename") {
       return err(
         appError(
@@ -369,12 +323,7 @@ export class GitVaultAdapter
     }
 
     const locked = await this.withTimedLock(async () => {
-      // Recorded from HEAD rather than from `patch.op`: the patch's own idea of
-      // create-vs-update is a claim, HEAD is the fact. `headBefore` is null for
-      // a repository with zero commits, which `ensureVault` can leave behind.
       const headBefore = await this.headSha();
-      // Snapshot what is on disk *now*, not what HEAD says. The path may hold
-      // an untracked file or an uncommitted edit this operation does not own.
       const snapshot = await this.snapshotWorkingTree(abs.value);
 
       const conflict = this.baseConflict(patch, snapshot);
@@ -385,13 +334,8 @@ export class GitVaultAdapter
       try {
         await writeFile(abs.value, patch.proposedContent, "utf-8");
         await this.git.add(patch.targetPath);
-        // Identity is applied per-commit with `-c`, not left to repo config.
-        // `ensureVault` only runs on `vault:init`, so a vault Alexandria did
-        // not create would otherwise commit under the machine's git identity
-        // and silently ignore `vault.authorName` / `vault.authorEmail`.
-        // Pathspec-scoped too: a bare `git commit` sweeps everything staged, so
-        // an unrelated externally-staged file would be folded into this commit
-        // while the compensation below only knows about one path.
+        // Per-commit identity and pathspec: never use the machine's git identity or commit
+        // unrelated staged files.
         await this.git.raw([
           "-c",
           `user.name=${this.config.authorName}`,
@@ -405,8 +349,7 @@ export class GitVaultAdapter
         ]);
 
         const sha = (await this.headSha()) ?? "";
-        // HEAD advancing is the only trustworthy success signal: a hook veto or
-        // an empty commit can leave git exiting quietly.
+        // HEAD advancing is the only trustworthy success signal.
         if (!FULL_SHA.test(sha) || sha === headBefore) {
           throw new Error(
             `git commit did not advance HEAD for ${patch.targetPath} ` +
@@ -415,10 +358,6 @@ export class GitVaultAdapter
         }
         return sha;
       } catch (e) {
-        // Re-committing byte-identical content is a benign no-op, not a
-        // rejection — git simply produces nothing. Distinguish it before
-        // treating the failure as real, so the operator is not sent hunting
-        // for a hook that does not exist.
         if (headBefore !== null && (await this.matchesHead(patch))) {
           await this.restorePreWriteState(
             patch.targetPath,
@@ -426,9 +365,7 @@ export class GitVaultAdapter
             snapshot,
             true,
           ).catch(() => undefined);
-          // The commit that introduced this content, not whatever HEAD is now:
-          // recording HEAD would point a reviewer at a commit that does not
-          // touch this path.
+          // Record the commit that introduced this content, not the current HEAD.
           return (
             (await this.lastCommitTouching(patch.targetPath)) ?? headBefore
           );
@@ -448,8 +385,6 @@ export class GitVaultAdapter
             compensation instanceof Error
               ? compensation.message
               : String(compensation);
-          // Original cause first — the compensation failure is additional bad
-          // news, not a replacement for why the commit failed.
           throw new Error(
             `${original} [COMPENSATION_FAILED: ${patch.targetPath} may be left modified: ${failure}]`,
           );
@@ -462,13 +397,6 @@ export class GitVaultAdapter
     return ok({ commitSha: locked.value });
   }
 
-  /**
-   * Remove the page from Git.
-   *
-   * `op: "delete"` used to fall through to the write path, which *created* the
-   * file it was meant to remove. Deleting a path that is not tracked is a
-   * no-op, not an error: the desired end state is already true.
-   */
   private async commitDeletion(
     patch: StagedPatch,
     absPath: string,
@@ -484,7 +412,7 @@ export class GitVaultAdapter
         await this.git.raw(["rm", "--quiet", "--", patch.targetPath]);
       } catch (e) {
         if (headBefore !== null && !(await this.trackedAtHead(patch))) {
-          return headBefore; // already absent — nothing to remove
+          return headBefore;
         }
         throw e;
       }
@@ -524,7 +452,6 @@ export class GitVaultAdapter
     return ok({ commitSha: locked.value });
   }
 
-  /** The most recent commit that changed `relPath`, or null if none does. */
   private async lastCommitTouching(relPath: string): Promise<string | null> {
     try {
       const sha = (
@@ -536,7 +463,6 @@ export class GitVaultAdapter
     }
   }
 
-  /** True when `targetPath` exists in HEAD. */
   private async trackedAtHead(patch: StagedPatch): Promise<boolean> {
     try {
       await this.git.raw(["cat-file", "-e", `HEAD:${patch.targetPath}`]);

@@ -15,28 +15,11 @@ export function openDb(dbPath: string): DB {
   const db = new Database(dbPath);
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
-  // One fsync per commit is the wrong trade here. Indexing writes one
-  // transaction per page, so a full rebuild of a large vault spends most of
-  // its time waiting on the disk to confirm writes it can reconstruct anyway:
-  // SQLite is the read model, and `index:rebuild` regenerates all of it from
-  // Git. NORMAL under WAL is durable against a process crash and risks only
-  // the last transactions if the machine loses power — which costs a rebuild
-  // that is already the recovery procedure.
+  // SQLite is a rebuildable read model, so NORMAL under WAL is an acceptable trade.
   db.pragma("synchronous = NORMAL");
   return db;
 }
 
-/**
- * Run all CREATE TABLE IF NOT EXISTS migrations.
- * Idempotent — safe to call on startup every time.
- */
-/**
- * Add `column` to `table` when it is not already there.
- *
- * Idempotent and cheap: `PRAGMA table_info` on every open is a single read of
- * an already-cached schema. Kept separate from `schema_migrations` because an
- * additive column is safe to re-check rather than record.
- */
 function addColumnIfMissing(
   db: DB,
   table: string,
@@ -225,11 +208,7 @@ export function runMigrations(db: DB): void {
     );
   `);
 
-  // `CREATE TABLE IF NOT EXISTS` is a no-op on a database that already has the
-  // table, so a new column in the DDL above never reaches an existing vault —
-  // every write then fails with "no such column". Columns added after a
-  // release need an explicit ALTER. Patches live only in SQLite, so "delete
-  // the database" is not a recovery here.
+  // CREATE TABLE IF NOT EXISTS does not add columns to existing tables.
   addColumnIfMissing(db, "patches", "base_content_hash", "TEXT");
 
   const migrationName = "canonical_content_blobs_v1";
@@ -240,9 +219,7 @@ export function runMigrations(db: DB): void {
     .get(migrationName);
   if (alreadyApplied !== undefined) return;
 
-  // Migrate pre-blob revisions once. The marker is inserted in the same
-  // transaction, so an interrupted migration is retried instead of leaving
-  // partially moved source content behind.
+  // The marker shares the transaction, so an interrupted migration is retried.
   db.transaction(() => {
     db.prepare(
       `INSERT OR IGNORE INTO content_blobs (content_hash, raw_text, byte_size)

@@ -5,68 +5,50 @@
  */
 import { z } from "zod";
 
-// ── Error codes ────────────────────────────────────────────────────────────────
-
 export const ErrorCode = z.enum([
-  // Vault
   "VAULT_PATH_VIOLATION",
   "VAULT_LOCK_TIMEOUT",
   "VAULT_COMMIT_CONFLICT",
   "VAULT_NOT_INITIALIZED",
-  // Source / intake
   "SOURCE_NOT_FOUND",
   "SOURCE_FETCH_FAILED",
   "SOURCE_TOO_LARGE",
   "SOURCE_UNSUPPORTED_TYPE",
-  // Network / SSRF
   "NETWORK_SSRF_BLOCKED",
   "NETWORK_FETCH_FAILED",
   "NETWORK_TIMEOUT",
-  // Pages / patches
   "PAGE_NOT_FOUND",
   "PAGE_VALIDATION_FAILED",
   "CLAIM_NOT_FOUND",
   "PATCH_INVALID",
   "PATCH_APPROVAL_REQUIRED",
   "PATCH_CONFLICT",
-  // Workflow
   "WORKFLOW_STEP_FAILED",
   "WORKFLOW_RUN_NOT_FOUND",
   "WORKFLOW_BUDGET_EXCEEDED",
-  // LLM
   "LLM_GENERATION_FAILED",
   "LLM_INVALID_RESPONSE",
   "LLM_BUDGET_EXCEEDED",
-  // Plugins
   "PLUGIN_INVALID_MANIFEST",
   "PLUGIN_CAPABILITY_DENIED",
   "PLUGIN_EXECUTION_FAILED",
   "PLUGIN_VERSION_MISMATCH",
-  // Approval / policy
   "POLICY_CAPABILITY_DENIED",
-  // Docker / research
   "DOCKER_RUN_FAILED",
   "DOCKER_NOT_AVAILABLE",
   "RESEARCH_METRIC_PARSE_FAILED",
-  // Retrieval
   "RETRIEVAL_INDEX_UNAVAILABLE",
   "RETRIEVAL_REBUILD_FAILED",
-  // Session
   "SESSION_NOT_FOUND",
   "SESSION_STORE_UNAVAILABLE",
-  // Transport / throttling
   "RATE_LIMITED",
-  // Input validation (transport-level: a malformed request, not a server fault)
   "VALIDATION_FAILED",
-  // Internal
   "INTERNAL_ERROR",
   "NOT_IMPLEMENTED",
   "INVARIANT_VIOLATION",
 ]);
 
 export type ErrorCode = z.infer<typeof ErrorCode>;
-
-// ── AppError ───────────────────────────────────────────────────────────────────
 
 export const AppErrorSchema = z.object({
   code: ErrorCode,
@@ -75,8 +57,6 @@ export const AppErrorSchema = z.object({
 });
 
 export type AppError = z.infer<typeof AppErrorSchema>;
-
-// ── Result<T, E> ───────────────────────────────────────────────────────────────
 
 export type Result<T, E = AppError> =
   | { readonly ok: true; readonly value: T }
@@ -97,8 +77,6 @@ export function isOk<T, E>(r: Result<T, E>): r is { ok: true; value: T } {
 export function isErr<T, E>(r: Result<T, E>): r is { ok: false; error: E } {
   return !r.ok;
 }
-
-// ── Helpers ────────────────────────────────────────────────────────────────────
 
 export function appError(
   code: ErrorCode,

@@ -1,5 +1,5 @@
 /**
- * Sync page claim-sentences into ClaimStore and detect conflicts (Sprint E3).
+ * Sync page claim-sentences into ClaimStore and detect conflicts.
  *
  * @packageDocumentation
  */

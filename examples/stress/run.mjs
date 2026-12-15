@@ -43,7 +43,6 @@ const DOCS = Number(process.env.STRESS_DOCS ?? 40);
 const CONCURRENCY = Number(process.env.STRESS_CONCURRENCY ?? 8);
 const KEEP = process.env.STRESS_KEEP === "1";
 
-// Distinctive tokens so a search hit is unambiguous rather than a fuzzy match.
 const TOPICS = [
   "photosynthesis",
   "cryptography",
@@ -56,8 +55,6 @@ const TOPICS = [
   "archaeology",
   "thermodynamics",
 ];
-
-// ── tiny harness ──────────────────────────────────────────────────────────────
 
 let failures = 0;
 const timings = [];
@@ -79,14 +76,6 @@ async function timed(label, fn) {
   return result;
 }
 
-/**
- * Run the CLI. Returns combined output; throws with context on non-zero exit.
- *
- * `cwd` matters: the FileAdapter's allowlisted roots are the vault path and
- * `process.cwd()` (see packages/runtime/src/bootstrap.ts), so the source
- * documents must live under one of them. We run from the workdir, which holds
- * both `vault/` and `docs/`.
- */
 async function alex(vault, args, { allowFailure = false, cwd } = {}) {
   try {
     const { stdout, stderr } = await execFileAsync(
@@ -110,7 +99,6 @@ async function git(vault, args) {
   return stdout.trim();
 }
 
-/** Run `tasks` with at most `limit` in flight. Preserves input order. */
 async function pool(tasks, limit) {
   const results = new Array(tasks.length);
   let next = 0;
@@ -134,16 +122,9 @@ function extractPatchId(output) {
   return output.match(PATCH_ID_RE)?.[1];
 }
 
-// ── document generation ───────────────────────────────────────────────────────
-
 function makeDoc(i) {
   const topic = TOPICS[i % TOPICS.length];
-  // A unique, unmistakable token per document.
   const marker = `stressmarker${String(i).padStart(4, "0")}`;
-  // A second token, deliberately buried past the opening sentence. The offline
-  // compiler used to keep only the first sentence of each chunk, so a document
-  // could commit cleanly and be unfindable by anything but its first line —
-  // and a marker in sentence one would not have caught it.
   const buried = `buriedmarker${String(i).padStart(4, "0")}`;
   const filler = Array.from(
     { length: 12 },
@@ -159,18 +140,13 @@ function makeDoc(i) {
   );
 }
 
-// ── phases ────────────────────────────────────────────────────────────────────
-
 async function main() {
   if (!existsSync(CLI)) {
     console.error(`CLI not built at ${CLI}\nRun: pnpm run build`);
     process.exit(1);
   }
 
-  // realpath matters on macOS: $TMPDIR is /var/folders/... which is a symlink to
-  // /private/var/folders/.... process.cwd() reports the resolved form, and the
-  // FileAdapter compares source paths against it literally — so hand it paths
-  // that are already canonical or every intake is rejected as out-of-allowlist.
+  // realpath: macOS $TMPDIR is a symlink, and FileAdapter compares paths literally.
   const workdir = realpathSync(
     mkdtempSync(join(tmpdir(), "alexandria-stress-")),
   );
@@ -182,12 +158,9 @@ async function main() {
   console.log(`  docs=${DOCS} concurrency=${CONCURRENCY}`);
   console.log(`  workdir=${workdir}\n`);
 
-  // Every CLI invocation runs from the workdir so the FileAdapter allowlist
-  // covers docs/ as well as vault/.
   const run = (args, opts = {}) => alex(vault, args, { cwd: workdir, ...opts });
 
   try {
-    // ── Phase 0: init ────────────────────────────────────────────────────────
     console.log("\x1b[1mPhase 0 — vault init\x1b[0m");
     await timed("vault:init", () =>
       execFileAsync(process.execPath, [
@@ -208,9 +181,6 @@ async function main() {
     }
     check(`generated ${DOCS} source documents`, paths.length === DOCS);
 
-    // ── Phase 1: concurrent intake ───────────────────────────────────────────
-    // Every intake writes to SQLite and reads the vault. This is where a
-    // broken lock or a shared-connection bug shows up as a lost patch.
     console.log(
       `\n\x1b[1mPhase 1 — ${DOCS} intakes at concurrency ${CONCURRENCY}\x1b[0m`,
     );
@@ -232,8 +202,6 @@ async function main() {
       `${patchIds.length - new Set(patchIds).size} duplicates`,
     );
 
-    // Compare id SETS, not occurrence counts — patch:list prints the id in both
-    // the header line and the rationale line for each patch.
     const listed = await run(["patch:list"]);
     const listedIds = new Set(listed.match(/kp_[0-9A-HJKMNP-TV-Z]{26}/g) ?? []);
     const intakeIds = new Set(patchIds);
@@ -244,8 +212,6 @@ async function main() {
       missing.length ? `missing ${missing.length}` : `set size mismatch`,
     );
 
-    // ── Phase 2: approve — the git commit path ───────────────────────────────
-    // Serial by necessity: each approval takes the vault write lock.
     console.log(
       `\n\x1b[1mPhase 2 — approving ${patchIds.length} patches (git commits)\x1b[0m`,
     );
@@ -276,7 +242,6 @@ async function main() {
     const remaining = await run(["patch:list"]);
     check("no patches left staged", /No staged patches/.test(remaining));
 
-    // ── Phase 3: search correctness ──────────────────────────────────────────
     console.log("\n\x1b[1mPhase 3 — search correctness\x1b[0m");
     const sampleIdx = [
       0,
@@ -299,9 +264,6 @@ async function main() {
       foundAll,
     );
 
-    // The real test of "ingested content is searchable": a token buried past
-    // the opening sentence. A first-sentence marker passes even when the
-    // compiler is discarding the rest of the document.
     let buriedFound = 0;
     for (const i of sampleIdx) {
       const buried = `buriedmarker${String(i).padStart(4, "0")}`;
@@ -314,14 +276,10 @@ async function main() {
       buriedFound === sampleIdx.length,
     );
 
-    // ── Phase 4: concurrent reads during a write ─────────────────────────────
     console.log("\n\x1b[1mPhase 4 — concurrent reads during a write\x1b[0m");
     const extraDoc = join(docsDir, "concurrent.txt");
     writeFileSync(extraDoc, makeDoc(DOCS + 1), "utf-8");
     const readsDuringWrite = await timed("reads during write", async () => {
-      // Settle the rejection immediately: the pool below spans many macrotasks,
-      // and an unhandled rejection in that window kills the process instead of
-      // failing a check.
       const writer = run(["intake", extraDoc, "--trust", "standard"]).then(
         (v) => ({ ok: true, v }),
         (e) => ({ ok: false, e }),
@@ -330,8 +288,6 @@ async function main() {
         sampleIdx.map((i) => async () => {
           const marker = `stressmarker${String(i).padStart(4, "0")}`;
           const out = await run(["search", marker, "-k", "3"]);
-          // Assert the reader got back *its own* document, not merely that
-          // something came back — a torn read returns the wrong page, not none.
           return out.includes(marker);
         }),
         CONCURRENCY,
@@ -349,9 +305,6 @@ async function main() {
       String(readsDuringWrite.write.e ?? "").slice(0, 160),
     );
 
-    // ── Phase 5: the architectural claim ─────────────────────────────────────
-    // ADR-001: Git is canonical, SQLite is a derived read model. Prove it by
-    // destroying the database and rebuilding from the vault.
     console.log("\n\x1b[1mPhase 5 — destroy SQLite, rebuild from Git\x1b[0m");
     const dbPath = join(vault, ".alexandria", "db.sqlite");
     check("read model exists before deletion", existsSync(dbPath));
@@ -370,9 +323,6 @@ async function main() {
       `parsed "${rebuildOut.trim().slice(0, 120)}"`,
     );
 
-    // Assert both that the results match the pre-deletion baseline AND that
-    // they are positively found. Comparing to the baseline alone would pass
-    // vacuously if nothing had ever been findable.
     let identical = true;
     let foundAfterRebuild = 0;
     for (const [marker, wasFound] of baseline) {
@@ -387,10 +337,7 @@ async function main() {
       foundAfterRebuild === baseline.size && baseline.size > 0,
     );
 
-    // ── Phase 6: librarian under load ────────────────────────────────────────
     console.log("\n\x1b[1mPhase 6 — librarian maintenance pass\x1b[0m");
-    // No allowFailure: a non-zero exit must fail the demo, not be swallowed.
-    // And assert the success line positively — "no output" must not pass.
     const librarian = await timed("librarian:run --dry-run", () =>
       run(["librarian:run", "--dry-run"]),
     );
@@ -402,12 +349,6 @@ async function main() {
     const afterLibrarian = await git(vault, ["status", "--porcelain"]);
     check("dry-run left the vault untouched", afterLibrarian === "");
 
-    // ── Phase 7: review and retirement ───────────────────────────────────────
-    // The review surface and the delete path are the two things a knowledge
-    // base is unusable without: seeing a change before approving it, and
-    // taking a page back out. Phase 5 destroyed the patch rows along with the
-    // database, so this phase stages its own — which is itself the honest
-    // demonstration of what `index:rebuild` does and does not bring back.
     console.log("\n\x1b[1mPhase 7 — review a diff, then retire a page\x1b[0m");
 
     const freshDoc = join(docsDir, "phase7-source.txt");
@@ -500,9 +441,6 @@ async function main() {
       }
     }
 
-    // ── Phase 8: two patches, one page ───────────────────────────────────────
-    // A patch is a whole-file replacement, so two of them derived from the same
-    // page will both apply and the second silently reverts the first.
     console.log(
       "\n\x1b[1mPhase 8 — a stale patch must not revert a fresh one\x1b[0m",
     );
@@ -542,7 +480,6 @@ async function main() {
       contended,
     ]);
 
-    // Stage a patch, then let someone else write to the page underneath it.
     await run(["librarian:run"]);
     const staged = (await run(["patch:list"]))
       .split("\n")
@@ -590,7 +527,6 @@ async function main() {
         (await git(vault, ["status", "--porcelain"])) === "",
       );
 
-      // Re-staging against the new state succeeds — the guard is recoverable.
       await run(["librarian:run"]);
       const fresh = (await run(["patch:list"]))
         .split("\n")
@@ -605,7 +541,6 @@ async function main() {
       }
     }
 
-    // ── Report ───────────────────────────────────────────────────────────────
     console.log("\n\x1b[1mTimings\x1b[0m");
     const width = Math.max(...timings.map((t) => t.label.length));
     for (const { label, ms } of timings) {
@@ -631,9 +566,6 @@ async function main() {
     if (KEEP) {
       console.log(`Vault kept at ${workdir}`);
     } else {
-      // Never let cleanup mask a real failure. Git leaves read-only objects
-      // behind, so retry rather than throwing ENOTEMPTY over the top of the
-      // error we actually care about.
       try {
         rmSync(workdir, {
           recursive: true,

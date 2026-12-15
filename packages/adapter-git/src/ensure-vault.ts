@@ -12,7 +12,6 @@ import { appError, err, ok } from "@alexandria/errors";
 import type { Result } from "@alexandria/errors";
 import type { VaultConfig } from "@alexandria/config";
 
-/** Paths that must never enter the Git source of truth. */
 const REQUIRED_GITIGNORE_ENTRIES = [
   ".tmp/",
   ".logs/",
@@ -86,12 +85,8 @@ export async function ensureVault(config: VaultConfig): Promise<Result<void>> {
       const message = gitignoreExists
         ? "chore: ensure vault gitignore entries"
         : "chore: initialize vault";
-      // Pathspec-scoped and with a per-commit identity, exactly as
-      // `GitVaultAdapter.commitPatch` does: `vault:init` is documented as safe
-      // to run on an existing repo, and a bare `git commit` there would sweep
-      // whatever the operator had already staged into Alexandria's commit.
-      // The identity is passed with `-c` rather than written into the repo's
-      // persistent `.git/config`, which is not Alexandria's to change.
+      // Pathspec-scoped with a per-commit identity: never sweep up the operator's staged files
+      // or rewrite their repo config.
       await git.raw([
         "-c",
         `user.name=${config.authorName}`,

@@ -59,7 +59,6 @@ describe("ID schemas", () => {
   it("generates monotonically increasing IDs", () => {
     const ids = Array.from({ length: 5 }, () => newPageId());
     for (let i = 1; i < ids.length; i++) {
-      // ULIDs are lexicographically sortable
       const current = ids[i];
       const previous = ids[i - 1];
       expect(current).toBeDefined();

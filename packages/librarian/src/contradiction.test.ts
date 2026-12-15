@@ -88,8 +88,6 @@ describe("detectConflictPairs / buildContradictionReviewPatch", () => {
       body: "There is no single best way to store knowledge in a long-running agent vault system.",
       wordCount: 20,
     });
-    // Question vs "no" (bare) should not fire — looksFactual rejects questions;
-    // bare "no" is not a strong negation cue.
     expect(detectConflictPairs([a, b])).toHaveLength(0);
   });
 
@@ -136,7 +134,6 @@ describe("detectConflictPairs / buildContradictionReviewPatch", () => {
     expect(first).not.toBeNull();
     if (!first) return;
 
-    // Simulate committed review page already present
     const review: KnowledgePage = {
       id: newPageId(),
       kind: "synthesis",
@@ -158,14 +155,7 @@ describe("detectConflictPairs / buildContradictionReviewPatch", () => {
 });
 
 describe("non-ASCII content words", () => {
-  // Splitting on [^a-z0-9]+ deleted accented words outright: "Ålgård" leaves
-  // no fragment long enough to keep. Deleting them shrinks the *union*, and
-  // the pair score is shared/union, so stripping the very words that
-  // distinguish two subjects inflates their similarity toward 1.0.
-
   it("does not conflate two subjects whose distinguishing names are non-ASCII", () => {
-    // Same sentence frame, entirely different railways. With the names
-    // deleted both sides reduce to the shared frame and score a perfect 1.0.
     const alg =
       "The Ålgård and Jæren sections near Sørlandet and Hjørring were electrified before the change.";
     const other =
@@ -180,7 +170,6 @@ describe("non-ASCII content words", () => {
   });
 
   it("still detects a real contradiction about a non-ASCII subject", () => {
-    // The positive control: the fix must not buy precision by detecting less.
     const claim =
       "The Ålgård and Jæren sections near Sørlandet and Hjørring were electrified before the change.";
     const denial =
@@ -229,17 +218,12 @@ describe("conflict detection at scale", () => {
     ]);
 
     expect(small).toHaveLength(1);
-    // The polarity partition and the token index must not lose a pair just
-    // because unrelated pages were added around it.
     expect(buried.map((c) => [c.a.vaultPath, c.b.vaultPath])).toEqual(
       small.map((c) => [c.a.vaultPath, c.b.vaultPath]),
     );
   });
 
   it("stays fast enough to run on a large vault", () => {
-    // The previous pairwise scan compared every page against every other and
-    // took ~80s for 1,000 pages, which put the librarian out of reach at the
-    // scale it is meant for.
     const pages = Array.from({ length: 1200 }, (_, i) =>
       mk(
         i,
@@ -282,9 +266,6 @@ describe("negation cues that are not negations", () => {
   });
 
   it("does not treat a comparative 'unlike' as a contradiction", () => {
-    // Both sentences assert the same fact; the second merely contrasts it with
-    // another class. Reading "unlike" as a negation made these a conflict, and
-    // the word appears in 10% of a real encyclopedia corpus.
     const a =
       "The exhaust steam manifold was a steel casting welded into the saddle during manufacture.";
     const b =
@@ -328,8 +309,6 @@ describe("measurement conflicts", () => {
   });
 
   it("catches two sources giving different top speeds", () => {
-    // The disagreement a reference corpus actually contains. The negation pass
-    // cannot see this: neither sentence contains a "not".
     const a =
       "The Class 800 bi-mode unit has a maximum service speed of 200 km/h on electrified track.";
     const b =
@@ -352,8 +331,6 @@ describe("measurement conflicts", () => {
   });
 
   it("does not compare quantities in different units", () => {
-    // 200 km/h and 124 mph are the same speed written two ways. Comparing
-    // across units would report that as a contradiction.
     const a =
       "The locomotive had a maximum recorded service speed of 200 km/h in regular traffic.";
     const b =
@@ -362,8 +339,6 @@ describe("measurement conflicts", () => {
   });
 
   it("ignores bare numbers that identify rather than measure", () => {
-    // Locomotive numbers are not quantities; treating them as such would make
-    // every pair of pages about different engines a contradiction.
     const a =
       "Locomotive 1199 was allocated to the depot and worked express services from there.";
     const b =

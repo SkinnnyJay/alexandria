@@ -67,8 +67,6 @@ describe("BudgetGuard", () => {
     const guard = new BudgetGuard({ complete } as LlmPort, 1);
 
     await guard.complete(request);
-    // NaN must not have poisoned the ledger, or `spentUsd >= budgetUsd` would
-    // be false forever and the cap would never fire again.
     expect(guard.spent).toBe(0);
     expect(Number.isFinite(guard.spent)).toBe(true);
 

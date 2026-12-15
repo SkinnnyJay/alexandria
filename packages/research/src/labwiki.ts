@@ -96,8 +96,6 @@ export async function labWikiRun(
   let status: ResearchRun["status"];
   switch (outcome.kind) {
     case "startFailed":
-      // The adapter never got a container running, so there is nothing to
-      // report on: this genuinely is an adapter failure, not a run result.
       return err(
         appError("DOCKER_RUN_FAILED", outcome.reason, { image: options.image }),
       );
@@ -105,9 +103,6 @@ export async function labWikiRun(
       status = outcome.exitCode === 0 ? "succeeded" : "failed";
       break;
     case "timedOut":
-      // The run was terminated by us, not by the experiment. "cancelled" is
-      // already part of the ResearchRun status enum, so the record and its
-      // partial logs survive instead of vanishing.
       status = "cancelled";
       break;
   }

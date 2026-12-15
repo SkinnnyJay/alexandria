@@ -12,9 +12,6 @@ import type { EmbeddingBatch } from "@alexandria/application";
 import type { EmbeddingPort } from "@alexandria/application";
 import { DEFAULT_HASH_EMBEDDING_DIMENSIONS } from "@alexandria/domain";
 
-/**
- * FNV-1a 32-bit hash of a token.
- */
 function fnv1a(token: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < token.length; i++) {
@@ -25,7 +22,6 @@ function fnv1a(token: string): number {
 }
 
 function tokenize(text: string): string[] {
-  // Unicode-aware: letters/numbers from any script (avoids all-zero CJK vectors).
   return text
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
@@ -37,7 +33,7 @@ function embedOne(text: string, dimensions: number): number[] {
   for (const token of tokenize(text)) {
     const h = fnv1a(token);
     const idx = h % dimensions;
-    // Use a bit of the hash as sign (hashing trick)
+    // Sign bit from the hash (hashing trick).
     const sign = (h & 1) === 0 ? 1 : -1;
     vec[idx] = (vec[idx] ?? 0) + sign;
   }
@@ -59,7 +55,6 @@ export function createHashEmbedding(
     dimensions,
     model: "hash-embedding",
     algorithm: "hash-fnv1a",
-    // No `tokens`: hashing is local and free, so there is nothing to charge.
     async embed(texts: string[]): Promise<Result<EmbeddingBatch>> {
       return ok({ vectors: texts.map((t) => embedOne(t, dimensions)) });
     },

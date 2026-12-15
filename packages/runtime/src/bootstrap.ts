@@ -90,10 +90,7 @@ export interface AlexandriaContainer {
 export async function createContainer(
   config: AlexandriaConfig,
 ): Promise<AlexandriaContainer> {
-  // `config.logLevel` is a default, not an override. Every transport sets the
-  // level first (the CLI from its `--log-level` flag), and pino child loggers
-  // track the root's level dynamically — so re-initialising here would silently
-  // undo an explicit user choice.
+  // config.logLevel is only a default; do not override a level the transport already set.
   if (!isLoggerInitialized()) {
     initLogger({ level: config.logLevel });
   }
@@ -111,9 +108,6 @@ export async function createContainer(
   const claimStore = new SqliteClaimStore(db);
   const plugins = new PluginRegistry();
 
-  // EmbeddingPort from config: hash (offline) or openai. Rebuild index after provider/dim change.
-  // One cap for everything that costs money in this container: completions
-  // charge it through BudgetGuard, embeddings through meterEmbedding.
   const spendLedger = new SpendLedger(config.llm.budgetUsd);
 
   const enableVector = config.search.enableVector;
@@ -165,7 +159,6 @@ export async function createContainer(
   let llm: LlmPort | undefined;
   if (isLlmEnabled(config)) {
     try {
-      // Metered so each tool call's spend lands on its own session row.
       const llmPort = meterUsage(createLlmPort(config.llm, spendLedger));
       llm = llmPort;
       compiler = new LlmCompiler(
@@ -178,8 +171,6 @@ export async function createContainer(
           }),
         config.llm.model,
         config.llm.budgetUsd,
-        // `KnowledgePatch.workflowRunId` points at these rows; without the
-        // sink the id would reference a run that was never written down.
         async (run) => {
           const saved = await workflowRunStore.save(run);
           if (!saved.ok) {
@@ -313,7 +304,6 @@ export async function createContainer(
       if (loaded.value.loaded.length > 0) {
         logger.info({ plugins: loaded.value.loaded }, "Plugins loaded");
       }
-      // B1a: register plugin source adapters into the live intake path
       for (const adapter of plugins.collectSourceAdapters()) {
         adapterRegistry.registerAdapter(adapter);
         logger.info({ kind: adapter.kind }, "Registered plugin source adapter");

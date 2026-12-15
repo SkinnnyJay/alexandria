@@ -39,8 +39,6 @@ const { version: SERVER_VERSION } = createRequire(import.meta.url)(
   "../package.json",
 ) as { version: string };
 
-// ── Tool registry ─────────────────────────────────────────────────────────────
-
 export const TOOLS = [
   {
     name: "alexandria/search",
@@ -257,10 +255,7 @@ if (isMainModule(import.meta.url)) {
     );
     process.exit(1);
   }
-  // Re-applied now that config is loaded. The bootstrap level above only exists
-  // so failures *while* loading config are visible; without this line
-  // `logLevel` in alexandria.yaml is documented but does nothing on the
-  // servers, because `createContainer` will not override an initialised logger.
+  // createContainer will not override an initialised logger, so apply logLevel here.
   initLogger({ level: config.logLevel });
   const container = await createContainer(config);
   const server = await createMcpServer(container);

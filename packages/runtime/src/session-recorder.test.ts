@@ -1,6 +1,3 @@
-/**
- * withSession unit tests against in-memory SQLite session store.
- */
 import { describe, it, expect, beforeEach } from "vitest";
 import Database from "better-sqlite3";
 import { runMigrations, SqliteSessionStore } from "@alexandria/adapter-sqlite";
@@ -136,7 +133,6 @@ describe("withSession", () => {
 });
 
 describe("per-session LLM usage accounting", () => {
-  /** A stub LlmPort that always reports the same usage. */
   function stubLlm(inputTokens: number, outputTokens: number, costUsd: number) {
     return meterUsage({
       complete: async () =>
@@ -258,7 +254,6 @@ describe("usage accounting when the tool call throws", () => {
           maxTokens: 10,
           temperature: 0,
         });
-        // The store blows up after the model was already paid for.
         throw new Error("SQLITE_BUSY");
       }),
     ).rejects.toThrow("SQLITE_BUSY");
@@ -320,8 +315,6 @@ describe("embedding spend", () => {
     if (id === undefined) throw new Error("no session id");
     const session = await sessions.getSession(id);
     if (!session.ok) throw new Error("missing session");
-    // Guessing the provider's price would put a wrong number in the audit
-    // trail; reporting the tokens and no dollars is the honest option.
     expect(session.value.totalTokensUsed).toBe(1_000);
     expect(session.value.totalCostUsd).toBe(0);
   });
@@ -333,13 +326,10 @@ describe("embedding spend", () => {
       costPerMillionTokens: 0.6,
     });
 
-    // A completion has already spent most of the budget.
     ledger.charge(0.5);
     expect((await embedder.embed(["a"])).ok).toBe(true);
     expect(ledger.spent).toBeCloseTo(1.1, 6);
 
-    // Now the shared cap is exhausted, so the next embed is refused rather
-    // than billing past `llm.budgetUsd`.
     const refused = await embedder.embed(["b"]);
     expect(refused.ok).toBe(false);
     if (refused.ok) return;
@@ -349,8 +339,6 @@ describe("embedding spend", () => {
   it("never blocks an unpriced embedder on an exhausted cap", async () => {
     const ledger = new SpendLedger(1);
     ledger.charge(5);
-    // A free/local embedder cannot move the ledger, so stranding the vault
-    // because completions ran out would be wrong.
     const embedder = meterEmbedding(stubEmbedder(undefined), { ledger });
     expect((await embedder.embed(["a"])).ok).toBe(true);
   });

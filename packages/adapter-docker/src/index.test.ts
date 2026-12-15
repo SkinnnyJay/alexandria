@@ -54,7 +54,6 @@ describe("validateDockerRunOptions", () => {
   });
 });
 
-/** Build a fake exec seam that rejects with a Node-shaped child-process error. */
 function failingExec(error: unknown): DockerExec {
   return () => Promise.reject(error);
 }

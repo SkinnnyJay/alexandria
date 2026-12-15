@@ -24,7 +24,6 @@ import { parseFrontmatter, buildPage, serializePage } from "@alexandria/vault";
 import type { CompilerPort, PatchHints } from "./types.js";
 import { OfflineCompiler } from "./offline-compiler.js";
 
-/** Cap on source text injected into the prompt, to bound token spend. */
 const MAX_SOURCE_PROMPT_CHARS = 12_000;
 
 const workflowLogger = {
@@ -105,15 +104,7 @@ function extractClaimItems(
   }
 }
 
-/**
- * Re-impose the caller's facts on model-authored frontmatter.
- *
- * The model writes the whole page, frontmatter included, so `sourceIds` and
- * `claimIds` would otherwise be whatever it felt like emitting. Provenance is
- * not a thing to generate: it is supplied, and it is stamped back over the
- * model's guess. Returns null when the page cannot be parsed, which the caller
- * treats as a reason to fall back to the deterministic compiler.
- */
+// Never trust model-authored provenance: stamp the caller's values back over it.
 function stampProvenance(
   content: string,
   claims: Claim[],
@@ -129,8 +120,7 @@ function stampProvenance(
     ...(hints?.title !== undefined ? { title: hints.title } : {}),
     sourceIds: hints?.sourceIds ?? [],
     claimIds: claims.map((c) => c.id),
-    // The model never sees these keys, so they have to be re-attached or a
-    // recompile drops every one of them.
+    // The model never sees these keys, so re-attach them.
     ...(existingPage?.extraFrontmatter !== undefined
       ? { extraFrontmatter: existingPage.extraFrontmatter }
       : {}),
@@ -151,12 +141,6 @@ export class LlmCompiler implements CompilerPort {
     }
   }
 
-  /**
-   * Close a run out and hand it to the sink.
-   *
-   * Never throws: the ledger is an audit artifact, so a failure to record one
-   * must not fail the compile that produced it.
-   */
   private async finishRun(
     run: WorkflowRun,
     status: WorkflowRun["status"],
@@ -170,9 +154,7 @@ export class LlmCompiler implements CompilerPort {
         finishedAt: new Date().toISOString(),
         ...(error !== undefined ? { error } : {}),
       });
-    } catch {
-      // An unrecorded run is not a reason to fail the compile.
-    }
+    } catch {}
   }
 
   /**
@@ -188,7 +170,7 @@ export class LlmCompiler implements CompilerPort {
 
     const now = new Date().toISOString();
     const excerpts = evidence
-      .slice(0, 20) // cap to avoid huge prompts
+      .slice(0, 20)
       .map((e, i) => `[${i + 1}] ${e.excerpt}`)
       .join("\n\n");
 
@@ -235,7 +217,6 @@ No preamble, no explanation. Just the JSON array.`;
     );
 
     if (!stepped.ok) {
-      // Degrade gracefully to offline claim extraction after retries exhausted
       await this.finishRun(run, "failed", stepped.error.message);
       return this.offline.extractClaims(evidence);
     }
@@ -292,8 +273,6 @@ No preamble, no explanation. Just the JSON array.`;
     const targetPath = existingPage?.vaultPath ?? `pages/${patchId}.md`;
 
     const claimList = claims.map((c) => `- ${c.statement}`).join("\n");
-    // Claims carry one sentence per chunk; without the document itself the
-    // model is synthesizing a page from a handful of opening lines.
     const sourceContext =
       hints?.sourceText !== undefined && hints.sourceText.trim().length > 0
         ? `\n\nSource material:\n\`\`\`\n${hints.sourceText.slice(0, MAX_SOURCE_PROMPT_CHARS)}\n\`\`\``
@@ -373,7 +352,6 @@ Use:
     const generated = stepped.value.output.content.trim();
 
     if (!generated.startsWith("---")) {
-      // LLM didn't produce frontmatter — fall back to offline patch generation
       await this.finishRun(run, "failed", "model returned no frontmatter");
       return this.offline.generatePatch(claims, existingPage, hints);
     }
@@ -385,8 +363,6 @@ Use:
       existingPage,
     );
     if (proposedContent === null) {
-      // Frontmatter present but not a valid page — the deterministic compiler
-      // at least produces something committable.
       await this.finishRun(run, "failed", "model page failed validation");
       return this.offline.generatePatch(claims, existingPage, hints);
     }
@@ -402,16 +378,13 @@ Use:
       rationale: `LLM synthesized ${claims.length} claim(s) into a knowledge page`,
       sourceIds: hints?.sourceIds ?? [],
       claimIds: claims.map((c) => c.id),
-      // Ties the patch to the run that produced it, so `patches.workflow_run_id`
-      // and ADR-0011's per-run ledger point at the same thing.
       workflowRunId: run.id,
       createdAt: now,
       updatedAt: now,
       ...(existingPage ? { targetPageId: existingPage.id } : {}),
     };
 
-    // Recorded before the patch is returned: the patch carries this run's id,
-    // so the row it points at has to exist by the time a caller can read it.
+    // The patch carries this run id, so record the run before returning.
     await this.finishRun(run, "succeeded");
     return ok(patch);
   }

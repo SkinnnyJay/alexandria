@@ -1,7 +1,3 @@
-/**
- * LlmCompiler tests: verifies claim extraction and patch generation using a mock invoke function.
- * Tests the offline fallback paths too.
- */
 import { describe, it, expect, vi } from "vitest";
 import { LlmCompiler } from "./llm-compiler.js";
 import {
@@ -18,11 +14,6 @@ import { ok, err, appError, unwrap } from "@alexandria/errors";
 
 const now = new Date().toISOString();
 
-/**
- * A real ULID. `pg_01TESTPAGEID` is not one, and a page carrying it is
- * rejected — which used to look like a pass, because nothing validated the
- * model's frontmatter before committing it.
- */
 const TEST_PAGE_ID = "pg_01JQZX9K7Y8M4N2P5R6T7V8W9X";
 
 function makeEvidence(excerpt: string): Evidence {
@@ -64,7 +55,7 @@ describe("LlmCompiler", () => {
       expect(result.ok).toBe(true);
       if (!result.ok) return;
       expect(result.value.length).toBeGreaterThanOrEqual(1);
-      expect(invoke).not.toHaveBeenCalled(); // no LLM call for evidence
+      expect(invoke).not.toHaveBeenCalled();
     });
   });
 
@@ -130,7 +121,6 @@ describe("LlmCompiler", () => {
       const evidence = [makeEvidence("Git is used as the source of truth.")];
 
       const result = await compiler.extractClaims(evidence);
-      // Falls back — should still return claims via offline path
       expect(result.ok).toBe(true);
     });
 
@@ -173,9 +163,6 @@ describe("LlmCompiler", () => {
       const result = await compiler.generatePatch(claims);
       expect(result.ok).toBe(true);
       if (!result.ok) return;
-      // Assert the model's page survived, not merely that *a* page exists —
-      // the offline fallback also emits frontmatter, so `toContain("---")`
-      // alone cannot tell the two paths apart.
       expect(result.value.proposedContent).toContain(
         "title: Test Knowledge Page",
       );
@@ -197,7 +184,6 @@ describe("LlmCompiler", () => {
       const result = await compiler.generatePatch(claims);
       expect(result.ok).toBe(true);
       if (!result.ok) return;
-      // Offline fallback produces a patch too
       expect(result.value.id).toMatch(/^kp_/);
     });
 
@@ -257,8 +243,6 @@ describe("workflow run ledger", () => {
     ]);
     expect(runs.every((r) => r.status === "succeeded")).toBe(true);
     expect(runs.every((r) => r.finishedAt !== undefined)).toBe(true);
-    // The patch has to point at a run the sink actually saw, or the id on it
-    // references nothing.
     expect(patch.workflowRunId).toBe(runs[1]?.id);
   });
 
@@ -277,9 +261,7 @@ describe("workflow run ledger", () => {
     );
     const result = await compiler.generatePatch(claims);
 
-    // The compile still succeeds via the offline fallback…
     expect(result.ok).toBe(true);
-    // …and the failure is on the record rather than silently absorbed.
     const patchRun = runs.find((r) => r.workflowName === "llm-generate-patch");
     expect(patchRun?.status).toBe("failed");
     expect(patchRun?.error).toMatch(/frontmatter/);

@@ -14,7 +14,6 @@ import {
 } from "@alexandria/contracts";
 import type { KnowledgePage } from "@alexandria/contracts";
 
-// Matches `---\n<yaml>\n---` with optional trailing newline before body.
 const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/;
 
 export interface ParsedFrontmatter {
@@ -50,10 +49,7 @@ export function parseFrontmatter(markdown: string): Result<ParsedFrontmatter> {
     );
   }
 
-  // `extraFrontmatter` is Alexandria's in-memory carrier, never a key it
-  // writes. A file that happens to use that name is treated like any other
-  // unknown key and round-trips as one — validating the file's value against
-  // the carrier's schema would reject a page that used to load fine.
+  // A file key literally named `extraFrontmatter` round-trips like any unknown key.
   const parsed = PageFrontmatter.safeParse(withoutCarrier(raw));
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => i.message).join("; ");
@@ -65,9 +61,7 @@ export function parseFrontmatter(markdown: string): Result<ParsedFrontmatter> {
     );
   }
 
-  // Zod strips unknown keys, so without this the first rewrite of a page
-  // silently deletes every frontmatter key Alexandria does not own — and the
-  // page belongs to the user, not to Alexandria.
+  // Zod strips unknown keys; carry them or a rewrite deletes the user's frontmatter.
   const extraFrontmatter = collectExtraKeys(raw);
 
   return ok({
@@ -79,7 +73,6 @@ export function parseFrontmatter(markdown: string): Result<ParsedFrontmatter> {
   });
 }
 
-/** `raw` without a literal `extraFrontmatter` key, which is not a file key. */
 function withoutCarrier(raw: unknown): unknown {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return raw;
   const rest: Record<string, unknown> = { ...(raw as Record<string, unknown>) };
@@ -87,7 +80,6 @@ function withoutCarrier(raw: unknown): unknown {
   return rest;
 }
 
-/** Frontmatter keys that are not Alexandria's, or undefined when there are none. */
 function collectExtraKeys(raw: unknown): Record<string, unknown> | undefined {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     return undefined;
@@ -105,14 +97,9 @@ function collectExtraKeys(raw: unknown): Record<string, unknown> | undefined {
  */
 export function serializePage(page: KnowledgePage): string {
   const { body, extraFrontmatter, ...canonical } = page;
-  // Derived from the body on every read, so it is not written back. Dropped
-  // from the canonical half *before* the extras are merged: `wordCount` is not
-  // an Alexandria frontmatter key, so a user's own `wordCount:` arrives in
-  // `extraFrontmatter` and deleting after the merge would eat theirs too.
+  // Drop derived `wordCount` before merging extras, so a user's own `wordCount:` survives.
   delete (canonical as Partial<KnowledgePage>).wordCount;
 
-  // Extras are flattened back to top-level keys: `extraFrontmatter` is a
-  // carrier in memory, never a key in a file.
   const frontmatter: Record<string, unknown> = {
     ...canonical,
     ...(extraFrontmatter ?? {}),

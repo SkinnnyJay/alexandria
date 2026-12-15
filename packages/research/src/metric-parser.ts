@@ -5,14 +5,8 @@
  * @packageDocumentation
  */
 import { z } from "zod";
-import type { Result } from "@alexandria/errors";
-import { ok, err, appError } from "@alexandria/errors";
 import type { ResearchMetric } from "@alexandria/contracts";
 
-// Patterns for common metric emission formats:
-// JSON line: {"metric": "accuracy", "value": 0.92, "step": 10}
-// Key=value: accuracy=0.92
-// MLflow-style: MLFLOW_RUN_ID=xxx, then metric lines
 const JSON_METRIC_RE =
   /\{"metric"\s*:\s*"([^"]+)"\s*,\s*"value"\s*:\s*([0-9.eE+\-]+)(?:\s*,\s*"step"\s*:\s*([0-9]+))?/g;
 const KV_METRIC_RE =
@@ -31,7 +25,6 @@ export function parseMetrics(output: string): ResearchMetric[] {
   const metrics: ResearchMetric[] = [];
   const seen = new Set<string>();
 
-  // Parse JSON metric lines first (highest precision)
   const lines = output.split("\n");
   for (const line of lines) {
     const trimmed = line.trim();
@@ -50,12 +43,9 @@ export function parseMetrics(output: string): ResearchMetric[] {
           });
         }
       }
-    } catch {
-      // Not a JSON line
-    }
+    } catch {}
   }
 
-  // Fall back to regex JSON pattern in the full output
   if (metrics.length === 0) {
     for (const match of output.matchAll(JSON_METRIC_RE)) {
       const name = match[1] ?? "";
@@ -71,8 +61,6 @@ export function parseMetrics(output: string): ResearchMetric[] {
     }
   }
 
-  // Fall back to key=value and `metric: value` patterns (skip common
-  // non-metric vars). A line-level `step` annotates its sibling metrics.
   const SKIP = new Set([
     "MLFLOW_RUN_ID",
     "PATH",
@@ -108,28 +96,4 @@ export function parseMetrics(output: string): ResearchMetric[] {
   }
 
   return metrics;
-}
-
-export function validateMetrics(raw: unknown[]): Result<ResearchMetric[]> {
-  const results: ResearchMetric[] = [];
-  for (const item of raw) {
-    const parsed = z
-      .object({
-        name: z.string().min(1),
-        value: z.number(),
-        unit: z.string().optional(),
-        step: z.number().int().nonnegative().optional(),
-      })
-      .safeParse(item);
-    if (!parsed.success) {
-      return err(
-        appError(
-          "RESEARCH_METRIC_PARSE_FAILED",
-          `Invalid metric: ${parsed.error.message}`,
-        ),
-      );
-    }
-    results.push(parsed.data);
-  }
-  return ok(results);
 }

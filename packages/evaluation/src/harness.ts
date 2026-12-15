@@ -20,8 +20,6 @@ import { createLogger } from "@alexandria/observability";
 
 const logger = createLogger("evaluation");
 
-// ── Eval case ─────────────────────────────────────────────────────────────────
-
 export interface EvalCase<TInput, TOutput> {
   id: string;
   input: TInput;
@@ -31,15 +29,11 @@ export interface EvalCase<TInput, TOutput> {
   tags?: string[];
 }
 
-// ── Judge ─────────────────────────────────────────────────────────────────────
-
 export type JudgeFn<TInput, TOutput> = (
   input: TInput,
   actual: TOutput,
   expected?: TOutput,
 ) => Promise<Record<string, number>>;
-
-// ── Thresholds ────────────────────────────────────────────────────────────────
 
 /**
  * A CI threshold for one metric. A bare number means "at-least" (the historical
@@ -62,8 +56,6 @@ function toGate(value: number, threshold: MetricThreshold): MetricGate {
   };
 }
 
-// ── Suite definition ──────────────────────────────────────────────────────────
-
 export interface EvalSuiteDefinition<TInput, TOutput> {
   name: string;
   suite: EvalSuite;
@@ -77,11 +69,8 @@ export interface EvalSuiteDefinition<TInput, TOutput> {
   label?: string;
 }
 
-// ── Runner ────────────────────────────────────────────────────────────────────
-
 export async function runEvalSuite<TInput, TOutput>(
   suiteDef: EvalSuiteDefinition<TInput, TOutput>,
-  /** Vault HEAD at evaluation time — without it a result cannot be compared to another. */
   options: { commitSha?: string } = {},
 ): Promise<Result<EvaluationResult>> {
   const startedAt = Date.now();
@@ -131,9 +120,7 @@ export async function runEvalSuite<TInput, TOutput>(
     });
   }
 
-  // Every case threw, so there is nothing to judge. `[].every(...)` is `true`,
-  // which would turn a completely broken retrieval stack into a green CI run —
-  // and `EvaluationResultSchema` requires at least one metric anyway.
+  // `[].every()` is true: without this, an all-errored suite would pass CI.
   if (metrics.length === 0) {
     return err(
       appError(
@@ -152,8 +139,6 @@ export async function runEvalSuite<TInput, TOutput>(
     "eval suite complete",
   );
 
-  // Parsed rather than asserted: the schema is the contract, and it was being
-  // bypassed by a bare object literal.
   return ok(
     EvaluationResultSchema.parse({
       id: newEvalResultId(),
@@ -171,8 +156,6 @@ export async function runEvalSuite<TInput, TOutput>(
     }),
   );
 }
-
-// ── CI gate ───────────────────────────────────────────────────────────────────
 
 export interface CiGateOptions {
   /**

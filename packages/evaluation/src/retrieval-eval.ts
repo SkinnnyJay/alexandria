@@ -13,7 +13,6 @@ export interface RetrievalEvalCase {
   relevantPaths: string[];
 }
 
-/** Precision@k: fraction of top-k results that are relevant */
 function precisionAtK(
   hits: string[],
   relevant: Set<string>,
@@ -24,14 +23,12 @@ function precisionAtK(
   return k > 0 ? relevantHits / k : 0;
 }
 
-/** Recall@k: fraction of relevant docs found in top-k */
 function recallAtK(hits: string[], relevant: Set<string>, k: number): number {
   const topK = hits.slice(0, k);
   const found = topK.filter((h) => relevant.has(h)).length;
   return relevant.size > 0 ? found / relevant.size : 0;
 }
 
-/** Mean Reciprocal Rank */
 function mrr(hits: string[], relevant: Set<string>): number {
   for (let i = 0; i < hits.length; i++) {
     const hit = hits[i];
@@ -70,7 +67,6 @@ export function buildRetrievalEvalSuite(
         mrr: mrr(paths, relevant),
       };
     },
-    // All three retrieval metrics are higher-is-better.
     thresholds: {
       ...(thresholds.precisionAtK !== undefined
         ? {

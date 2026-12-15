@@ -1,6 +1,3 @@
-/**
- * Unit tests for application use cases with in-memory fakes.
- */
 import { describe, it, expect, vi } from "vitest";
 import { ok, err, appError } from "@alexandria/errors";
 import {
@@ -440,9 +437,6 @@ describe("runLibrarian", () => {
       },
     });
 
-    // Returning `err` here used to throw away `patches` — which can hold
-    // patches already committed to Git — leaving the operator to reconstruct
-    // from `git log` what actually landed.
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.value.saveErrors).toHaveLength(1);
@@ -520,8 +514,6 @@ describe("runLibrarian", () => {
       },
     });
 
-    // A rejected commit arrives as ok({commit:{status:"failed"}}); reporting
-    // the run as a full success would claim N patches reached Git when none did.
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.value.saveErrors).toHaveLength(1);
@@ -675,8 +667,6 @@ describe("intakeSource", () => {
             updatedAt: now,
           },
         ]),
-      // Honours the hints, exactly as the real compilers do: the caller's
-      // provenance has to be in the frontmatter it serializes.
       generatePatch: async (_claims, _existingPage, hints) =>
         ok({
           id: newPatchId(),
@@ -714,8 +704,6 @@ describe("intakeSource", () => {
     expect(savePatch).toHaveBeenCalled();
     if (!r.ok) return;
     expect(r.value.sourceIds).toContain(sourceId);
-    // The title reaches the compiler derived from the filename, so pages are
-    // not all called "Synthesized Knowledge Page".
     expect(r.value.proposedContent).toContain("title: a");
   });
 
@@ -788,8 +776,6 @@ describe("intakeSource", () => {
     );
 
     expect(r.ok).toBe(true);
-    // A hashed filename makes every title unique by construction, which also
-    // means duplicate-title detection can never fire on such a corpus.
     expect(seenTitle).toBe("141 R 1199");
   });
 
@@ -1001,7 +987,6 @@ describe("intakeSource", () => {
           },
         },
         approvalMode: "auto-approve-all",
-        // A pre-commit hook in the vault rejects the write.
         writer: {
           commitPatch: async () =>
             err(appError("VAULT_COMMIT_CONFLICT", "rejected by a hook")),
@@ -1024,12 +1009,9 @@ describe("intakeSource", () => {
       },
     );
 
-    // approveAndCommit reports a commit failure as ok({commit:{status:"failed"}}),
-    // so checking `!result.ok` alone would call this a success with nothing in Git.
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.error.message).toMatch(/rejected by a hook/);
-    // The operator needs the id to retry with `patch:commit`.
     expect(r.error.message).toContain(patchId);
   });
 
@@ -1126,7 +1108,6 @@ describe("intakeSource", () => {
         },
         vault: {
           listPages: async () => ok([]),
-          // The page the earlier intake committed.
           getPage: async () => ok(existing),
           pageExists: vi.fn(),
           getHeadSha: vi.fn(),
@@ -1137,13 +1118,10 @@ describe("intakeSource", () => {
 
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    // Ingesting the same URI twice used to leave two pages with the same
-    // title, which the librarian then flagged as duplicates.
     expect(seenExistingPage?.id).toBe(existing.id);
     expect(r.value.op).toBe("update");
     expect(r.value.targetPath).toBe("pages/spec.md");
     expect(r.value.sourceIds).toEqual([sourceId]);
-    // An update rewrites the whole file, so it must carry the guard.
     expect(r.value.baseContentHash).toBeDefined();
   });
 
@@ -1201,8 +1179,6 @@ describe("intakeSource", () => {
         patches: {
           savePatch: async (p) => ok(p),
           getPatch: vi.fn(),
-          // No compile-phase patch ever produced a page for this source: the
-          // only page citing it was written by a person.
           listPatchesByState: async () => ok([]),
           updatePatchState: vi.fn(),
         },
@@ -1218,8 +1194,6 @@ describe("intakeSource", () => {
 
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    // Scanning for "any page whose sourceIds contains this id" would have
-    // found the hand-written page and rewritten its body.
     expect(seenExistingPage).toBeUndefined();
     expect(getPage).not.toHaveBeenCalled();
     expect(r.value.op).toBe("create");

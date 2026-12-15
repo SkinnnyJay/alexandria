@@ -8,29 +8,16 @@ import { z } from "zod";
 import { PageId, SourceId, ClaimId } from "@alexandria/domain";
 import { PageKind, PageStatus } from "@alexandria/domain";
 
-// ── Frontmatter ───────────────────────────────────────────────────────────────
-
-/**
- * The frontmatter keys Alexandria owns and understands.
- *
- * Split out from `PageFrontmatter` so the parser can tell an Alexandria key
- * from someone else's: anything not listed here is preserved verbatim rather
- * than dropped (see `extraFrontmatter`).
- */
 const CanonicalFrontmatter = z.object({
   id: PageId,
   kind: PageKind,
   status: PageStatus,
   title: z.string().min(1),
-  /** Lowercase, hyphenated tags */
   tags: z.array(z.string()).default([]),
-  /** IDs of sources this page is derived from */
   sourceIds: z.array(SourceId).default([]),
-  /** IDs of claims synthesized into this page */
   claimIds: z.array(ClaimId).default([]),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
-  /** Vault-relative path this page lives at */
   vaultPath: z.string().min(1),
   schemaVersion: z.literal(1),
 });
@@ -57,8 +44,6 @@ export const PageFrontmatter = CanonicalFrontmatter.extend({
   extraFrontmatter: z.record(z.string(), z.unknown()).optional(),
 });
 export type PageFrontmatter = z.infer<typeof PageFrontmatter>;
-
-// ── Full page (frontmatter + body) ─────────────────────────────────────────────
 
 export const KnowledgePageSchema = PageFrontmatter.extend({
   /** Raw Markdown body (without frontmatter) */

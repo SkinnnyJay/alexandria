@@ -29,7 +29,6 @@ describe("isSsrfBlocked", () => {
   });
 
   it("blocks IPv6-mapped loopback (Node-normalized form)", () => {
-    // Node rewrites ::ffff:127.0.0.1 → ::ffff:7f00:1
     expect(isSsrfBlocked("http://[::ffff:127.0.0.1]/")).toBe(true);
     expect(isSsrfBlocked("http://[::ffff:7f00:1]/")).toBe(true);
   });

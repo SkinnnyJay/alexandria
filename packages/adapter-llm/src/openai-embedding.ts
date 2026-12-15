@@ -43,12 +43,10 @@ export function createOpenAiEmbedding(
         });
         const vectors = result.embeddings.map((v) => {
           if (v.length === dimensions) return [...v];
-          // Truncate or pad to configured dimensions (text-embedding-3 supports dim param,
-          // but some providers return full size — normalize here).
+          // Some providers ignore the dimensions parameter.
           if (v.length > dimensions) return [...v].slice(0, dimensions);
           return [...v, ...new Array(dimensions - v.length).fill(0)];
         });
-        // Reported by the provider, not estimated from input length.
         const tokens = result.usage?.tokens;
         return ok({
           vectors,

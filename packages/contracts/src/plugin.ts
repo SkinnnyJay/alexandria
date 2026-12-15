@@ -7,28 +7,19 @@
 import { z } from "zod";
 import { Capability } from "@alexandria/domain";
 
-// ── Plugin tier ───────────────────────────────────────────────────────────────
-
-export const PluginTier = z.enum([
-  "in-process", // runs in main Node process; trusted, low latency
-  "worker", // runs in a Worker thread; isolated, can request capabilities
-]);
+export const PluginTier = z.enum(["in-process", "worker"]);
 export type PluginTier = z.infer<typeof PluginTier>;
 
-// ── Plugin categories ─────────────────────────────────────────────────────────
-
 export const PluginCategory = z.enum([
-  "source-adapter", // ingests content from a source type
-  "storage-adapter", // provides a storage backend
-  "search-adapter", // provides a search/retrieval backend
-  "llm-adapter", // wraps an LLM provider
-  "workflow", // provides a named workflow
-  "evaluator", // provides an eval suite
-  "skill", // defines a skill behavior
+  "source-adapter",
+  "storage-adapter",
+  "search-adapter",
+  "llm-adapter",
+  "workflow",
+  "evaluator",
+  "skill",
 ]);
 export type PluginCategory = z.infer<typeof PluginCategory>;
-
-// ── Manifest ──────────────────────────────────────────────────────────────────
 
 export const PluginManifest = z.object({
   /** Scoped identifier: `@publisher/plugin-name` */

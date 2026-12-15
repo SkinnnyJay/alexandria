@@ -1,6 +1,3 @@
-/**
- * Config schema smoke tests.
- */
 import { describe, it, expect } from "vitest";
 import { mkdtempSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -193,7 +190,6 @@ pluginsDir: ./plugins
     const cfg = tryLoadConfig(dir);
     expect(cfg).toBeDefined();
     if (cfg === undefined) return;
-    // Paths resolve relative to the config file directory (.alexandria/)
     expect(cfg.vault.path).toBe(join(dir, ".alexandria", "vault"));
     expect(cfg.pluginsDir).toBe(join(dir, ".alexandria", "plugins"));
   });
@@ -234,7 +230,6 @@ describe("config loader precedence and failure modes", () => {
       "alexandria.yaml": MINIMAL.replace("./v", "./from-root"),
     });
     const cfg = tryLoadConfig(dir);
-    // Relative to the winning config file's own directory, not the search dir.
     expect(cfg?.vault.path).toBe(join(dir, ".alexandria", "from-dot-dir"));
   });
 

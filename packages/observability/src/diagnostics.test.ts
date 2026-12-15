@@ -29,8 +29,6 @@ describe("diagnosticsSettings", () => {
   });
 
   it("marks env-configured settings explicit, so a raised log level cannot hide them", () => {
-    // A vault with `logLevel: error` swallowed every report: diagnostics said
-    // they were enabled and printed nothing.
     expect(diagnosticsSettings({ ALEXANDRIA_DIAGNOSTICS: "1" }).explicit).toBe(
       true,
     );

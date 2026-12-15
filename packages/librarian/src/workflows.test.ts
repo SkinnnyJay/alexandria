@@ -79,13 +79,6 @@ describe("tagNormalizerWorkflow", () => {
   });
 });
 
-/**
- * Every reason the selector can emit, as a runtime value.
- *
- * Typed as `Record<MaintenanceReason, true>`, so adding a member to the union
- * without listing it here is a compile error — which is what keeps the
- * coverage assertion below honest as the reason set grows.
- */
 const ALL_REASONS: Record<MaintenanceReason, true> = {
   stale: true,
   "no-sources": true,
@@ -98,16 +91,12 @@ const ALL_REASONS: Record<MaintenanceReason, true> = {
 
 describe("builtin workflow coverage", () => {
   it("handles every reason the candidate selector can produce", () => {
-    // `too-long` was produced by the selector and handled by nothing, so a page
-    // could be selected as a candidate and then silently dropped.
     const handled = new Set(builtinWorkflows.flatMap((w) => w.handles));
     const unhandled = Object.keys(ALL_REASONS).filter((r) => !handled.has(r));
     expect(unhandled).toEqual([]);
   });
 
   it("declares no handler for a reason that cannot be produced", () => {
-    // A workflow keyed to a nonexistent reason is dead code that reads as a
-    // live feature — `librarian.resolve-contradiction` was exactly that.
     const known = new Set(Object.keys(ALL_REASONS));
     const phantom = builtinWorkflows
       .flatMap((w) => w.handles.map((h) => [w.name, h] as const))
@@ -158,8 +147,6 @@ describe("splitLongPageWorkflow", () => {
 
 describe("tag inference from non-ASCII titles", () => {
   it("keeps accented words whole instead of stripping their letters", async () => {
-    // "Zürich Ålgård" produced the tags "zrich" and "lgrd": persisted to Git,
-    // shown to the reader, and matched by no tag filter anyone would type.
     const r = await tagNormalizerWorkflow.run(
       candidate(page({ title: "Zürich Ålgård", tags: [] }), ["no-tags"]),
     );

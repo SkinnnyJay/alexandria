@@ -1,14 +1,3 @@
-/**
- * ADR-0010's parity matrix, enforced.
- *
- * The matrix used to be prose, and prose drifts — `review-status` grew a state
- * filter and the table said nothing. This derives each transport's real
- * operation set from its source and fails when the table disagrees.
- *
- * Source text rather than imports on purpose: no build step, no container, and
- * the registration forms below are the only way to register with each
- * framework, so a change that evades them is a change that should stop CI.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -18,7 +7,6 @@ import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p) => readFileSync(join(ROOT, p), "utf-8");
 
-/** All matches of `re` group 1, deduplicated, sorted. */
 function extract(source, re) {
   return [...new Set([...source.matchAll(re)].map((m) => m[1]))].sort();
 }
@@ -30,23 +18,17 @@ const wsSource = read("apps/ws/src/index.ts");
 const tuiSource = read("apps/tui/src/index.tsx");
 
 const actual = {
-  // `.command("patch:show <patchId>")` → `patch:show`
   cli: extract(cliSource, /\.command\("([a-z:]+)/g),
-  // `name: "alexandria/patch:show"` in the TOOLS array
   mcp: extract(mcpSource, /name: "alexandria\/([a-z:-]+)"/g),
-  // `app.get("/patches/:id"` → `GET /patches/:id`
   api: [...apiSource.matchAll(/app\.(get|post)\("([^"]+)"/g)]
     .map((m) => `${m[1].toUpperCase()} ${m[2]}`)
     .sort(),
-  // `op: z.literal("search")`
   ws: extract(wsSource, /op: z\.literal\("([a-z]+)"\)/g),
-  // The TUI has no registry; it wires use cases directly.
   tui: extract(tuiSource, /\b(searchKnowledge|answerQuestion)\(/g).map((n) =>
     n === "searchKnowledge" ? "search" : "answer",
   ),
 };
 
-// A regex that stops matching must fail loudly, not silently report parity.
 test("the extractors actually found each transport's operations", () => {
   assert.ok(actual.cli.length >= 15, `cli: ${actual.cli.length}`);
   assert.ok(actual.mcp.length >= 9, `mcp: ${actual.mcp.length}`);
@@ -55,11 +37,6 @@ test("the extractors actually found each transport's operations", () => {
   assert.deepEqual(actual.tui.sort(), ["answer", "search"]);
 });
 
-/**
- * One row of ADR-0010's table → how to tell whether a transport has it.
- * Adding a capability means adding a row here *and* in the ADR; the two are
- * checked against each other below.
- */
 const ROWS = {
   search: {
     cli: () => actual.cli.includes("search"),
@@ -135,13 +112,11 @@ const ROWS = {
 
 const TRANSPORTS = ["cli", "mcp", "api", "tui", "ws"];
 
-/** Parse the ADR's markdown table into {row: {transport: boolean}}. */
 function declaredMatrix() {
   const adr = read("docs/adr/0010-transport-layer-isolation.md");
   const rows = {};
   for (const line of adr.split("\n")) {
     const cells = line.split("|").map((c) => c.trim());
-    // | Capability | CLI | MCP | API | TUI | WS |  → 8 cells with the edges
     if (cells.length !== 8 || cells[0] !== "") continue;
     const [, capability, ...flags] = cells;
     if (capability === "Capability" || capability.startsWith("---")) continue;
@@ -179,8 +154,6 @@ for (const [capability, predicates] of Object.entries(ROWS)) {
 }
 
 test("every CLI command, MCP tool, and API route is accounted for", () => {
-  // Every registered name must appear literally in this file, so adding one
-  // without touching the matrix above fails here rather than passing quietly.
   const self = read("scripts/parity.test.mjs");
   for (const name of actual.cli) {
     assert.ok(

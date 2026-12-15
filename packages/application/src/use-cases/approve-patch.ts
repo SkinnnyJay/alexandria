@@ -27,13 +27,7 @@ export interface ApprovalOptions {
   policyRule?: string;
 }
 
-/**
- * A decision needs a reason before anything is mutated.
- *
- * `DecisionSchema` requires a non-empty reason and `.parse` throws — but the
- * patch's state is changed first, so an empty reason used to leave the patch
- * terminal with no Decision row and an unstructured 500 at the transport.
- */
+// Validate the reason before mutating the patch state.
 function requireReason(reason: string): Result<string> {
   const trimmed = reason.trim();
   if (trimmed.length === 0) {

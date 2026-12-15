@@ -124,9 +124,6 @@ describe("WS transport handlers", () => {
   });
 
   it("survives a client that disconnects while its request is in flight", async () => {
-    // A regression guard, not a fix demonstration: `ws` discards a send on a
-    // closed socket silently, so this passes with or without `safeSend`. It
-    // is here to catch a future change that makes the discard fatal.
     const wss = new WebSocketServer({ host: "127.0.0.1", port: 0 });
     attachWsHandlers(wss, container);
     await once(wss, "listening");
@@ -139,10 +136,8 @@ describe("WS transport handlers", () => {
     const client = new WebSocket(`ws://127.0.0.1:${address.port}`);
     await once(client, "open");
     client.send(JSON.stringify({ op: "search", query: "knowledge", topK: 3 }));
-    // Tear the socket down before the answer can be written back.
     client.terminate();
 
-    // The server must still be serving.
     const second = new WebSocket(`ws://127.0.0.1:${address.port}`);
     await once(second, "open");
     second.send(JSON.stringify({ op: "search", query: "knowledge", topK: 3 }));
@@ -178,7 +173,6 @@ describe("WS transport handlers", () => {
       });
     });
 
-    // Written in one burst, so they pile up faster than they are answered.
     for (let i = 0; i < total; i++) {
       client.send(
         JSON.stringify({ op: "search", query: "knowledge", topK: 3 }),
@@ -192,7 +186,6 @@ describe("WS transport handlers", () => {
         r !== null &&
         (r as { error?: string }).error?.startsWith("Too many requests"),
     );
-    // Every request is answered — some served, some refused, none dropped.
     expect(replies).toHaveLength(total);
     expect(refused.length).toBeGreaterThan(0);
 

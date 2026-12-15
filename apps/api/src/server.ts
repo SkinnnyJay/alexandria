@@ -53,7 +53,6 @@ function httpStatus(code: ErrorCode): ContentfulStatusCode {
     case "VAULT_PATH_VIOLATION":
     case "VALIDATION_FAILED":
       return 400;
-    // Wrong lifecycle state or a stale base, not a malformed request.
     case "PATCH_APPROVAL_REQUIRED":
     case "PATCH_CONFLICT":
     case "VAULT_COMMIT_CONFLICT":
@@ -76,7 +75,6 @@ function errorBody(error: AppError) {
   return { error: { code: error.code, message: error.message } };
 }
 
-/** Simple in-memory rate limit for intake (per process). */
 function createIntakeRateLimiter(maxPerMinute: number) {
   const hits: number[] = [];
   return (): boolean => {
@@ -93,7 +91,7 @@ function createIntakeRateLimiter(maxPerMinute: number) {
 }
 
 export interface CreateAppOptions {
-  /** Bearer token required when set (Sprint D1). */
+  /** Bearer token required when set. */
   apiToken?: string;
   /** Max intake POSTs per minute (default 30). */
   intakeRateLimitPerMinute?: number;
@@ -232,8 +230,6 @@ export function createApp(
       );
     }
 
-    // `?tag=a&tag=b` and `?kind=concept` — both filters are implemented in
-    // both index paths and were previously reachable from MCP only.
     const tags = c.req.queries("tag") ?? [];
     const kindParams = c.req.queries("kind") ?? [];
     const parsedKinds = kindParams.map((k) => PageKind.safeParse(k));
@@ -320,8 +316,6 @@ export function createApp(
     return c.json(result.value);
   });
 
-  // Without a way to learn a patch id over HTTP, POST /patches/:id/approve is
-  // unreachable and the transport cannot be used on its own.
   app.get("/patches", async (c) => {
     const stateParam = c.req.query("state") ?? "staged";
     const state = KnowledgeState.safeParse(stateParam);
@@ -354,8 +348,7 @@ export function createApp(
       );
     }
 
-    // The diff is computed against the vault's current bytes, not stored — a
-    // stored diff goes stale the moment the target page changes.
+    // Diff is computed against the vault's current bytes; a stored diff would go stale.
     const result = await reviewPatch(idParsed.data, {
       patches: container.patches,
       vault: container.vault,

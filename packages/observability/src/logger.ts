@@ -20,8 +20,7 @@ export function initLogger(
 ): pino.Logger {
   const { level = "info", name = "alexandria", pretty = false } = options;
 
-  // Package modules create child loggers at import time. Reconfigure that shared
-  // root instead of replacing it, otherwise existing children retain stale levels.
+  // Reconfigure the shared root: replacing it would strand existing child loggers.
   if (_root !== undefined) {
     _root.level = level;
     return _root;

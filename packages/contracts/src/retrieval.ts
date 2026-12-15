@@ -66,8 +66,6 @@ export const RetrievalResult = z.object({
 });
 export type RetrievalResult = z.infer<typeof RetrievalResult>;
 
-// ── Context assembly ──────────────────────────────────────────────────────────
-
 export const ContextChunk = z.object({
   pageId: PageId,
   vaultPath: z.string(),

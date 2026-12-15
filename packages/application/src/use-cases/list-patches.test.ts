@@ -1,6 +1,3 @@
-/**
- * Unit tests for listPatches with an in-memory PatchStorePort fake.
- */
 import { describe, it, expect, vi } from "vitest";
 import { ok, err, appError } from "@alexandria/errors";
 import { newPatchId } from "@alexandria/domain";
@@ -79,7 +76,6 @@ describe("listPatches", () => {
 describe("reviewPatch", () => {
   const patchId = newPatchId();
 
-  /** A page as it actually sits on disk: hand-authored key order and quoting. */
   const ON_DISK = [
     "---",
     'title: "Hand Written"',
@@ -157,10 +153,7 @@ describe("reviewPatch", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
-    // The intended change.
     expect(result.value.diff).toContain("+  - beta");
-    // And the frontmatter rewrite that rides along with it. Diffing two
-    // re-serializations would cancel both of these out.
     expect(result.value.diff).toContain('-title: "Hand Written"');
     expect(result.value.diff).toContain("-tags: [alpha]");
     expect(result.value.targetExists).toBe(true);

@@ -38,7 +38,6 @@ describe("fuseRankedLists", () => {
     const lexical = [{ id: "a", rank: 1 }];
     const vector: { id: string; rank: number }[] = [];
     const scores = fuseRankedLists(lexical, vector, 0.5);
-    // vector fallback rank = 0 + 1 = 1, same as lexical rank
     const aScore = scores.get("a");
     expect(aScore).toBeDefined();
     const expected = 0.5 * rrfScore(1) + 0.5 * rrfScore(1);
@@ -65,7 +64,6 @@ describe("fuseRankedLists", () => {
       { id: "a", rank: 2 },
     ];
     const scores = fuseRankedLists(lexical, vector, 0);
-    // With weight=0, only lexical matters → a should score higher than b
     const aScore = scores.get("a");
     const bScore = scores.get("b");
     expect(aScore).toBeDefined();
@@ -83,7 +81,6 @@ describe("fuseRankedLists", () => {
       { id: "a", rank: 2 },
     ];
     const scores = fuseRankedLists(lexical, vector, 1);
-    // With weight=1, only vector matters → b should score higher than a
     const bScore = scores.get("b");
     const aScore = scores.get("a");
     expect(bScore).toBeDefined();

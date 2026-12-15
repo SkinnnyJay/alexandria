@@ -175,8 +175,6 @@ describe("the compiled page carries the source", () => {
       }),
     );
 
-    // Without this, everything after each chunk's first sentence was dropped:
-    // the document committed fine and then could not be found by search.
     expect(patch.proposedContent).toContain("reciprocal rank fusion");
     expect(patch.proposedContent).toContain("cross-process file lock");
     expect(patch.proposedContent).toContain("reviewed before they become");
@@ -242,8 +240,6 @@ describe("recompiling an existing page", () => {
       }),
     );
 
-    // The body is derived and ours to rewrite; `author:` is the user's.
-    // Dropping it here would defeat the whole extraFrontmatter carrier.
     expect(patch.proposedContent).toContain("author: jane");
     expect(patch.proposedContent).toContain("- the spec");
     expect(patch.proposedContent).toContain("A new version of the spec.");
@@ -268,17 +264,10 @@ describe("recompiling an existing page", () => {
 });
 
 describe("a very large source", () => {
-  // Compiling 2MB takes between one and three and a half seconds here
-  // depending on what else the machine is doing, which leaves no headroom
-  // under vitest's 5s default: it timed out at 5993ms during a run that was
-  // sharing the box, then passed three times over in isolation.
   it(
     "bounds the page and says it was truncated",
     { timeout: 30_000 },
     async () => {
-      // A source may be up to DEFAULT_MAX_SOURCE_BYTES (2MB). Embedding all of
-      // it would commit a 2MB Markdown file, index it whole into FTS5, and leave
-      // the librarian flagging it `too-long` forever.
       const compiler = new OfflineCompiler();
       const compile = async (chars: number) => {
         const text = "word ".repeat(chars / 5);
@@ -300,9 +289,6 @@ describe("a very large source", () => {
       expect(oneMb.proposedContent).toContain("Source truncated at");
       expect(oneMb.proposedContent).toContain("the full text is kept with");
 
-      // The point is that page size stops tracking source size: quadrupling the
-      // input must not grow the page. Both the embedded source and the claim
-      // list are capped.
       expect(fourMb.proposedContent.length).toBeLessThan(
         oneMb.proposedContent.length * 1.05,
       );

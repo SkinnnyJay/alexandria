@@ -12,7 +12,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { withVaultFileLock } from "./vault-lock.js";
 
-/** Create a lock file old enough to be considered abandoned. */
 async function writeStaleLock(dir: string): Promise<string> {
   const lockPath = join(dir, ".alexandria", "vault.lock");
   await mkdir(join(dir, ".alexandria"), { recursive: true });
@@ -33,7 +32,6 @@ describe("withVaultFileLock", () => {
         order.push(2);
         return "a";
       });
-      // Start slightly later so A holds the lock first
       await new Promise((r) => setTimeout(r, 10));
       const b = withVaultFileLock(dir, 5_000, async () => {
         order.push(3);
@@ -56,7 +54,6 @@ describe("withVaultFileLock", () => {
 
       const result = await withVaultFileLock(dir, 1_000, async () => "taken");
       expect(result).toBe("taken");
-      // Reclaimed, then released by its new owner.
       await expect(stat(lockPath)).rejects.toThrow(/ENOENT/);
     } finally {
       await rm(dir, { recursive: true });
@@ -69,7 +66,6 @@ describe("withVaultFileLock", () => {
       const lockPath = join(dir, ".alexandria", "vault.lock");
 
       await withVaultFileLock(dir, 5_000, async () => {
-        // Simulate another process declaring us stale and taking over.
         await writeFile(
           lockPath,
           "4242\n2020-01-01T00:00:00.000Z\nsuccessor-token\n",
@@ -77,7 +73,6 @@ describe("withVaultFileLock", () => {
         );
       });
 
-      // Release must be a no-op: the file now belongs to the successor.
       expect(await readFile(lockPath, "utf-8")).toContain("successor-token");
     } finally {
       await rm(dir, { recursive: true });
@@ -87,8 +82,6 @@ describe("withVaultFileLock", () => {
   it("honours the deadline while the stale branch keeps firing", async () => {
     const dir = await mkdtemp(join(tmpdir(), "alex-lock-spin-"));
     try {
-      // A directory at the lock path is permanently stale and permanently
-      // un-unlinkable, so the reclaim branch fires on every iteration.
       const lockDir = join(dir, ".alexandria", "vault.lock");
       await mkdir(lockDir, { recursive: true });
       const old = new Date(Date.now() - 10 * 60_000);
@@ -109,7 +102,6 @@ describe("withVaultFileLock", () => {
     try {
       const lockPath = await writeStaleLock(dir);
 
-      // The reclaim path must sit behind the deadline check, not in front of it.
       await expect(
         withVaultFileLock(dir, 0, async () => "never"),
       ).rejects.toThrow(/VAULT_LOCK_TIMEOUT/);

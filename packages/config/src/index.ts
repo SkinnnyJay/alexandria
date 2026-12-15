@@ -15,8 +15,6 @@ import {
   DEFAULT_OLLAMA_BASE_URL,
 } from "@alexandria/domain";
 
-// ── Config schema ─────────────────────────────────────────────────────────────
-
 export const PolicyLevel = z.enum(["offline", "local", "research", "public"]);
 export type PolicyLevel = z.infer<typeof PolicyLevel>;
 
@@ -175,8 +173,6 @@ export const AlexandriaConfig = z.object({
 });
 export type AlexandriaConfig = z.infer<typeof AlexandriaConfig>;
 
-// ── Defaults / Env ────────────────────────────────────────────────────────────
-
 /** Shared default model — aligns with alexandria.example.yaml. */
 export const DEFAULT_LLM_MODEL = "claude-sonnet-4-5";
 
@@ -254,8 +250,6 @@ export function assertLlmKeysPresent(
   }
 }
 
-// ── Loader ────────────────────────────────────────────────────────────────────
-
 const CONFIG_FILENAMES = [
   ".alexandria/config.yaml",
   ".alexandria/config.yml",
@@ -286,7 +280,6 @@ function parseConfigFile(filePath: string): AlexandriaConfig {
   };
 }
 
-/** First config file present in `dir`, in precedence order, or undefined. */
 function findConfigFile(dir: string): string | undefined {
   for (const filename of CONFIG_FILENAMES) {
     const filePath = resolve(dir, filename);

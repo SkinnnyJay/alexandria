@@ -15,7 +15,6 @@ export * from "./llm.js";
 export * from "./retrieval.js";
 export * from "./research.js";
 
-/** Re-export ID schemas/helpers so transports need not import @alexandria/domain. */
 export {
   PatchId,
   PageId,

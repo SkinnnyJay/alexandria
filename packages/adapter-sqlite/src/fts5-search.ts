@@ -161,8 +161,7 @@ export class Fts5SearchIndex implements SearchIndexPort {
   }
 
   async index(page: KnowledgePage): Promise<Result<void>> {
-    // Embed first when vector is on. On embed failure, degrade to FTS-only (keep lexical)
-    // rather than failing the whole page index — hybrid can catch up on rebuild.
+    // An embedding failure degrades to FTS-only instead of failing the page index.
     let vector: number[] | undefined;
     if (
       this.embedder !== undefined &&
@@ -201,7 +200,7 @@ export class Fts5SearchIndex implements SearchIndexPort {
           .get(page.id);
 
         if (existing) {
-          // Delete the old FTS entry before updating the content row
+          // Delete the old FTS entry before updating the content row.
           this.db
             .prepare(
               "INSERT INTO pages_fts(pages_fts, rowid, page_id, title, body, tags) VALUES('delete', ?, ?, ?, ?, ?)",
@@ -214,7 +213,6 @@ export class Fts5SearchIndex implements SearchIndexPort {
               existing.tags,
             );
 
-          // Update the pages row (rowid is preserved by UPDATE)
           this.db
             .prepare(
               `UPDATE pages
@@ -235,7 +233,7 @@ export class Fts5SearchIndex implements SearchIndexPort {
               page.id,
             );
 
-          // Re-insert FTS with the same rowid
+          // Re-insert FTS with the same rowid.
           this.db
             .prepare(
               "INSERT INTO pages_fts(rowid, page_id, title, body, tags) VALUES(?, ?, ?, ?, ?)",
@@ -248,7 +246,6 @@ export class Fts5SearchIndex implements SearchIndexPort {
               JSON.stringify(page.tags),
             );
         } else {
-          // Insert new pages row
           this.db
             .prepare(
               `INSERT INTO pages (page_id, vault_path, title, body, tags, kind, status, source_ids, word_count, updated_at)
@@ -276,7 +273,6 @@ export class Fts5SearchIndex implements SearchIndexPort {
             throw new Error(`Indexed page ${page.id} could not be read back`);
           }
 
-          // Insert into FTS with the same rowid
           this.db
             .prepare(
               "INSERT INTO pages_fts(rowid, page_id, title, body, tags) VALUES(?, ?, ?, ?, ?)",
@@ -501,7 +497,6 @@ export class Fts5SearchIndex implements SearchIndexPort {
   ): Result<RetrievalResult> {
     const rows = this.selectFtsRows(query, ftsQuery, fetchLimit);
 
-    // FTS5 rank is negative BM25 (lower = better). Assign lexical ranks 1, 2, 3…
     const lexicalItems = rows.map((row, i) => ({
       id: row.page_id,
       rank: i + 1,
@@ -530,10 +525,7 @@ export class Fts5SearchIndex implements SearchIndexPort {
     );
   }
 
-  /**
-   * Apply lexical filters in SQLite. This avoids starving tag/kind searches
-   * when relevant pages rank after an arbitrary in-memory over-fetch window.
-   */
+  // Filter in SQL so tag/kind searches are not starved by an over-fetch window.
   private selectFtsRows(
     query: RetrievalQuery,
     ftsQuery: string,
@@ -698,7 +690,6 @@ export class Fts5SearchIndex implements SearchIndexPort {
     try {
       const clear = this.db.transaction(() => {
         this.db.exec("DELETE FROM pages");
-        // Rebuild empty FTS from empty content table
         this.db.exec("INSERT INTO pages_fts(pages_fts) VALUES('rebuild')");
       });
       clear();
@@ -726,7 +717,6 @@ export class Fts5SearchIndex implements SearchIndexPort {
         "SELECT name FROM sqlite_master WHERE type IN ('table','virtual') AND name = ?",
       )
       .get("page_embeddings");
-    // sqlite-vec virtual tables may show as type 'table' depending on version
     if (row) return true;
     const any = this.db
       .prepare<[string], { name: string }>(
@@ -764,31 +754,18 @@ export class Fts5SearchIndex implements SearchIndexPort {
   }
 }
 
-/**
- * Escape and sanitize a raw query string for FTS5 MATCH.
- * Returns null if the query is empty after sanitization.
- */
 function sanitizeFtsQuery(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
-  // Tokenize: split on punctuation and operators, keeping letters, digits and
-  // hyphens. Join with AND so all significant terms must appear (any order).
-  //
-  // Split, not strip. Deleting internal punctuation welds the pieces together
-  // — "AC/DC" becomes "acdc" — while FTS5's own tokenizer splits on the same
-  // characters and indexes "ac" and "dc" separately. The welded token matches
-  // nothing, and because the terms are AND-ed it takes the entire query to
-  // zero hits rather than merely ranking worse.
-  //
-  // Unicode classes rather than \w, which is ASCII-only and would clip
-  // "Paradestraße" to "parade" on the same principle.
+  // Split on punctuation, never strip it: FTS5 indexes "AC/DC" as "ac" and "dc".
+  // Unicode classes, because \w is ASCII-only.
   const words = trimmed
     .toLowerCase()
     .split(/[^\p{L}\p{N}_-]+/u)
     .filter((w) => w.length > 1 && !FTS_STOP_WORDS.has(w))
     .slice(0, 32);
   if (words.length === 0) return null;
-  // Wrap each token to prevent FTS5 operator injection
+  // Quoting prevents FTS5 operator injection.
   return words
     .map((w) => `"${w.replace(/"/g, '""').slice(0, 64)}"`)
     .join(" AND ");

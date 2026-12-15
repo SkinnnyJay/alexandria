@@ -1,6 +1,3 @@
-/**
- * Source store: upsert + revision persistence + content-hash dedup.
- */
 import { describe, it, expect, beforeEach } from "vitest";
 import { openDb, runMigrations } from "./db.js";
 import type { DB } from "./db.js";

@@ -48,13 +48,6 @@ export type McpToolResult = {
   content: Array<{ type: "text"; text: string }>;
 };
 
-/**
- * A failure the calling model can act on.
- *
- * The bare `error.message` string throws away `ErrorCode`, so an agent cannot
- * tell a policy denial from an internal fault and cannot decide whether to
- * retry. Everything the HTTP transport puts in its error body goes here too.
- */
 function errorContent(error: AppError): McpToolResult {
   return {
     isError: true,
@@ -218,8 +211,6 @@ export async function handleMcpTool(
                 candidatesFound: r.value.candidatesFound,
                 patchesGenerated: r.value.patchesGenerated,
                 patchesSaved: r.value.patchesSaved,
-                // A partial failure is part of the result, not an error: some
-                // patches may already be in Git.
                 skipped: r.value.skipped,
                 saveErrors: r.value.saveErrors,
                 dryRun: input.dryRun,
@@ -624,9 +615,6 @@ export async function handleMcpTool(
         );
     }
   } catch (e: unknown) {
-    // Every `XxxInput.parse` in the switch throws a ZodError on bad arguments.
-    // Reporting that as an internal fault tells a calling model to retry a
-    // request that will never succeed; it needs to know it sent bad input.
     if (e instanceof ZodError) {
       logger.warn({ tool: name, issues: e.issues }, "tool input rejected");
       return errorContent(

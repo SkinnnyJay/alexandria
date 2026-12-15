@@ -204,13 +204,10 @@ describe("bulk claim writes", () => {
   });
 
   it("writes nothing when one row in the batch is bad", async () => {
-    // A transaction, so a mid-batch failure must not leave the first half
-    // committed — the librarian would then see a partially rewritten vault.
     const pageId = newPageId();
     const batch = [
       claim(1, pageId),
       claim(2, pageId),
-      // page_id is NOT NULL; this row cannot be written.
       { ...claim(3, pageId), pageId: null as unknown as string },
     ];
 
@@ -230,7 +227,6 @@ describe("bulk claim writes", () => {
 });
 
 describe("upgrading a database created before this schema", () => {
-  /** The `patches` table exactly as an older Alexandria left it. */
   function legacyDb(): Database.Database {
     const db = new Database(":memory:");
     db.exec(`CREATE TABLE patches (
@@ -250,9 +246,6 @@ describe("upgrading a database created before this schema", () => {
     const db = legacyDb();
     runMigrations(db);
 
-    // `CREATE TABLE IF NOT EXISTS` is a no-op on an existing table, so without
-    // an explicit ALTER the first savePatch throws "no such column" and every
-    // intake, librarian run, and archive fails on an existing vault.
     const store = new SqlitePatchStore(db);
     const saved = await store.savePatch({
       id: newPatchId(),
@@ -301,8 +294,6 @@ describe("upgrading a database created before this schema", () => {
     expect(read.ok).toBe(true);
     if (!read.ok) return;
     expect(read.value.rationale).toBe("from before the upgrade");
-    // An older row has no recorded base, which commit-patch treats as
-    // "unguarded" rather than as a conflict.
     expect(read.value.baseContentHash).toBeUndefined();
   });
 

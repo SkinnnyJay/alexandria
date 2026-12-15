@@ -1,5 +1,5 @@
 /**
- * SQLite ClaimStore for vault-level contradiction (Sprint E3).
+ * SQLite ClaimStore for vault-level contradiction detection.
  *
  * @packageDocumentation
  */
@@ -41,13 +41,7 @@ const UPSERT_SQL = `INSERT OR REPLACE INTO claims
    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`;
 
 export class SqliteClaimStore implements ClaimStorePort {
-  /**
-   * Compiled once, not per call.
-   *
-   * better-sqlite3 caches nothing, so `db.prepare(sql)` recompiles the SQL
-   * every time. Reusing one statement measured 1.7x faster across ten
-   * thousand inserts, before any batching.
-   */
+  // Compiled once: better-sqlite3 does not cache prepared statements.
   private readonly upsertStmt: Statement;
 
   constructor(private readonly db: DB) {
@@ -81,9 +75,6 @@ export class SqliteClaimStore implements ClaimStorePort {
     claims: VaultClaim[],
   ): Promise<Result<{ upserted: number }>> {
     try {
-      // One transaction for the whole set. Per-row transactions each cost a
-      // WAL commit, which dominates when the librarian rewrites every claim
-      // in the vault on each pass.
       const writeAll = this.db.transaction((batch: VaultClaim[]) => {
         for (const claim of batch) this.bind(claim);
       });

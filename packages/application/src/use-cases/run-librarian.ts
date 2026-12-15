@@ -51,12 +51,6 @@ export interface RunLibrarianResult {
   saveErrors: string[];
 }
 
-/**
- * Attach the target's current bytes as the patch's base, when it has one.
- *
- * A create has no base, and an unreadable target is left unstamped rather than
- * failing the pass — the commit-time check simply has nothing to compare.
- */
 async function withBaseHash(
   patch: KnowledgePatch,
   vault: KnowledgeVaultPort,
@@ -101,10 +95,7 @@ export async function runLibrarian(
   const { writer, search, decisions } = ports;
   const canCommit = writer !== undefined && search !== undefined;
 
-  // Stamped before anything is committed, not inside the commit loop: a patch
-  // stamped after an earlier iteration already wrote to the same path would
-  // record *that* write as its base, and the conflict check would then wave
-  // through a patch that reverts it.
+  // Stamp before committing anything, or a later patch records an earlier write as its base.
   const stamped: KnowledgePatch[] = [];
   for (const patch of patches) {
     stamped.push(await withBaseHash(patch, ports.vault));
@@ -118,8 +109,6 @@ export async function runLibrarian(
     }
     patchesSaved++;
 
-    // Auto-approval has to reach Git. Flipping `state` to "approved" and
-    // stopping would leave a patch no transport lists and no command commits.
     if (!shouldAutoApprove(patch.phase, policy) || !canCommit) {
       savedPatches.push(saved.value);
       continue;
@@ -142,7 +131,6 @@ export async function runLibrarian(
       saveErrors.push(`${patch.id}: ${committed.error.message}`);
       continue;
     }
-    // A commit failure arrives inside an ok Result — see intake-source.ts.
     if (committed.value.commit.status === "failed") {
       saveErrors.push(
         `${patch.id}: approved but commit failed: ${committed.value.commit.error.message}`,
@@ -153,10 +141,7 @@ export async function runLibrarian(
     savedPatches.push(reread.ok ? reread.value : saved.value);
   }
 
-  // A partial failure is reported, not thrown away. Returning `err` here
-  // discarded `savedPatches` — which by then can hold patches already
-  // committed to Git — leaving the operator to reconstruct from `git log`
-  // what actually landed. The transport decides the exit code.
+  // Partial failure is reported: some patches may already be in Git.
   return ok({
     candidatesFound,
     patchesGenerated,

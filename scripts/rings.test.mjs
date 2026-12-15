@@ -1,12 +1,3 @@
-/**
- * ADR-0003's ring table, checked against the boundaries CI actually enforces.
- *
- * The ADR listed `packages/session` (which does not exist), put `workflow` in
- * Ring 2 and `vault`/`config`/`observability` in Ring 1 — the opposite of what
- * `.dependency-cruiser.mjs` enforces — and omitted `policy` entirely. A
- * contributor following the ADR would write a legal-looking import and fail
- * `check-deps`. This keeps the prose and the gate in step.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
@@ -21,7 +12,6 @@ const adr = read(
 );
 const cruiser = read(".dependency-cruiser.mjs");
 
-/** Package names in backticks on the ADR's `- Ring N:` bullet (may wrap). */
 function adrRing(n) {
   const start = adr.indexOf(`- Ring ${n}:`);
   assert.notEqual(start, -1, `ADR-0003 has no "Ring ${n}" bullet`);
@@ -30,14 +20,12 @@ function adrRing(n) {
   return new Set([...bullet.matchAll(/`([a-z0-9-]+)`/g)].map((m) => m[1]));
 }
 
-/** Package names in the `from.path` of a named dependency-cruiser rule. */
 function cruiserFrom(ruleName) {
   const at = cruiser.indexOf(`name: "${ruleName}"`);
   assert.notEqual(at, -1, `no dependency-cruiser rule named ${ruleName}`);
   const from = cruiser.indexOf("from: {", at);
   const path = /path: "([^"]+)"/.exec(cruiser.slice(from, from + 400));
   assert.ok(path, `rule ${ruleName} has no from.path`);
-  // Innermost parenthesised alternation: ring 0's path nests one extra group.
   const alternation = [...path[1].matchAll(/\(([^()]+)\)/g)].pop()?.[1] ?? "";
   return new Set(
     alternation
@@ -50,7 +38,7 @@ function cruiserFrom(ruleName) {
 test("every package the ADR names actually exists", () => {
   for (const ring of [0, 1, 2, 3]) {
     for (const name of adrRing(ring)) {
-      if (name.endsWith("-")) continue; // `adapter-` style prefixes
+      if (name.endsWith("-")) continue;
       assert.ok(
         existsSync(join(ROOT, "packages", name)),
         `ADR-0003 Ring ${ring} names "${name}", which is not a package`,

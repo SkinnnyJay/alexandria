@@ -20,10 +20,7 @@ export interface MaintenanceWorkflow {
 }
 
 function inferTagsFromTitle(title: string): string[] {
-  // Split on punctuation rather than deleting it, and keep Unicode letters.
-  // Stripping them turned the title "Zürich Ålgård" into the tags "zrich" and
-  // "lgrd" — persisted to Git, shown to the reader, and matched by no tag
-  // filter anyone would type.
+  // Keep Unicode letters and split (not delete) on punctuation.
   return title
     .toLowerCase()
     .split(/[^\p{L}\p{N}-]+/u)
@@ -83,10 +80,6 @@ export const tagNormalizerWorkflow: MaintenanceWorkflow = {
   },
 };
 
-/**
- * Deterministic stub expansion: turn a short page into a structured outline
- * seeded from title, existing body, and tags — no LLM required.
- */
 function expandStubBody(page: KnowledgePage): string {
   const existing = page.body.trim();
   const lead =
@@ -135,7 +128,6 @@ export const stubExpanderWorkflow: MaintenanceWorkflow = {
   async run(candidate): Promise<Result<KnowledgePatch | null>> {
     const page = candidate.page;
     if (page.wordCount >= STUB_WORD_THRESHOLD) return ok(null);
-    // Already expanded into the structured outline
     if (page.body.includes("## Open questions")) return ok(null);
 
     const stubBody = expandStubBody(page);

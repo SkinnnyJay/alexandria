@@ -47,11 +47,6 @@ export interface IntakeSourcePorts {
   decisions?: DecisionStorePort;
 }
 
-/**
- * A readable page title from a URI: the file's basename, or the URL's last
- * path segment, minus the extension. Beats "Synthesized Knowledge Page" for
- * every real source, and keeps two different files from colliding on one title.
- */
 function titleFromUri(uri: string): string | undefined {
   let last: string;
   try {
@@ -65,18 +60,8 @@ function titleFromUri(uri: string): string | undefined {
   return stem.length > 0 ? stem : undefined;
 }
 
-/**
- * The page a previous intake of this source produced, if there is one.
- *
- * Found through the committed patch that created it, not by scanning pages for
- * one that cites the source: a hand-written page may legitimately cite the
- * same source, and overwriting *that* would destroy work Alexandria never
- * authored. Only `compile`-phase patches count — a librarian or research patch
- * touching the page did not create it.
- *
- * Returns undefined when the page has since been deleted, so an archived page
- * is re-created rather than resurrected in place.
- */
+// Look up via the committed compile patch: a hand-written page may cite the same source
+// and must not be overwritten.
 async function findPageForSource(
   sourceId: SourceId,
   vault: KnowledgeVaultPort | undefined,
@@ -99,10 +84,6 @@ async function findPageForSource(
   return page.ok ? page.value : undefined;
 }
 
-/**
- * Record the bytes this patch was built against, so `commitPatch` can refuse
- * if the page moves on before approval. Creates have no base.
- */
 async function withBaseHash(
   patch: KnowledgePatch,
   vault: KnowledgeVaultPort | undefined,
@@ -115,7 +96,6 @@ async function withBaseHash(
   return { ...patch, baseContentHash: hashContent(current.value) };
 }
 
-/** The page's existing sources plus this one, without duplicates. */
 function mergeSourceIds(
   existing: SourceId[] | undefined,
   sourceId: SourceId,
@@ -123,13 +103,6 @@ function mergeSourceIds(
   return [...new Set([...(existing ?? []), sourceId])];
 }
 
-/**
- * The document's own title: the first ATX heading, if it leads the text.
- *
- * Blank lines and HTML comments are skipped, because provenance is commonly
- * written above the title as a comment. Anything else ends the search — a `#`
- * further down is a section heading, not the subject of the page.
- */
 function headingFromText(text: string): string | undefined {
   for (const line of text.slice(0, 2000).split("\n")) {
     const trimmed = line.trim();
@@ -153,8 +126,6 @@ export async function intakeSource(
   const sourceResult = await ports.sources.upsertSource(source);
   if (!sourceResult.ok) return sourceResult;
 
-  // Persist revision after source row exists (FK). Dedup may return an existing
-  // revision — putRevision is idempotent (INSERT OR REPLACE).
   const revisionWithSource = { ...revision, sourceId: source.id };
   const revStored = await ports.sources.putRevision(revisionWithSource);
   if (!revStored.ok) return revStored;
@@ -166,24 +137,12 @@ export async function intakeSource(
   const claimsResult = await ports.compiler.extractClaims(evidenceResult.value);
   if (!claimsResult.ok) return claimsResult;
 
-  // Re-ingesting a URI updates the page it produced rather than creating a
-  // second one. `upsertSource` is keyed on the URI, so the same source id
-  // comes back on every intake of the same document; without this, ingesting
-  // a file twice leaves two pages that the librarian then flags as duplicates.
   const existingPage = await findPageForSource(
     source.id,
     ports.vault,
     ports.patches,
   );
 
-  // Title and sourceIds go *into* the compiler: it serializes the frontmatter,
-  // so anything applied to the returned record would be absent from the bytes
-  // that get committed.
-  // Explicit --title first, then the document's own heading, then the
-  // filename. A Markdown source states its title in its H1; deriving one from
-  // the filename instead produced slugs like "141-r-1199-d902031d" for a
-  // document whose first line reads "# 141 R 1199", and made every page title
-  // unique by construction so duplicate detection could never fire.
   const title =
     source.title ??
     headingFromText(revisionWithSource.rawText) ??
@@ -199,9 +158,6 @@ export async function intakeSource(
   );
   if (!patchResult.ok) return patchResult;
 
-  // An update rewrites an existing page wholesale, so it needs the same
-  // conflict guard the librarian's patches get — otherwise a re-intake
-  // silently reverts anything written since the last one.
   const staged = await withBaseHash(patchResult.value, ports.vault);
 
   const saved = await ports.patches.savePatch(staged);
@@ -232,9 +188,7 @@ export async function intakeSource(
     { policyRule: `approvalMode=${policy}` },
   );
   if (!committed.ok) return committed;
-  // `approveAndCommit` reports a *commit* failure inside an ok Result — only
-  // an *approval* failure comes back as err. Checking `!committed.ok` alone
-  // would report success for a patch that never reached Git.
+  // A commit failure arrives inside an ok Result.
   if (committed.value.commit.status === "failed") {
     const { error } = committed.value.commit;
     return err(
@@ -247,8 +201,6 @@ export async function intakeSource(
     );
   }
 
-  // Report the patch as it now stands (approved, or committed with its sha)
-  // rather than the staged snapshot the caller would otherwise see.
   const reread = await ports.patches.getPatch(saved.value.id);
   return reread.ok ? reread : ok(saved.value);
 }

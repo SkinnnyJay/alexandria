@@ -1,6 +1,3 @@
-/**
- * ClaimStore sync + detect: TP / FP thresholds for Sprint E3.
- */
 import { describe, it, expect } from "vitest";
 import { newPageId } from "@alexandria/domain";
 import type { KnowledgePage, VaultClaim } from "@alexandria/contracts";

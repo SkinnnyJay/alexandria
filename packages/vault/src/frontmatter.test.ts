@@ -155,8 +155,6 @@ describe("frontmatter keys Alexandria does not own", () => {
   ].join("\n");
 
   it("survive a parse → serialize round trip", () => {
-    // The migrator deliberately preserves unknown keys, and a hand-authored
-    // vault page can carry anything. Rewriting one tag must not delete them.
     const parsed = parseFrontmatter(withExtras);
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
@@ -232,9 +230,6 @@ describe("a user's own wordCount key", () => {
   ].join("\n");
 
   it("survives the round trip", () => {
-    // `wordCount` is derived by Alexandria and never written back — but it is
-    // not an Alexandria frontmatter key, so an Obsidian plugin's `wordCount:`
-    // arrives as an extra and must not be swept up by that deletion.
     const parsed = parseFrontmatter(withUserWordCount);
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
@@ -278,9 +273,6 @@ describe("a file that uses the carrier's own key name", () => {
     ].join("\n");
 
   it("loads a page whose extraFrontmatter is a scalar", () => {
-    // The carrier is an in-memory field, not a file key. Validating a file's
-    // value against it would reject a page that loaded fine before the field
-    // existed — and `listPages` silently skips pages it cannot parse.
     const parsed = parseFrontmatter(page("draft"));
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;

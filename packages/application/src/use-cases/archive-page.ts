@@ -30,14 +30,10 @@ export async function archivePage(
     return err(appError("VAULT_PATH_VIOLATION", `Invalid vault path: ${path}`));
   }
 
-  // Read the page first: the delete needs its id so the read model can drop
-  // the row, and a typo should fail here rather than commit an empty removal.
   const page = await ports.vault.getPage(parsedPath.data);
   if (!page.ok) return page;
 
-  // The delete is against the page as it stands now; if it changes before
-  // approval, the commit-time check refuses rather than removing something
-  // the reviewer never saw.
+  // If the page changes before approval, the commit-time check refuses.
   const raw = await ports.vault.getRawPage(parsedPath.data);
   const now = new Date().toISOString();
   const patch = KnowledgePatchSchema.parse({

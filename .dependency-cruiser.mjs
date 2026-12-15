@@ -1,7 +1,6 @@
 /** @type {import("dependency-cruiser").IConfiguration} */
 export default {
   forbidden: [
-    // ── Ring 0: no imports from any other ring ──────────────────────────────
     {
       name: "ring-0-no-upstream",
       comment:
@@ -16,7 +15,6 @@ export default {
       },
     },
 
-    // ── Ring 1: no imports from Ring 2+ ────────────────────────────────────
     {
       name: "ring-1-no-ring-2-plus",
       comment:
@@ -31,7 +29,6 @@ export default {
       },
     },
 
-    // ── Ring 2: no imports from Ring 3 adapters or apps ────────────────────
     {
       name: "ring-2-no-adapters-or-apps",
       comment:
@@ -46,7 +43,6 @@ export default {
       },
     },
 
-    // ── Apps: no direct imports of domain, capabilities, or adapters ───────
     {
       name: "apps-thin-transports",
       comment:
@@ -62,12 +58,6 @@ export default {
       },
     },
 
-    // ── Runtime is the composition root: it may import adapters ────────────
-    // (no forbidden rule — runtime is intentionally outside the ring model)
-
-    // ── plugins: restricted to plugin-sdk and contracts only ───────────────
-    // No `plugins/` directory exists yet; this rule documents the intended
-    // boundary for future plugin directories.
     {
       name: "plugins-restricted",
       comment:
@@ -82,7 +72,6 @@ export default {
       },
     },
 
-    // ── Universal: no circular dependencies ────────────────────────────────
     {
       name: "no-circular",
       comment: "Circular dependencies are forbidden in all rings.",
@@ -93,7 +82,6 @@ export default {
       },
     },
 
-    // ── Universal: no orphan modules ───────────────────────────────────────
     {
       name: "no-orphans",
       comment: "Every module must be reachable from the package entry point.",

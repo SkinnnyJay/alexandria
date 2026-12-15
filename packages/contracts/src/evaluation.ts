@@ -6,8 +6,6 @@
 import { z } from "zod";
 import { EvalResultId } from "@alexandria/domain";
 
-// ── Metric ────────────────────────────────────────────────────────────────────
-
 /**
  * A CI gate on a single metric. Present means "gated", absent means "ungated".
  * All three fields are required together, so a threshold without a direction,
@@ -39,8 +37,6 @@ export type EvalMetric = z.infer<typeof EvalMetric>;
 export function evalResultPassed(metrics: readonly EvalMetric[]): boolean {
   return metrics.every((m) => m.gate === undefined || m.gate.passed);
 }
-
-// ── Result ────────────────────────────────────────────────────────────────────
 
 /** Suites that exist. `custom` covers anything defined by a caller. */
 export const EvalSuite = z.enum(["retrieval", "custom"]);

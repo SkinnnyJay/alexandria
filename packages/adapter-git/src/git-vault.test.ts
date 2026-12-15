@@ -114,7 +114,6 @@ describe("ensureVault", () => {
     try {
       const config = makeConfig(dir);
       await ensureVault(config);
-      // Simulate older vault missing .alexandria/
       await writeFile(
         join(dir, ".gitignore"),
         ".tmp/\n.logs/\nnode_modules/\n",
@@ -254,7 +253,6 @@ describe("GitVaultAdapter commit atomicity", () => {
     await rm(tmpDir, { recursive: true, force: true });
   });
 
-  /** Make every subsequent commit in this vault fail. */
   async function installRejectingHook(): Promise<void> {
     const hook = join(tmpDir, ".git", "hooks", "pre-commit");
     await writeFile(hook, "#!/bin/sh\nexit 1\n", "utf-8");
@@ -274,9 +272,6 @@ describe("GitVaultAdapter commit atomicity", () => {
   });
 
   it("commits under the configured identity, not the repository's", async () => {
-    // ensureVault only runs at vault:init, so a vault Alexandria did not create
-    // used to commit under whatever git identity the machine had — silently
-    // ignoring vault.authorName / vault.authorEmail.
     const foreign = await mkdtemp(join(tmpdir(), "alexandria-test-foreign-"));
     try {
       const g = simpleGit(foreign);
@@ -287,7 +282,6 @@ describe("GitVaultAdapter commit atomicity", () => {
       await g.add("seed.txt");
       await g.commit("seed");
 
-      // Point the adapter at it WITHOUT calling ensureVault.
       const foreignAdapter = new GitVaultAdapter(makeConfig(foreign));
       const path = "concepts/identity.md";
       const r = await foreignAdapter.commitPatch(
@@ -297,7 +291,6 @@ describe("GitVaultAdapter commit atomicity", () => {
       expect(r.ok).toBe(true);
       const author = (await g.raw(["log", "-1", "--format=%an <%ae>"])).trim();
       expect(author).toBe("Test Author <test@example.com>");
-      // The pre-existing repo identity is untouched for anyone else using it.
       expect((await g.getConfig("user.name")).value).toBe("Someone Else");
     } finally {
       await rm(foreign, { recursive: true, force: true });
@@ -312,8 +305,6 @@ describe("GitVaultAdapter commit atomicity", () => {
     expect(first.ok).toBe(true);
     if (!first.ok) return;
 
-    // Same bytes again: git produces no commit. That is benign, and must not
-    // be reported as a rejection.
     const second = await adapter.commitPatch(makePatch(path, content));
     expect(second.ok).toBe(true);
     if (!second.ok) return;
@@ -322,9 +313,6 @@ describe("GitVaultAdapter commit atomicity", () => {
   });
 
   it("preserves an untracked file the failed commit overwrote", async () => {
-    // The compensation used to restore the path to HEAD. For a path that was
-    // never in HEAD that meant deleting it — destroying an untracked file the
-    // operation never owned.
     const path = "concepts/untracked-bystander.md";
     const abs = join(tmpDir, path);
     await mkdir(dirname(abs), { recursive: true });
@@ -339,7 +327,6 @@ describe("GitVaultAdapter commit atomicity", () => {
     await expect(readFile(abs, "utf-8")).resolves.toBe(
       "PRE-EXISTING UNTRACKED CONTENT\n",
     );
-    // Still untracked — the failed attempt must not leave it staged.
     expect(await git.raw(["ls-files", "--", path])).toBe("");
   });
 
@@ -347,13 +334,11 @@ describe("GitVaultAdapter commit atomicity", () => {
     const path = "concepts/locally-edited.md";
     const abs = join(tmpDir, path);
 
-    // Land a committed version first.
     const committed = await adapter.commitPatch(
       makePatch(path, makeContent(newPageId(), path)),
     );
     expect(committed.ok).toBe(true);
 
-    // Then dirty the working tree without committing.
     await writeFile(abs, "LOCAL UNCOMMITTED EDIT\n", "utf-8");
 
     await installRejectingHook();
@@ -362,7 +347,6 @@ describe("GitVaultAdapter commit atomicity", () => {
     );
 
     expect(result.ok).toBe(false);
-    // The local edit survives — not reverted to the committed version.
     await expect(readFile(abs, "utf-8")).resolves.toBe(
       "LOCAL UNCOMMITTED EDIT\n",
     );
@@ -417,8 +401,6 @@ describe("GitVaultAdapter commit atomicity", () => {
     expect((await git.revparse(["HEAD"])).trim()).toBe(headBefore);
   });
   it("delete removes the page from Git instead of creating it", async () => {
-    // op: "delete" used to fall through to the write path, so a delete patch
-    // *created* the file it was meant to remove.
     const path = "concepts/doomed.md";
     const created = await adapter.commitPatch(
       makePatch(path, makeContent(newPageId(), path)),
@@ -473,7 +455,6 @@ describe("ensureVault on an existing repository", () => {
       await g.add([".gitignore", "seed.md"]);
       await g.commit("initial");
 
-      // The operator stages an unrelated change and has not committed it.
       await writeFile(join(dir, "wip.md"), "work in progress\n", "utf-8");
       await g.add("wip.md");
 
@@ -488,7 +469,6 @@ describe("ensureVault on an existing repository", () => {
         .filter(Boolean);
       expect(touched).toEqual([".gitignore"]);
 
-      // wip.md is still staged and uncommitted, exactly as the operator left it.
       const staged = await g.raw(["diff", "--cached", "--name-only"]);
       expect(staged.trim()).toBe("wip.md");
     } finally {
@@ -511,7 +491,6 @@ describe("ensureVault on an existing repository", () => {
 
       const author = (await g.raw(["log", "-1", "--format=%an <%ae>"])).trim();
       expect(author).toBe("Test Author <test@example.com>");
-      // And the repo's own config was not rewritten behind the operator's back.
       const configured = (await g.raw(["config", "user.name"])).trim();
       expect(configured).toBe("Someone Else");
     } finally {
@@ -537,7 +516,6 @@ describe("GitVaultAdapter optimistic concurrency", () => {
     await rm(tmpDir, { recursive: true, force: true });
   });
 
-  /** Commit `content` at `path` and return its hash, as a prior state. */
   async function seed(path: string, content: string): Promise<string> {
     await mkdir(join(tmpDir, dirname(path)), { recursive: true });
     await writeFile(join(tmpDir, path), content, "utf-8");
@@ -560,7 +538,6 @@ describe("GitVaultAdapter optimistic concurrency", () => {
     const path = "concepts/contended.md";
     const base = await seed(path, makeContent(newPageId(), path));
 
-    // Someone else rewrites the page after the patch was staged.
     await writeFile(join(tmpDir, path), "someone else wrote this\n", "utf-8");
 
     const result = await adapter.commitPatch({
@@ -572,7 +549,6 @@ describe("GitVaultAdapter optimistic concurrency", () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error.code).toBe("PATCH_CONFLICT");
-    // The other writer's content is untouched.
     expect(await readFile(join(tmpDir, path), "utf-8")).toBe(
       "someone else wrote this\n",
     );
@@ -624,9 +600,6 @@ describe("GitVaultAdapter optimistic concurrency", () => {
     const path = "concepts/race.md";
     const base = await seed(path, makeContent(newPageId(), path));
 
-    // Both patches were staged against the same bytes. Before the check moved
-    // inside the vault lock, both passed an unlocked pre-check and the second
-    // write reverted the first.
     const [first, second] = await Promise.all([
       adapter.commitPatch({
         ...makePatch(path, makeContent(newPageId(), path) + "\nfirst\n"),

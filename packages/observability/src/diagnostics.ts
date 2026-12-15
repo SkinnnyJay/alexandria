@@ -35,22 +35,9 @@ import type { IntervalHistogram } from "node:perf_hooks";
 import { createLogger, getRootLogger } from "./logger.js";
 import type { Logger } from "./logger.js";
 
-/**
- * Resolved on first report, not at import.
- *
- * Creating it at module scope initialises the root logger as a side effect of
- * importing this package, which then ignores the name a later `initLogger`
- * asks for — the root is only created once.
- */
+// Lazy: creating at import would initialise the root logger too early.
 let logger: Logger | undefined;
 
-/**
- * Reports emit at `warn`, so a vault configured with `logLevel: error`
- * swallowed them: diagnostics announced themselves as enabled and then printed
- * nothing, which is worse than being off. When the environment asked for
- * diagnostics, the child logger carries its own level so the report survives a
- * raised root level. Left to its default, it respects whatever is configured.
- */
 function diagnosticsLogger(explicit: boolean): Logger {
   if (logger === undefined) {
     logger = explicit
@@ -110,11 +97,6 @@ export interface Probe {
   end(details?: Record<string, unknown>): Promise<boolean>;
 }
 
-/**
- * The event loop histogram is process-wide, so one instance is shared and
- * reset per probe rather than created per call. It does not hold the loop
- * open, so nothing needs to disable it on the way out.
- */
 let histogram: IntervalHistogram | undefined;
 
 function eventLoopHistogram(): IntervalHistogram {
@@ -125,7 +107,6 @@ function eventLoopHistogram(): IntervalHistogram {
   return histogram;
 }
 
-/** Free space on the filesystem holding `path`, or null if it cannot be read. */
 async function diskFor(
   path: string,
 ): Promise<{ path: string; freeBytes: number; totalBytes: number } | null> {
@@ -180,7 +161,6 @@ export function beginProbe(
           cpu: {
             userMs: Math.round(userMs),
             systemMs: Math.round(systemMs),
-            // Above 100 means more than one core was busy on our behalf.
             percent: Math.round(((userMs + systemMs) / durationMs) * 100),
             loadAvg1: Number(loadavg()[0]?.toFixed(2) ?? 0),
             cores: cpus().length,
@@ -188,15 +168,10 @@ export function beginProbe(
           memory: {
             rssBytes: memory.rss,
             heapUsedBytes: memory.heapUsed,
-            // Kilobytes on Linux, bytes on macOS — Node passes through what
-            // getrusage reports, so compare it against itself, not across
-            // machines.
+            // Kilobytes on Linux, bytes on macOS.
             maxRss: usage.maxRSS,
             majorPageFaults: usage.majorPageFault - startUsage.majorPageFault,
-            // macOS underreports this badly: freemem() excludes purgeable
-            // and cached pages, so it can read 138 MB of 17 GB while the
-            // system reports half its memory free. Treat a low value as a
-            // prompt to check `memory_pressure`, not as proof of exhaustion.
+            // macOS underreports free memory.
             systemFreeBytes: freemem(),
             systemTotalBytes: totalmem(),
           },
@@ -208,9 +183,7 @@ export function beginProbe(
               usage.involuntaryContextSwitches -
               startUsage.involuntaryContextSwitches,
           },
-          // Populated on Linux only: Darwin leaves getrusage's block counters
-          // at zero, so a macOS run reports 0 having written gigabytes. Use
-          // cpu.systemMs as the I/O proxy there.
+          // Always 0 on macOS.
           io: {
             fsRead: usage.fsRead - startUsage.fsRead,
             fsWrite: usage.fsWrite - startUsage.fsWrite,

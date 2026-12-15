@@ -4,7 +4,6 @@ import { runEvalSuite, checkCiGate } from "./harness.js";
 import { runRetrievalGate } from "./retrieval-gate.js";
 import type { EvalSuiteDefinition, MetricThreshold } from "./harness.js";
 
-/** Suite reporting a single fixed metric value under a given threshold. */
 function makeMetricSuite(
   value: number,
   threshold?: MetricThreshold,
@@ -171,8 +170,6 @@ describe("a suite where every case fails", () => {
       thresholds: { accuracy: 0.9 },
     });
 
-    // Every case threw, so there is no evidence of anything. Reporting
-    // `passed: true` here would turn a broken retrieval stack into a green CI.
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error.message).toMatch(/no metrics/i);
@@ -200,8 +197,6 @@ describe("a suite where some cases fail", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.value.casesFailed).toBe(1);
-    // The one surviving case scored a perfect 1.0; reporting that as a pass
-    // would hide that half the suite never ran.
     expect(result.value.metrics[0]?.value).toBe(1);
     expect(result.value.passed).toBe(false);
   });

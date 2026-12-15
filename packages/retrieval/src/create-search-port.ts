@@ -86,7 +86,6 @@ export function createSearchPort(options: CreateSearchPortOptions): SearchPort {
       const pagesResult = await vault.listPages();
       if (!pagesResult.ok) return pagesResult;
 
-      // Clear first so vault deletions do not leave orphan FTS rows.
       const cleared = await index.clearAll();
       if (!cleared.ok) return cleared;
 

@@ -28,7 +28,6 @@ export interface LoadPluginsOptions {
   pluginConfig?: Record<string, Record<string, unknown>>;
 }
 
-/** Numeric parts of a semver-ish string; missing parts read as 0. */
 function versionParts(version: string): [number, number, number] {
   const core = version.trim().replace(/^v/, "").split(/[-+]/)[0] ?? "";
   const [major, minor, patch] = core.split(".");
@@ -97,10 +96,6 @@ async function readJson(filePath: string): Promise<unknown> {
   return JSON.parse(text) as unknown;
 }
 
-/**
- * Resolve plugin entry and ensure it stays inside the plugin directory
- * (blocks `../`, absolute paths, and symlink escapes).
- */
 async function resolveContainedEntry(
   pluginDir: string,
   entry: string,
@@ -125,9 +120,7 @@ async function resolveContainedEntry(
   let resolvedEntry = candidate;
   try {
     resolvedEntry = await realpath(candidate);
-  } catch {
-    // Entry may not exist yet / will fail on import — still enforce lexical containment.
-  }
+  } catch {}
 
   const rel = relative(root, resolvedEntry);
   if (
@@ -167,9 +160,6 @@ async function discoverPlugins(dir: string): Promise<DiscoveredPlugin[]> {
     try {
       const raw = await readJson(manifestPath);
       if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-        // The directory declared itself a plugin, so a manifest that is not an
-        // object is an error to report — not a directory to quietly skip, which
-        // would also slip past `pluginsStrict`.
         discovered.push({
           dir: pluginDir,
           entry: "./index.js",
@@ -188,7 +178,6 @@ async function discoverPlugins(dir: string): Promise<DiscoveredPlugin[]> {
       discovered.push({ dir: pluginDir, entry: entryPath, manifestRaw });
       claimedDirs.add(pluginDir);
     } catch {
-      // Collected later as load errors when we also scan package.json; skip bad JSON here
       discovered.push({
         dir: pluginDir,
         entry: "./index.js",
@@ -286,8 +275,7 @@ async function loadOne(
     );
   }
 
-  // Reject duplicates before importing: a rejected plugin must never run
-  // module-level code or onLoad, since it will never be unloaded.
+  // Reject duplicates before importing: a rejected plugin must never run code.
   if (registry.has(parsed.data.id)) {
     return err(duplicatePluginError(parsed.data.id));
   }
@@ -297,13 +285,11 @@ async function loadOne(
       appError(
         "PLUGIN_INVALID_MANIFEST",
         `Plugin '${parsed.data.id}' declares tier=worker, which is not implemented yet. ` +
-          `Use tier=in-process, or see ADR worker-plugin isolation (Sprint E1).`,
+          `Use tier=in-process, or see docs/adr/0005-two-tier-plugin-architecture.md.`,
       ),
     );
   }
 
-  // A plugin that declares a floor and is loaded below it will fail in ways
-  // that look like plugin bugs. Refuse it here, where the message is clear.
   const minVersion = parsed.data.minAlexandriaVersion;
   if (
     minVersion !== undefined &&

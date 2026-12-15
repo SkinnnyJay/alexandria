@@ -14,18 +14,18 @@ import {
 import { CONTRADICTION_REVIEW_PATH } from "./contradiction.js";
 
 export type MaintenanceReason =
-  | "stale" // not updated in N days
-  | "no-sources" // no sourceIds
-  | "no-tags" // untagged
-  | "too-short" // body < threshold words
-  | "too-long" // body > threshold words, may need splitting
-  | "duplicate-title" // another page has same or very similar title
-  | "no-claims"; // claimIds is empty
+  | "stale"
+  | "no-sources"
+  | "no-tags"
+  | "too-short"
+  | "too-long"
+  | "duplicate-title"
+  | "no-claims";
 
 export interface MaintenanceCandidate {
   page: KnowledgePage;
   reasons: MaintenanceReason[];
-  priority: number; // 0-1, higher = more urgent
+  priority: number;
 }
 
 export interface CandidateSelectionOptions {
@@ -53,7 +53,6 @@ export function selectMaintenanceCandidates(
   const staleMs = staleThresholdDays * 24 * 60 * 60 * 1000;
   const now = Date.now();
 
-  // Check for duplicate titles
   const titleMap = new Map<string, number>();
   for (const page of pages) {
     const normalized = page.title.toLowerCase().trim();
@@ -64,17 +63,12 @@ export function selectMaintenanceCandidates(
 
   for (const page of pages) {
     if (page.status === "archived") continue;
-    // The contradiction review page is the librarian's own bookkeeping, not
-    // knowledge to maintain. Left in, it is always a candidate (it has no
-    // sources and no claims by construction), and the maintenance patch it
-    // attracts collides with the review patch generated in the same pass —
-    // two patches for one path, where the second reverts the first.
+    // Skip the librarian's own review page; maintaining it would collide with the review patch.
     if (page.vaultPath === CONTRADICTION_REVIEW_PATH) continue;
 
     const reasons: MaintenanceReason[] = [];
     let priority = 0;
 
-    // Staleness
     const lastUpdate = new Date(page.updatedAt).getTime();
     if (now - lastUpdate > staleMs) {
       reasons.push("stale");
@@ -82,38 +76,32 @@ export function selectMaintenanceCandidates(
       priority += Math.min(0.4, daysStale / (staleThresholdDays * 3));
     }
 
-    // No sources
     if (page.sourceIds.length === 0) {
       reasons.push("no-sources");
       priority += 0.3;
     }
 
-    // No tags
     if (page.tags.length === 0) {
       reasons.push("no-tags");
       priority += 0.1;
     }
 
-    // Too short
     if (page.wordCount < shortWordThreshold) {
       reasons.push("too-short");
       priority += 0.2;
     }
 
-    // Too long
     if (page.wordCount > longWordThreshold) {
       reasons.push("too-long");
       priority += 0.15;
     }
 
-    // Duplicate title
     const normalized = page.title.toLowerCase().trim();
     if ((titleMap.get(normalized) ?? 0) > 1) {
       reasons.push("duplicate-title");
       priority += 0.5;
     }
 
-    // No claims
     if (page.claimIds.length === 0) {
       reasons.push("no-claims");
       priority += 0.1;
@@ -124,7 +112,6 @@ export function selectMaintenanceCandidates(
     }
   }
 
-  // Sort by priority descending, take top N
   return candidates
     .sort((a, b) => b.priority - a.priority)
     .slice(0, maxCandidates);

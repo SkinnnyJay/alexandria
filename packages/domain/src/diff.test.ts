@@ -1,6 +1,3 @@
-/**
- * Unified diff tests.
- */
 import { describe, it, expect } from "vitest";
 import { unifiedDiff } from "./diff.js";
 
@@ -32,7 +29,6 @@ describe("unifiedDiff", () => {
     const diff = unifiedDiff(before, after, "pages/x.md");
     expect(diff).toContain("-e");
     expect(diff).toContain("+CHANGED");
-    // 3 lines of context either side are kept; the outer lines are not.
     const body = diff.split("\n").slice(2);
     expect(body).toContain(" d");
     expect(body).toContain(" b");
@@ -52,7 +48,6 @@ describe("unifiedDiff", () => {
 
   it("counts hunk lines correctly", () => {
     const diff = unifiedDiff("a\nb\nc\n", "a\nB\nc\n", "pages/x.md");
-    // 3 old lines (a, b, c) and 3 new lines (a, B, c) in one hunk.
     expect(diff).toContain("@@ -1,3 +1,3 @@");
   });
 
@@ -66,8 +61,6 @@ describe("large pages", () => {
     Array.from({ length: n }, (_, i) => `${prefix} ${i}`).join("\n");
 
   it("stays fast when one line changes in a large page", () => {
-    // The naive LCS table is O(n·m): 12k lines cost ~5.8s and ~1GB before
-    // common prefix/suffix trimming.
     const before = lines(12_000);
     const after = before.replace("line 500", "line 500 CHANGED");
 
@@ -82,7 +75,6 @@ describe("large pages", () => {
   });
 
   it("stays fast when the librarian appends to a very long page", () => {
-    // splitLongPageWorkflow only ever runs on the biggest pages in the vault.
     const before = lines(20_000);
     const after = `${before}\n\n> Librarian note: split recommended.`;
 
@@ -101,8 +93,6 @@ describe("large pages", () => {
     const diff = unifiedDiff(before, after, "pages/rewritten.md");
     expect(Date.now() - started).toBeLessThan(2000);
 
-    // Every old line removed, every new line added — coarse, but honest and
-    // still a valid diff.
     expect(diff.match(/^-alpha /gm)).toHaveLength(5_000);
     expect(diff.match(/^\+beta /gm)).toHaveLength(5_000);
   });
@@ -111,7 +101,6 @@ describe("large pages", () => {
     const before = ["a", "b", "c", "d", "e", "f"].join("\n");
     const after = ["a", "b", "c", "D", "e", "f"].join("\n");
     const diff = unifiedDiff(before, after, "pages/x.md");
-    // 3 context lines before the change start the hunk at line 1.
     expect(diff).toContain("@@ -1,6 +1,6 @@");
   });
 });

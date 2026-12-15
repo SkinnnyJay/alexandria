@@ -1,6 +1,3 @@
-/**
- * Plugin loader tests: temp dir with a tiny mock plugin.
- */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -203,9 +200,6 @@ export default {
   });
 
   it("never imports or runs onLoad for a duplicate-id plugin", async () => {
-    // Each plugin appends to a shared log at module scope and again in onLoad.
-    // Exactly one plugin may do either: the duplicate must be rejected before
-    // its module is imported, since it would never be unloaded.
     const logPath = join(root, "side-effects.log");
 
     for (const dirName of ["first", "second"]) {
@@ -252,7 +246,6 @@ export default {
 
     const log = await readFile(logPath, "utf-8");
     const lines = log.split("\n").filter((l) => l !== "");
-    // Only the winning plugin ran: one import, one onLoad, both from one dir.
     expect(lines).toHaveLength(2);
     const winner = lines[0]?.slice("import:".length);
     expect(lines).toEqual([`import:${winner}`, `onLoad:${winner}`]);

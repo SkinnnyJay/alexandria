@@ -26,8 +26,6 @@ function newId(prefix: string): string {
   return `${prefix}_${ulid()}`;
 }
 
-// ── Entity IDs ─────────────────────────────────────────────────────────────────
-
 export const SourceId = idSchema("src");
 export type SourceId = z.infer<typeof SourceId>;
 export const newSourceId = (): SourceId => newId("src") as SourceId;

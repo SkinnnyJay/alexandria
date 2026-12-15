@@ -61,4 +61,4 @@ logLevel: info
 #     (required when llm.enabled for non-ollama providers)
 #   ALEX_VAULT   — override vault.path (API/TUI)
 #   HOST / PORT  — API bind (default 127.0.0.1:8787; loopback only unless ALEX_ALLOW_REMOTE)
-#   ALEX_ALLOW_REMOTE=1 + ALEX_API_TOKEN — non-loopback bind (Sprint D)
+#   ALEX_ALLOW_REMOTE=1 + ALEX_API_TOKEN — non-loopback bind

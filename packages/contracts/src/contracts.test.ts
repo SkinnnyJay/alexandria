@@ -118,7 +118,7 @@ describe("KnowledgePatch round-trip", () => {
     };
     const parsed = KnowledgePatchSchema.parse(raw);
     expect(parsed.op).toBe("create");
-    expect(parsed.sourceIds).toEqual([]); // default
+    expect(parsed.sourceIds).toEqual([]);
   });
 });
 

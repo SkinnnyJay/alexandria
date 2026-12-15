@@ -1,6 +1,3 @@
-/**
- * archivePage: staging a delete patch for an existing page.
- */
 import { describe, it, expect, vi } from "vitest";
 import { ok, err, appError } from "@alexandria/errors";
 import { newPageId, newSourceId, newClaimId } from "@alexandria/domain";
@@ -66,8 +63,6 @@ describe("archivePage", () => {
     if (!result.ok) return;
     expect(result.value.op).toBe("delete");
     expect(result.value.state).toBe("staged");
-    // commitPatch removes the page from the read model by id, so a delete
-    // patch without targetPageId would leave an orphan row behind.
     expect(result.value.targetPageId).toBe(pageId);
     expect(result.value.targetPath).toBe(page.vaultPath);
     expect(result.value.rationale).toBe("superseded");
@@ -85,8 +80,6 @@ describe("archivePage", () => {
     const { ports: p } = ports();
     const result = await archivePage(page.vaultPath, "superseded", p);
     if (!result.ok) throw new Error("expected ok");
-    // The review diff is computed live by `reviewPatch` against the vault's
-    // real bytes, so the patch itself carries no stored diff to go stale.
     expect(result.value.proposedContent).toBe("");
   });
 

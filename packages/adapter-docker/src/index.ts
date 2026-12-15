@@ -164,7 +164,6 @@ export async function dockerRun(
   for (const v of volumes) dockerArgs.push("-v", v);
   dockerArgs.push(image, ...args);
 
-  // Never log env values: redact everything after `-e KEY=`.
   const redactedArgs = dockerArgs.map((arg, i) =>
     dockerArgs[i - 1] === "-e" ? `${arg.split("=")[0] ?? ""}=***` : arg,
   );
@@ -190,9 +189,7 @@ export async function dockerRun(
     });
   } catch (caught: unknown) {
     const durationMs = Date.now() - startedAt;
-    // Node populates `code` with a numeric exit status, the string 'ENOENT'
-    // when the binary is missing, or null when the child died from a signal —
-    // so it is read as unknown and narrowed, never asserted to be a number.
+    // `code` may be a number, 'ENOENT', or null (signal), so narrow from unknown.
     const e = (caught ?? {}) as {
       code?: unknown;
       signal?: NodeJS.Signals | null;
@@ -204,14 +201,8 @@ export async function dockerRun(
     const stdout = (e.stdout ?? "").slice(0, MAX_LOG_BYTES);
     const stderr = (e.stderr ?? "").slice(0, MAX_LOG_BYTES);
 
-    // Killed/signalled is checked BEFORE a numeric `code`: a child that exits
-    // nonzero at almost exactly the deadline carries both, and reporting that
-    // as a clean exit would hide the fact that we terminated it.
-    //
-    // Honest limitation: this adapter passes no `--name`, so Node's timeout
-    // sends SIGTERM to the `docker` CLI client, not to the container. The
-    // container may well still be running; nothing here stops or removes it.
-    // Reporting `timedOut` makes that visible — it does not clean anything up.
+    // Check signals before numeric `code`. The timeout kills the docker CLI, not necessarily
+    // the container.
     if (e.signal != null || e.killed === true) {
       logger.warn(
         { image, durationMs, timeoutMs, signal: e.signal },

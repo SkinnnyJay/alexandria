@@ -84,14 +84,6 @@ function getLogger() {
   return createLogger("cli");
 }
 
-/**
- * Time every command, and explain the slow ones.
- *
- * One hook pair rather than instrumentation inside each action: a command that
- * takes thirty seconds is worth a resource report whichever command it was,
- * and wiring it per-action guarantees the interesting one is the one nobody
- * wrapped. Reports nothing below the threshold. See `beginProbe`.
- */
 let commandProbe: Probe | null = null;
 
 program.hook("preAction", (_thisCommand, actionCommand) => {
@@ -101,19 +93,6 @@ program.hook("preAction", (_thisCommand, actionCommand) => {
   });
 });
 
-/**
- * End the probe and report if it ran long.
- *
- * Called from the failure path too, because Commander's postAction hook only
- * fires when the action resolves — and a command that is slow and then fails
- * is the one most worth a resource report.
- *
- * Known gap: most actions here signal failure with `process.exit(1)`, which
- * terminates before either hook runs, so those report nothing. Closing it
- * means routing every exit through a graceful path, or a synchronous exit
- * handler that cannot do the async `statfs` and depends on pino's destination
- * being unbuffered. Neither is worth doing incidentally.
- */
 async function endCommandProbe(outcome: "ok" | "failed"): Promise<void> {
   const probe = commandProbe;
   commandProbe = null;
@@ -142,25 +121,13 @@ function resolveConfig(): AlexandriaConfig {
     : base;
 }
 
-/**
- * Build the container for a command.
- *
- * `needsProviders` gates the API-key check. Unlike the long-running MCP/API/WS
- * servers — which fail closed at startup because any request might need a
- * provider — the CLI runs one command per process, so a config with
- * `llm.enabled: true` and no key must not stop `patch:list` or `vault:init`.
- * Commands that actually reach an LLM or embedding provider opt in.
- */
-/** Column width for one-line rationale summaries in list output. */
 const RATIONALE_WIDTH = 80;
 
-/** `text` clipped to `width`, with an ellipsis when it was actually clipped. */
 function truncate(text: string, width: number): string {
   const flat = text.replace(/\s+/g, " ").trim();
   return flat.length <= width ? flat : `${flat.slice(0, width - 1)}…`;
 }
 
-/** Commander collector for repeatable options (`--env A=1 --env B=2`). */
 function collectRepeated(value: string, previous: string[]): string[] {
   return [...previous, value];
 }
@@ -175,13 +142,6 @@ async function getContainer({ needsProviders = false } = {}) {
   return { container, config };
 }
 
-/**
- * Release every container this process opened.
- *
- * Each command builds its own, and nothing used to close them — plugin
- * `onUnload` hooks never fired and the SQLite handle stayed open until exit.
- * That also blocks `parseAsync`, which waits for the event loop to drain.
- */
 async function closeContainers(): Promise<void> {
   const opened = openContainers.splice(0, openContainers.length);
   await Promise.allSettled(opened.map((c) => c.close()));
@@ -213,8 +173,6 @@ program
     const log = getLogger();
     const { container, config } = await getContainer({ needsProviders: true });
 
-    // safeParse, not parse: a bad --trust should read like a CLI usage error,
-    // not a serialized Zod issue array.
     const parsed = SourceDescriptor.safeParse({
       kind: inferSourceKind(uri),
       uri,
@@ -417,15 +375,12 @@ program
     if (cmdOpts.verify) {
       const v = await verifyAnswer(result.value.answer, result.value.context);
       if (!v.ok) {
-        // A silent no-op here would read as "verified" to anyone who asked for
-        // verification and got no output.
         log.error(v.error, "verification failed");
         process.exit(1);
       }
       console.warn(
         `\nVerify: supported=${v.value.supported} coverage=${v.value.citationCoverage.toFixed(2)}`,
       );
-      // Which sentences are unsupported is the reason to run --verify at all.
       if (v.value.unsupportedClaims.length > 0) {
         console.warn("Unsupported:");
         for (const claim of v.value.unsupportedClaims) {
@@ -573,7 +528,6 @@ program
       console.warn(`  Commit:    ${patch.commitSha}`);
     }
     if (patch.workflowRunId !== undefined) {
-      // What it cost to generate this patch, and whether it took retries.
       const run = await container.workflowRuns.get(patch.workflowRunId);
       if (run.ok) {
         const retried = run.value.steps.filter((st) => st.attempt > 1).length;
@@ -585,8 +539,7 @@ program
       }
     }
     console.warn("");
-    // The diff goes to stdout, unlike every other line here, so that
-    // `alex patch:show <id> > review.diff` produces a usable file.
+    // Diff goes to stdout so `patch:show <id> > review.diff` yields a usable file.
     if (cmdOpts.content === true) {
       process.stdout.write(patch.proposedContent);
     } else if (diff === "") {
@@ -939,16 +892,11 @@ program
         `  Workflows skipped (failed or unusable output): ${skipped}`,
       );
     }
-    // The point of --dry-run is seeing what would change; three integers are
-    // not that. The patches are already in hand either way.
     for (const patch of patches) {
       console.warn(`  ${patch.op.padEnd(6)} ${patch.targetPath}`);
       console.warn(`         ${truncate(patch.rationale, RATIONALE_WIDTH)}`);
     }
 
-    // Reported after the successes, not instead of them: a run that commits
-    // three patches and fails on a fourth has still done three things the
-    // operator needs to know about.
     if (result.value.saveErrors.length > 0) {
       console.warn(`\n  ${result.value.saveErrors.length} patch(es) failed:`);
       for (const failure of result.value.saveErrors) {
@@ -1080,16 +1028,11 @@ program
       process.exit(1);
     }
 
-    // Stamp the vault HEAD so two eval reports can be compared to each other.
     const head = await container.vault.getHeadSha();
 
-    // Thresholds and the gate decision live in @alexandria/evaluation: they are
-    // evaluation policy, and a transport holding them means the next transport
-    // to expose `eval` has to duplicate them (ADR-0010).
     const gate = await runRetrievalGate(
       cases,
       async (query) => {
-        // Through the use case, not container.search.
         const r = await searchKnowledge(query, { search: container.search });
         if (!r.ok) throw new Error(r.error.message);
         return r.value;

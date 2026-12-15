@@ -13,15 +13,12 @@ import { computeContentHash } from "../dedup.js";
 import type { SourceAdapter, AcquireOptions, FetchTextPort } from "../types.js";
 
 function stripHtml(html: string): string {
-  // Remove script and style blocks entirely
   let text = html
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ");
 
-  // Strip remaining tags
   text = text.replace(/<[^>]+>/g, " ");
 
-  // Decode common HTML entities
   text = text
     .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
@@ -30,17 +27,9 @@ function stripHtml(html: string): string {
     .replace(/&#39;/g, "'")
     .replace(/&nbsp;/g, " ");
 
-  // Collapse whitespace
   return text.replace(/\s+/g, " ").trim();
 }
 
-/**
- * Types Alexandria can meaningfully read as text.
- *
- * An allowlist rather than a blocklist: an unrecognised binary type decoded as
- * UTF-8 produces plausible-looking garbage rather than an obvious failure, so
- * the safe default is to refuse.
- */
 const TEXTUAL_SUBTYPES = [
   "json",
   "xml",
@@ -54,7 +43,7 @@ const TEXTUAL_SUBTYPES = [
 
 function isTextualContentType(contentType: string): boolean {
   const essence = (contentType.split(";")[0] ?? "").trim().toLowerCase();
-  if (essence === "") return true; // no header: the fetch client already defaulted
+  if (essence === "") return true;
   if (essence.startsWith("text/")) return true;
   const subtype = essence.split("/")[1] ?? "";
   return TEXTUAL_SUBTYPES.some(
@@ -86,10 +75,6 @@ export class UrlAdapter implements SourceAdapter {
 
     const { text: raw, contentType, finalUrl } = fetchResult.value;
 
-    // Nothing upstream filters by type: the fetch client reports the header and
-    // defaults to text/plain when it is absent. Without this, a PDF or an image
-    // is decoded as UTF-8, hashed, chunked, and compiled into claims made of
-    // mojibake — with no error anywhere.
     if (!isTextualContentType(contentType)) {
       return err(
         appError(

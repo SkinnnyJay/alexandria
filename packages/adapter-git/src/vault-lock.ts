@@ -11,7 +11,6 @@ import { join } from "node:path";
 const LOCK_NAME = "vault.lock";
 const POLL_MS = 40;
 
-/** `pid\ntimestamp\ntoken` — line 0 stays the pid for the timeout message. */
 function formatLockFile(token: string): string {
   return `${process.pid}\n${new Date().toISOString()}\n${token}\n`;
 }
@@ -30,11 +29,7 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/**
- * "vanished" (retry immediately) is deliberately distinct from "stale"
- * (reclaim) and "fresh" (wait): a lock that is simply gone must not be routed
- * through the reclaim-and-sleep path.
- */
+// "vanished" (retry now) is distinct from "stale" (reclaim) and "fresh" (wait).
 type LockState = "fresh" | "stale" | "vanished";
 
 async function inspectLock(
@@ -46,12 +41,11 @@ async function inspectLock(
     return Date.now() - info.mtimeMs > staleMs ? "stale" : "fresh";
   } catch (e) {
     if (errorCode(e) === "ENOENT") return "vanished";
-    // Unreadable for some other reason: assume a live holder, never steal.
+    // Unreadable: assume a live holder, never steal.
     return "fresh";
   }
 }
 
-/** Acquire the lock file, returning the owner token to present on release. */
 async function acquire(
   lockPath: string,
   timeoutMs: number,
@@ -61,8 +55,7 @@ async function acquire(
   const deadline = Date.now() + timeoutMs;
 
   for (;;) {
-    // Checked first so no branch below — the stale reclaim in particular — can
-    // loop past the caller's budget.
+    // Deadline first, so no branch below can loop past it.
     if (Date.now() >= deadline) {
       let holder = "unknown";
       try {
@@ -92,27 +85,14 @@ async function acquire(
       try {
         await unlink(lockPath);
         continue;
-      } catch {
-        // Raced with another remover, or not removable: back off as if the
-        // holder were live. The deadline check at the top of the loop bounds
-        // the retries either way.
-      }
+      } catch {}
     }
     await sleep(POLL_MS);
   }
 }
 
-/**
- * Release the lock only if we still own it.
- *
- * A critical section that outlives `staleMs` can be declared stale and
- * reclaimed by another process; deleting the lock unconditionally would then
- * evict the *successor* and put two writers in the critical section. Reading
- * the token back before unlinking narrows that race but does not close it —
- * the reclaim can still land between the read and the unlink. Closing it needs
- * an atomic compare-and-delete (`flock` / `proper-lockfile`), which is out of
- * scope here.
- */
+// Only release a lock we still own. This narrows, but does not close, the race with a
+// stale-lock reclaim.
 async function release(lockPath: string, token: string): Promise<void> {
   let contents: string;
   try {

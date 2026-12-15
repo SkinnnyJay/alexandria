@@ -106,11 +106,6 @@ export class FileAdapter implements SourceAdapter {
       );
     }
 
-    // Line structure is content, not noise. Collapsing every run of
-    // whitespace — newlines included — turned a 25-line Markdown document into
-    // one unbroken paragraph: headings, lists and paragraph breaks all gone
-    // before the compiler ever saw them, and the page body that reaches Git
-    // with it. Normalise line endings and trim trailing space, nothing more.
     const rawText = raw
       .toString("utf-8")
       .replace(/\r\n?/g, "\n")

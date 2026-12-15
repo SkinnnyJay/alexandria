@@ -61,8 +61,7 @@ describe("assembleContext", () => {
   });
 
   it("respects maxTokens budget", () => {
-    // Each page body is ~200 chars → ~50 tokens per page
-    const longBody = "word ".repeat(200); // 1000 chars → ~250 tokens
+    const longBody = "word ".repeat(200);
     const hits = [makeHit(1, 0.9), makeHit(2, 0.8), makeHit(3, 0.7)];
     const pages = new Map<PageId, KnowledgePage>([
       [makePageId(1), makePage(1, longBody)],
@@ -70,7 +69,6 @@ describe("assembleContext", () => {
       [makePageId(3), makePage(3, longBody)],
     ]);
 
-    // Budget of 300 tokens fits only 1 page (~250 tokens each)
     const result = assembleContext(hits, pages, 300);
 
     expect(result.chunks).toHaveLength(1);
@@ -80,7 +78,6 @@ describe("assembleContext", () => {
   it("skips hits with no matching page", () => {
     const hits = [makeHit(1), makeHit(2)];
     const pages = new Map<PageId, KnowledgePage>([
-      // Only page 1 in map
       [makePageId(1), makePage(1)],
     ]);
 

@@ -1,6 +1,3 @@
-/**
- * runLibrarian: candidate selection → workflow dispatch → patch collection.
- */
 import { describe, it, expect, vi } from "vitest";
 import { ok, err, appError } from "@alexandria/errors";
 import { newPageId } from "@alexandria/domain";
@@ -12,10 +9,6 @@ import type { ClaimStoreLike } from "./claim-store-sync.js";
 const now = new Date().toISOString();
 const LONG_AGO = new Date(Date.now() - 400 * 24 * 3600 * 1000).toISOString();
 
-/**
- * Claim extraction only keeps sentences of 40+ characters that read as
- * factual — a short "X is Y." is discarded before it reaches the store.
- */
 const CLAIMY_BODY =
   "SQLite is a rebuildable read model derived entirely from the Git vault. " +
   "Markdown with YAML frontmatter is the canonical representation of a page.";
@@ -100,7 +93,6 @@ describe("runLibrarian", () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    // The failure is counted, not swallowed — and the builtin still ran.
     expect(result.value.skipped).toBe(1);
     expect(result.value.patchesGenerated).toBeGreaterThan(0);
   });
@@ -159,7 +151,6 @@ describe("runLibrarian", () => {
       dryRun: true,
     });
     expect(result.ok).toBe(true);
-    // A dry run is supposed to change nothing — including the read model.
     expect(store.upserted).toHaveLength(0);
   });
 
@@ -173,7 +164,6 @@ describe("runLibrarian", () => {
       body: CLAIMY_BODY,
     });
     const result = await runLibrarian([page], { claimStore: store });
-    // A broken read model must not fail the whole maintenance pass.
     expect(result.ok).toBe(true);
   });
 
@@ -216,7 +206,6 @@ describe("runLibrarian", () => {
 
 describe("one patch per page", () => {
   it("chains several workflows into a single cumulative patch", async () => {
-    // This page trips no-tags, too-short, no-sources and no-claims at once.
     const page = makePage({
       tags: [],
       sourceIds: [],
@@ -230,8 +219,6 @@ describe("one patch per page", () => {
     if (!result.ok) return;
 
     expect(result.value.candidatesFound).toBe(1);
-    // One patch, not one per matching workflow: a patch replaces the whole
-    // file, so rivals for a single page can never all apply.
     const forPage = result.value.patches.filter(
       (p) => p.targetPath === page.vaultPath,
     );
@@ -253,7 +240,6 @@ describe("one patch per page", () => {
       p.targetPath.startsWith("concepts/"),
     );
     expect(patch).toBeDefined();
-    // Several changes were folded in, so the reviewer is told about all of them.
     expect(patch?.rationale.split(";").length).toBeGreaterThan(1);
   });
 
@@ -265,8 +251,6 @@ describe("one patch per page", () => {
       (p) => p.targetPath === page.vaultPath,
     );
     expect(patch).toBeDefined();
-    // The tag normalizer's output and the stub expander's output are both in
-    // the one patch, rather than in two that overwrite each other.
     expect(patch?.proposedContent).toMatch(/tags:\s*\n\s+- /);
     expect(patch?.proposedContent).toContain("## Overview");
   });

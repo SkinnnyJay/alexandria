@@ -1,7 +1,3 @@
-/**
- * Unit tests for the thin pass-through use cases: initVault, syncIndex,
- * searchKnowledge / searchAndAssemble, and runExperiment.
- */
 import { describe, it, expect, vi } from "vitest";
 import { ok, err, appError } from "@alexandria/errors";
 import { newPatchId, newResearchRunId } from "@alexandria/domain";

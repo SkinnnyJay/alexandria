@@ -6,8 +6,6 @@
 import { z } from "zod";
 import { WorkflowRunId, SessionId } from "@alexandria/domain";
 
-// ── Step ──────────────────────────────────────────────────────────────────────
-
 export const StepStatus = z.enum([
   "pending",
   "running",
@@ -37,8 +35,6 @@ export const WorkflowStepSchema = z.object({
   maxAttempts: z.number().int().min(1).default(3),
 });
 export type WorkflowStep = z.infer<typeof WorkflowStepSchema>;
-
-// ── Run ───────────────────────────────────────────────────────────────────────
 
 export const WorkflowRunStatus = z.enum([
   "pending",

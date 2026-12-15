@@ -7,7 +7,6 @@ import { ok } from "@alexandria/errors";
 
 const TEST_DIMS = 64;
 
-/** Tiny deterministic embedder for hybrid tests (no adapter-llm dependency). */
 function makeTestEmbedder(dimensions: number = TEST_DIMS): EmbeddingPort {
   return {
     dimensions,
@@ -128,10 +127,6 @@ describe("Fts5SearchIndex", () => {
   });
 
   it("splits terms on internal punctuation instead of welding them", async () => {
-    // FTS5's tokenizer splits "AC/DC" into "ac" and "dc". A sanitizer that
-    // strips the slash instead of splitting on it searches for "acdc", which
-    // is indexed nowhere — and because terms are AND-ed, that one token takes
-    // the whole query to zero hits.
     await idx.index(
       makePage(1, "The design is based on the AC/DC 485 series railcar."),
     );
@@ -149,8 +144,6 @@ describe("Fts5SearchIndex", () => {
   });
 
   it("drops sub-token fragments too short to be searchable", async () => {
-    // "(K&T)" splits to "k" and "t". Both are below the minimum term length,
-    // so they must be dropped rather than welded into "kt".
     await idx.index(
       makePage(1, "Purchased for the Kentucky and Tennessee Railway (K&T)."),
     );
@@ -195,7 +188,6 @@ describe("Fts5SearchIndex", () => {
     if (!rebuildResult.ok) return;
     expect(rebuildResult.value.indexed).toBe(2);
 
-    // Search still works after rebuild
     const result = await idx.search({
       query: "quick brown fox",
       topK: 5,
@@ -248,7 +240,6 @@ describe("Fts5SearchIndex", () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    // Pages 1 and 2 match; page 1 should rank higher (more occurrences)
     expect(result.value.hits.length).toBeGreaterThanOrEqual(2);
     expect(result.value.hits[0]?.pageId).toBe(makePageId(1));
   });
@@ -322,7 +313,6 @@ describe("Fts5SearchIndex", () => {
     const cleared = await idx.clearAll();
     expect(cleared.ok).toBe(true);
 
-    // Re-index only page 2 (simulates vault delete of page 1)
     await idx.index(makePage(2, "keeper page about alexandria"));
 
     const orphan = await idx.search({

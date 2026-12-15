@@ -24,11 +24,6 @@ import {
 import type { AppError } from "@alexandria/errors";
 import { App } from "./app.js";
 
-/**
- * The Ink callbacks are promise-based, so a failure has to be thrown — but
- * flattening to `error.message` loses the code, and the code is the only part
- * that tells the reader whether to retry or fix their config.
- */
 function appErrorToThrown(error: AppError): Error {
   return new Error(`[${error.code}] ${error.message}`);
 }
@@ -44,14 +39,12 @@ function resolveConfig(): AlexandriaConfig {
   const config = env.ALEX_VAULT
     ? { ...base, vault: { ...base.vault, path: resolve(env.ALEX_VAULT) } }
     : base;
-  // Fail closed on a missing provider key, matching the other transports.
   assertLlmKeysPresent(config, env);
   return config;
 }
 
 async function main(): Promise<void> {
-  // "warn" until config is read: the TUI owns the terminal, so anything
-  // chattier than a warning would corrupt the rendering before Ink starts.
+  // The TUI owns the terminal: anything chattier than warn would corrupt rendering.
   initLogger({ level: "warn", name: "alex-tui" });
   const config = resolveConfig();
   initLogger({ level: config.logLevel });

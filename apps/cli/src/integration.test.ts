@@ -1,9 +1,3 @@
-/**
- * Full-stack integration test: vault init → file intake → index rebuild → search.
- *
- * Uses the runtime composition root against a temp directory.
- * No mocks — this exercises the entire wiring path end-to-end.
- */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

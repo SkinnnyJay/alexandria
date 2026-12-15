@@ -1,7 +1,3 @@
-/**
- * Unit tests for the audit-trail read use cases: getSessionHistory,
- * listPatchDecisions, and listPageClaims.
- */
 import { describe, it, expect, vi } from "vitest";
 import { ok, err, appError } from "@alexandria/errors";
 import {

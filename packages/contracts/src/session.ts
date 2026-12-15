@@ -7,8 +7,6 @@
 import { z } from "zod";
 import { SessionId, PatchId, SourceId } from "@alexandria/domain";
 
-// ── Session event types ────────────────────────────────────────────────────────
-
 export const SessionEventKind = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("source-acquired"),
@@ -55,15 +53,13 @@ export const SessionEventKind = z.discriminatedUnion("kind", [
 export type SessionEventKind = z.infer<typeof SessionEventKind>;
 
 export const SessionEventSchema = z.object({
-  id: z.number().int().nonnegative(), // auto-increment from SQLite
+  id: z.number().int().nonnegative(),
   sessionId: SessionId,
   seq: z.number().int().nonnegative(),
   occurredAt: z.string().datetime(),
   payload: SessionEventKind,
 });
 export type SessionEvent = z.infer<typeof SessionEventSchema>;
-
-// ── Session ───────────────────────────────────────────────────────────────────
 
 export const SessionSchema = z.object({
   id: SessionId,

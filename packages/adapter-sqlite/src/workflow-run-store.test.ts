@@ -1,6 +1,3 @@
-/**
- * WorkflowRun ledger round-trip.
- */
 import { describe, it, expect, beforeEach } from "vitest";
 import Database from "better-sqlite3";
 import { newWorkflowRunId } from "@alexandria/domain";
@@ -85,7 +82,6 @@ describe("SqliteWorkflowRunStore", () => {
     expect(step?.attempt).toBe(3);
     expect(step?.tokensUsed).toBe(900);
     expect(step?.costUsd).toBeCloseTo(0.009, 6);
-    // The ledger is an audit record, not a transcript store.
     expect(step?.input).toBeNull();
     expect(step?.output).toBeUndefined();
     expect(JSON.stringify(read.value)).not.toContain("xxxxx");

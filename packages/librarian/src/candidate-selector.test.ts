@@ -77,8 +77,8 @@ describe("selectMaintenanceCandidates", () => {
 
   it("sorts by priority descending", () => {
     const pages = [
-      makePage({ tags: [], sourceIds: [], wordCount: 10 }), // many reasons = high priority
-      makePage({ tags: [], wordCount: 200 }), // one reason = lower priority
+      makePage({ tags: [], sourceIds: [], wordCount: 10 }),
+      makePage({ tags: [], wordCount: 200 }),
     ];
     const candidates = selectMaintenanceCandidates(pages);
     if (candidates.length >= 2) {

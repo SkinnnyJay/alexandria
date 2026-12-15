@@ -1,6 +1,3 @@
-/**
- * API smoke tests via Hono app.request() against a temp vault.
- */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

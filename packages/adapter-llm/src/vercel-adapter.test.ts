@@ -51,22 +51,17 @@ describe("estimateCost", () => {
   });
 
   it("resolves a -latest alias to its family", () => {
-    // Real id family: claude-haiku-4-5-{latest,20251001} -> claude-haiku-4-5.
     const cost = estimateCost("claude-haiku-4-5-latest", 1_000_000, 1_000_000);
     expect(cost).toBeCloseTo(6.0, 10);
   });
 
   it("prices the current Opus tier at $5/$25, not the retired $15/$75", () => {
-    // Regression guard: the table shipped Opus at $15/$75, a 3x overcharge that
-    // trips the budget cap early and silently degrades to OfflineCompiler.
     expect(estimateCost("claude-opus-5", 1_000_000, 0)).toBe(5.0);
     expect(estimateCost("claude-opus-5", 0, 1_000_000)).toBe(25.0);
     expect(estimateCost("claude-opus-4-8", 1_000_000, 1_000_000)).toBe(30.0);
   });
 
   it("does not price any retired model id", () => {
-    // These retired on 2026-02-19. A table entry for a dead model is dead
-    // weight at best; at worst it shadows the live id that replaced it.
     for (const retired of ["claude-3-5-haiku", "claude-3-7-sonnet"]) {
       expect(estimateCost(retired, 1_000_000, 1_000_000)).toBeUndefined();
     }
@@ -82,8 +77,6 @@ describe("estimateCost", () => {
   it("prices an unknown family at the blended fallback rate for both directions", () => {
     const cost = estimateCost("my-custom-model", 1_000_000, 1_000_000, 5);
     expect(cost).toBe(10);
-    // Distinguishable from a table hit: the table splits input/output, the
-    // fallback charges the same rate for each.
     expect(cost).not.toBe(
       estimateCost("claude-sonnet-4-5", 1_000_000, 1_000_000),
     );
@@ -99,8 +92,6 @@ describe("estimateCost", () => {
   });
 
   it("does not let a prefix of a table key inherit that key's price", () => {
-    // "gpt-4o-supreme" starts with the table key "gpt-4o" but is a different
-    // model: normalization strips suffixes only, so this must miss the table.
     expect(
       estimateCost("gpt-4o-supreme", 1_000_000, 1_000_000),
     ).toBeUndefined();

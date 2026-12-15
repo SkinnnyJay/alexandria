@@ -14,7 +14,6 @@ import { runWithUsage } from "./usage-context.js";
 
 const logger = createLogger("session-recorder");
 
-/** Cap serialized tool I/O stored in SQLite (PII/DoS guard). */
 const MAX_SESSION_PAYLOAD_CHARS = 8_192;
 
 /**
@@ -143,9 +142,7 @@ export async function withSession<T>(
       try {
         return await fn(sessionId);
       } finally {
-        // Captured in `finally`: money spent before a throw was still spent,
-        // and recording it only on the happy path loses it exactly when
-        // something went wrong.
+        // Recorded in `finally`: money spent before a throw was still spent.
         usage.tokens = totals.tokens;
         usage.costUsd = totals.costUsd;
       }

@@ -28,9 +28,6 @@ describe("source adapters", () => {
 
     expect(result).toMatchObject({ ok: true });
     if (!result.ok) return;
-    // Leading and trailing whitespace goes; the paragraph break stays.
-    // Collapsing newlines destroys headings, lists and paragraphs before the
-    // compiler sees them, and the page body carries that into Git.
     expect(result.value.rawText).toBe("hello\n\nAlexandria");
     expect(result.value.metadata).toMatchObject({ filePath: path });
   });
@@ -106,9 +103,6 @@ describe("UrlAdapter content-type handling", () => {
     );
 
   it("refuses a PDF rather than compiling claims from mojibake", async () => {
-    // Nothing upstream filters by type: the fetch client reports the header and
-    // defaults to text/plain when absent, so a PDF used to be decoded as UTF-8,
-    // hashed, chunked and turned into claims with no error anywhere.
     const result = await adapterReturning(
       "application/pdf",
       "%PDF-1.7",

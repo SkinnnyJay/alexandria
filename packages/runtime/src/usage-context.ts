@@ -1,16 +1,8 @@
 /**
  * Per-session LLM usage accounting.
  *
- * `Session.totalTokensUsed` / `totalCostUsd` used to be inserted as literal
- * zeros and never updated, so the audit trail reported `$0.0000` for every
- * session regardless of what was spent. The spend is known at the LLM
- * boundary, which has no idea which session it is serving — and a server
- * transport can have several sessions open at once, so a global before/after
- * delta would charge each of them for the others.
- *
- * AsyncLocalStorage closes that gap: `withSession` opens an accumulator for the
- * duration of one tool call, and every LLM completion inside it — however deep
- * — adds to that accumulator and no other.
+ * AsyncLocalStorage scopes spend to the tool call that incurred it, so concurrent
+ * sessions are not charged for each other.
  *
  * @packageDocumentation
  */
@@ -80,9 +72,7 @@ export function meterEmbedding(
     model: inner.model,
     algorithm: inner.algorithm,
     async embed(texts) {
-      // Only refuse when embeddings are actually priced: an unpriced provider
-      // can never move the ledger, so blocking on it would strand the vault
-      // the moment completions exhausted the budget.
+      // Only refuse when embeddings are priced; unpriced ones cannot move the ledger.
       if (priced && ledger?.exhausted() === true) {
         return err(
           appError(

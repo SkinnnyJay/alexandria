@@ -25,7 +25,7 @@ export interface FetchTextResult {
 export interface FetchTextOptions {
   timeoutMs?: number;
   maxBytes?: number;
-  /** Optional hostname allowlist (Sprint E4). */
+  /** Optional hostname allowlist. */
   allowedHostSuffixes?: string[];
 }
 
@@ -42,9 +42,6 @@ class SourceTooLargeError extends Error {
   }
 }
 
-/**
- * Connect to pinnedIp while presenting the original Host / TLS SNI hostname.
- */
 function pinnedRequest(
   targetUrl: string,
   pinnedIp: string,
@@ -77,9 +74,8 @@ function pinnedRequest(
         path: `${parsed.pathname}${parsed.search}`,
         method: "GET",
         headers,
-        // TLS SNI must be the original hostname, not the IP
+        // TLS SNI must be the original hostname, not the IP.
         ...(isHttps ? { servername: parsed.hostname } : {}),
-        // Do not follow redirects at the agent layer
         setHost: false,
       },
       (res: IncomingMessage) => {

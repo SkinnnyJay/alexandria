@@ -1,6 +1,3 @@
-/**
- * The shared spend cap.
- */
 import { describe, it, expect } from "vitest";
 import { SpendLedger } from "./spend-ledger.js";
 
@@ -23,7 +20,6 @@ describe("SpendLedger", () => {
 
   it("ignores non-finite and negative charges", () => {
     const ledger = new SpendLedger(1);
-    // NaN would make `spent >= cap` false forever; Infinity, true forever.
     ledger.charge(Number.NaN);
     ledger.charge(Number.POSITIVE_INFINITY);
     ledger.charge(-5);
@@ -33,7 +29,6 @@ describe("SpendLedger", () => {
 
   it("is shared: two spenders draw down the same cap", () => {
     const ledger = new SpendLedger(1);
-    // e.g. completions through BudgetGuard, embeddings through meterEmbedding
     ledger.charge(0.6);
     ledger.charge(0.5);
     expect(ledger.exhausted()).toBe(true);

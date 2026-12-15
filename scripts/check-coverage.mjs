@@ -1,7 +1,6 @@
 import { readFile } from "node:fs/promises";
 
-// These track measured coverage (floor(actual) - 1) so the gate catches
-// regressions. Ratchet them up as coverage improves; never down.
+// Thresholds are floor(measured) - 1. Ratchet up, never down.
 const thresholds = {
   statements: 66,
   lines: 66,

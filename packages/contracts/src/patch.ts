@@ -16,12 +16,7 @@ import {
   GitLifecyclePhase,
 } from "@alexandria/domain";
 
-export const PatchOp = z.enum([
-  "create", // new page
-  "update", // modify existing page
-  "delete", // archive a page
-  "rename", // rename/move a page
-]);
+export const PatchOp = z.enum(["create", "update", "delete", "rename"]);
 export type PatchOp = z.infer<typeof PatchOp>;
 
 export const KnowledgePatchSchema = z.object({

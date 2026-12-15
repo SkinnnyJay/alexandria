@@ -51,15 +51,8 @@ function rowToRun(row: WorkflowRunRow): WorkflowRun {
   });
 }
 
-/**
- * A run's `steps` carry each step's input and output. Those hold whole prompts
- * and completions, so the ledger would grow without bound; the payloads are
- * dropped and the accounting kept.
- *
- * `input` becomes `null` rather than being omitted: `WorkflowStepSchema.input`
- * is `z.unknown()`, which Zod v4 treats as a required key, so an omitted one
- * fails to read back.
- */
+// Step payloads are dropped to bound ledger size. `input` is null, not omitted,
+// because Zod requires the key.
 function ledgerSteps(run: WorkflowRun): unknown {
   return run.steps.map(({ input: _input, output: _output, ...rest }) => ({
     ...rest,

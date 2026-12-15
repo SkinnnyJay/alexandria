@@ -1,5 +1,5 @@
 /**
- * VaultClaim: a page-linked assertion for contradiction / ClaimStore (Sprint E3).
+ * VaultClaim: a page-linked assertion for contradiction detection.
  * Distinct from compiler Claim (which requires evidenceIds).
  *
  * @packageDocumentation

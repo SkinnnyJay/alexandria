@@ -25,12 +25,6 @@ import { builtinWorkflows } from "./workflows.js";
 
 const logger = createLogger("librarian");
 
-/**
- * The page a patch proposes, or null when it cannot be parsed back.
- *
- * Lets one workflow's output become the next one's input, so a page needing
- * several fixes gets a single cumulative patch instead of a pile of rivals.
- */
 function pageFromPatch(patch: KnowledgePatch): KnowledgePage | null {
   const parsed = parseFrontmatter(patch.proposedContent);
   if (!parsed.ok) return null;
@@ -44,8 +38,8 @@ export interface LibrarianRunOptions extends CandidateSelectionOptions {
   /** Dry run: generate candidates and patches but don't apply */
   dryRun?: boolean;
   /**
-   * ClaimStore for vault-claim sync + contradiction detect (Sprint E3).
-   * When set, contradiction detection runs on ClaimStore claims (not raw page scan).
+   * ClaimStore for vault-claim sync. When set, contradiction detection runs on stored
+   * claims rather than a raw page scan.
    */
   claimStore?: ClaimStoreLike;
 }
@@ -79,10 +73,7 @@ export async function runLibrarian(
   let skipped = 0;
 
   for (const candidate of candidates) {
-    // Workflows are chained through the page, not run against the same base.
-    // A patch is a whole-file replacement, so emitting one per workflow would
-    // produce rivals for a single page where only the first can ever apply —
-    // and, before optimistic concurrency, the later ones silently reverted it.
+    // Workflows chain through the page: rival whole-file patches would revert each other.
     let page = candidate.page;
     let latest: KnowledgePatch | null = null;
     const rationales: string[] = [];
@@ -128,13 +119,10 @@ export async function runLibrarian(
     }
 
     if (latest !== null) {
-      // The last patch already contains every earlier change, because each
-      // workflow started from the previous one's output.
       patches.push({ ...latest, rationale: rationales.join("; ") });
     }
   }
 
-  // E3: prefer ClaimStore-backed detect when store is wired; else page-text fallback.
   let contradictionPatch = null;
   if (claimStore !== undefined) {
     const claims = extractVaultClaimsFromPages(pages);

@@ -50,12 +50,10 @@ async function main(): Promise<void> {
     );
     process.exit(1);
   }
-  // See apps/mcp/src/index.ts: applies `logLevel` from the loaded config.
   initLogger({ level: config.logLevel });
   const host = env.HOST;
   const port = env.PORT;
 
-  // Non-loopback requires ALEX_ALLOW_REMOTE + ALEX_API_TOKEN (Sprint D1).
   // Runs before createContainer so a rejected bind allocates nothing.
   try {
     assertBindingAllowed(env, "HTTP API");

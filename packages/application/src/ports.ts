@@ -40,8 +40,6 @@ import type {
   VaultClaim,
 } from "@alexandria/contracts";
 
-// ── Vault ─────────────────────────────────────────────────────────────────────
-
 export interface KnowledgeVaultPort {
   getPage(path: VaultPath): Promise<Result<KnowledgePage>>;
   listPages(filter?: {
@@ -65,8 +63,6 @@ export interface KnowledgeWriterPort {
   initVault(path: string): Promise<Result<void>>;
 }
 
-// ── Session ───────────────────────────────────────────────────────────────────
-
 export interface SessionStorePort {
   createSession(transport: Session["transport"]): Promise<Result<Session>>;
   getSession(id: SessionId): Promise<Result<Session>>;
@@ -83,8 +79,6 @@ export interface SessionStorePort {
   endSession(id: SessionId): Promise<Result<Session>>;
 }
 
-// ── Source ────────────────────────────────────────────────────────────────────
-
 export interface SourceStorePort {
   upsertSource(source: Source): Promise<Result<Source>>;
   getSource(id: SourceId): Promise<Result<Source>>;
@@ -94,8 +88,6 @@ export interface SourceStorePort {
   findByContentHash(hash: string): Promise<Result<SourceRevision | undefined>>;
   putRevision(revision: SourceRevision): Promise<Result<void>>;
 }
-
-// ── Patch ─────────────────────────────────────────────────────────────────────
 
 export interface PatchStorePort {
   savePatch(patch: KnowledgePatch): Promise<Result<KnowledgePatch>>;
@@ -108,15 +100,11 @@ export interface PatchStorePort {
   ): Promise<Result<KnowledgePatch>>;
 }
 
-// ── Intake ────────────────────────────────────────────────────────────────────
-
 export interface IntakePort {
   acquire(
     descriptor: SourceDescriptor,
   ): Promise<Result<{ source: Source; revision: SourceRevision }>>;
 }
-
-// ── Compiler ──────────────────────────────────────────────────────────────────
 
 /**
  * Page facts the compiler cannot derive from claims alone.
@@ -151,8 +139,6 @@ export interface CompilerPort {
   ): Promise<Result<KnowledgePatch>>;
 }
 
-// ── Search ────────────────────────────────────────────────────────────────────
-
 export interface SearchPort {
   search(query: RetrievalQuery): Promise<Result<RetrievalResult>>;
   searchAndAssemble(
@@ -186,8 +172,6 @@ export interface EmbeddingPort {
   readonly algorithm: string;
 }
 
-// ── Decisions / Claims ────────────────────────────────────────────────────────
-
 export interface DecisionStorePort {
   save(decision: Decision): Promise<Result<Decision>>;
   get(id: DecisionId): Promise<Result<Decision>>;
@@ -213,15 +197,13 @@ export interface ClaimStorePort {
   deleteByPage(pageId: PageId): Promise<Result<void>>;
 }
 
-// ── Librarian ─────────────────────────────────────────────────────────────────
-
 export interface LibrarianPort {
   runPass(
     pages: KnowledgePage[],
     options?: {
       maxCandidates?: number;
       dryRun?: boolean;
-      /** Plugin-supplied maintenance workflows (B1b) */
+      /** Plugin-supplied maintenance workflows. */
       extraWorkflows?: Array<{
         name: string;
         handles: string[];
@@ -238,8 +220,6 @@ export interface LibrarianPort {
   >;
 }
 
-// ── Workflow runs ─────────────────────────────────────────────────────────────
-
 /**
  * The per-run LLM ledger (ADR-0011). `KnowledgePatch.workflowRunId` points
  * here, so a reviewer can ask what a patch cost to generate and how many
@@ -250,13 +230,9 @@ export interface WorkflowRunStorePort {
   get(id: WorkflowRunId): Promise<Result<WorkflowRun>>;
 }
 
-// ── LLM ──────────────────────────────────────────────────────────────────────
-
 export interface LlmPort {
   complete(request: ModelRequest): Promise<Result<ModelResponse>>;
 }
-
-// ── Research ──────────────────────────────────────────────────────────────────
 
 export interface ResearchExperimentInput {
   name: string;
