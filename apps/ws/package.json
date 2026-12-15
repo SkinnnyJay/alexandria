@@ -2,9 +2,9 @@
   "name": "@alexandria/app-ws",
   "version": "0.1.0",
   "private": true,
-  "description": "WebSocket thin transport (fifth transport \u2014 Sprint E5).",
+  "description": "WebSocket thin transport (fifth transport).",
   "license": "MIT",
-  "author": "Jonathan <SkinnnyJay@users.noreply.github.com>",
+  "author": "Jonathan (https://github.com/SkinnnyJay)",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/SkinnnyJay/alexandria.git",

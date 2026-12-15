@@ -7,10 +7,5 @@
     "tsBuildInfoFile": "./dist/.tsbuildinfo"
   },
   "include": ["src"],
-  "references": [
-    { "path": "../domain" },
-    { "path": "../contracts" },
-    { "path": "../errors" },
-    { "path": "../observability" }
-  ]
+  "references": [{ "path": "../errors" }, { "path": "../observability" }]
 }

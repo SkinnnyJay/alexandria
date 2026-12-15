@@ -4,7 +4,7 @@
   "private": true,
   "description": "Docker implementation of ResearchRunner port: isolated execution, volume mounts, result parsing.",
   "license": "MIT",
-  "author": "Jonathan <SkinnnyJay@users.noreply.github.com>",
+  "author": "Jonathan (https://github.com/SkinnnyJay)",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/SkinnnyJay/alexandria.git",
@@ -31,9 +31,6 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@alexandria/application": "workspace:*",
-    "@alexandria/contracts": "workspace:*",
-    "@alexandria/domain": "workspace:*",
     "@alexandria/errors": "workspace:*",
     "@alexandria/observability": "workspace:*"
   },

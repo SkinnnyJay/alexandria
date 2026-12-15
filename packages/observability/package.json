@@ -4,7 +4,7 @@
   "private": true,
   "description": "Structured logging (pino), audit events, operational metrics, and request tracing.",
   "license": "MIT",
-  "author": "Jonathan <SkinnnyJay@users.noreply.github.com>",
+  "author": "Jonathan (https://github.com/SkinnnyJay)",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/SkinnnyJay/alexandria.git",
@@ -31,9 +31,6 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@alexandria/contracts": "workspace:*",
-    "@alexandria/domain": "workspace:*",
-    "@alexandria/errors": "workspace:*",
     "pino": "^10.3.1"
   },
   "devDependencies": {

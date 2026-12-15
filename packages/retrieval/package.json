@@ -4,7 +4,7 @@
   "private": true,
   "description": "Hybrid search, query planning, context assembly with citations, and answer generation.",
   "license": "MIT",
-  "author": "Jonathan <SkinnnyJay@users.noreply.github.com>",
+  "author": "Jonathan (https://github.com/SkinnnyJay)",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/SkinnnyJay/alexandria.git",

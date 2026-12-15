@@ -4,7 +4,7 @@
   "private": true,
   "description": "Knowledge operating system for AI agents",
   "license": "MIT",
-  "author": "Jonathan <SkinnnyJay@users.noreply.github.com>",
+  "author": "Jonathan (https://github.com/SkinnnyJay)",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/SkinnnyJay/alexandria.git"
@@ -39,9 +39,6 @@
     "format:check": "prettier --check \"**/*.{ts,tsx,mjs,cjs,js,json,md,yaml,yml}\"",
     "verify": "pnpm run typecheck && pnpm run lint && pnpm run lint:root && pnpm run format:check && pnpm test && pnpm run test:scripts && pnpm run check-deps",
     "stress": "pnpm run build && node examples/stress/run.mjs",
-    "trains:gather": "node examples/trains/gather.mjs",
-    "trains:run": "node examples/trains/run.mjs",
-    "trains:recall": "node examples/trains/recall.mjs",
     "lint:root": "eslint examples scripts *.mjs --max-warnings=0"
   },
   "devDependencies": {
@@ -54,9 +51,7 @@
     "prettier": "3.9.6",
     "turbo": "^2",
     "typescript": "^5",
-    "ulidx": "^2.4.1",
-    "vitest": "^3",
-    "yaml": "^2.9.0"
+    "vitest": "^3"
   },
   "packageManager": "pnpm@10.13.1",
   "engines": {

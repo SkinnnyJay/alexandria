@@ -4,7 +4,7 @@
   "private": true,
   "description": "Approval policy rules (capability grants deferred to worker tier).",
   "license": "MIT",
-  "author": "Jonathan <SkinnnyJay@users.noreply.github.com>",
+  "author": "Jonathan (https://github.com/SkinnnyJay)",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/SkinnnyJay/alexandria.git",
