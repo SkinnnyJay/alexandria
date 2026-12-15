@@ -1,17 +1,10 @@
-# Alexandria Documentation
+# Alexandria documentation
 
-## Architecture decisions
+- [CLI reference](cli.md)
+- [Transports](transports.md): MCP, HTTP API, WebSocket, TUI, LLM providers
+- [Architecture](architecture.md): layers, policy levels, repository layout
+- [Decision records](adr/README.md)
+- [Dependency licences](licensing.md)
 
-[`adr/`](adr/) — one file per architectural decision, with an index table of every
-record and its status.
-
-## Cutover guide
-
-[`cutover.md`](cutover.md) — migrating from the predecessor vaults (wiki-llm,
-alexander-llm) onto Alexandria.
-
-## Elsewhere in the repo
-
-- [README](../README.md) — what Alexandria is, install, and quickstart
-- [CONTRIBUTING](../CONTRIBUTING.md) — development setup, verification gates, PR flow
-- [SECURITY](../SECURITY.md) — supported versions and vulnerability reporting
+Also see the [README](../README.md), [CONTRIBUTING](../CONTRIBUTING.md), [SECURITY](../SECURITY.md)
+and the [examples](../examples/getting-started/README.md).

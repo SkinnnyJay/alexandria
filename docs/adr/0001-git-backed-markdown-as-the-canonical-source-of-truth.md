@@ -7,7 +7,7 @@
 
 ### Context
 
-Both predecessor repositories (wiki-llm and alexander-llm) stored knowledge in files on disk but had inconsistent formats and no versioning guarantees. We need a durable, auditable, and human-readable knowledge store.
+Two earlier prototypes stored knowledge in files on disk but had inconsistent formats and no versioning guarantees. We need a durable, auditable, and human-readable knowledge store.
 
 ### Decision
 

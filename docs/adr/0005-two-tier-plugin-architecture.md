@@ -2,7 +2,7 @@
 
 [Back to index](README.md)
 
-**Status:** Accepted (worker tier reserved — Sprint E1 docs)  
+**Status:** Accepted (worker tier reserved)  
 **Date:** 2026-07-29  
 **Updated:** 2026-07-31
 
@@ -41,6 +41,6 @@ Per-plugin config comes from `pluginConfig.<id>` in `alexandria.yaml` and reache
 
 ### Consequences
 
-- Source adapters and workflows are pluggable in-process after Sprint B1
-- Worker isolation remains a documented non-goal for A–D / E1
+- Source adapters and workflows are pluggable in-process now
+- Worker isolation is a documented non-goal for now
 - `pluginsStrict: true` fails bootstrap on any plugin load error

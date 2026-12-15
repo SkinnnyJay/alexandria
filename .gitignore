@@ -28,3 +28,8 @@ alexandria.yml
 # can still be committed deliberately.
 .claude/*
 !.claude/settings.json
+.codex/
+.cursor/
+.superpowers/
+.forked/
+.worktrees/

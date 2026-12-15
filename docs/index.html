@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alexandria: a Git-backed knowledge base for AI agents</title>
+<meta name="description" content="A Git-backed knowledge base that AI agents can read, and can change only through a reviewable patch.">
+<style>
+:root{color-scheme:light dark;--fg:#1c1e21;--bg:#fff;--muted:#555b63;--code:#f4f5f7;--link:#0b5cad;--line:#d8dbe0}
+@media (prefers-color-scheme:dark){:root{--fg:#e6e7e9;--bg:#121417;--muted:#a7adb5;--code:#1d2127;--link:#7ab8ff;--line:#30353c}}
+body{margin:0;font:16px/1.6 system-ui,sans-serif;color:var(--fg);background:var(--bg)}
+main{max-width:46rem;margin:0 auto;padding:2rem 1rem 4rem}
+h1{margin-bottom:.25rem}h2{margin-top:2.25rem;border-bottom:1px solid var(--line);padding-bottom:.25rem}
+a{color:var(--link)}.lead{color:var(--muted);font-size:1.15rem}
+pre{background:var(--code);padding:1rem;overflow-x:auto;border-radius:6px}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em}
+table{border-collapse:collapse;width:100%}td,th{border:1px solid var(--line);padding:.4rem .6rem;text-align:left}
+</style>
+</head>
+<body>
+<main>
+<h1>Alexandria</h1>
+<p class="lead">A Git-backed knowledge base that AI agents can read, and can change only through a reviewable patch.</p>
+<p><a href="https://github.com/SkinnnyJay/alexandria">View on GitHub</a></p>
+
+<h2>What it is</h2>
+<ul>
+<li>Markdown in Git is the source of truth. SQLite holds a rebuildable search index and the approval history.</li>
+<li>Intake produces a patch. It becomes a Git commit after approval (human by default, or by policy).</li>
+<li>Offline by default: no network, Docker, API keys or LLM spend unless you turn them on.</li>
+<li>CLI, MCP, HTTP API, TUI and WebSocket share one set of use cases.</li>
+<li>Early stage: build it from source. Nothing is published to npm, and plugins run unsandboxed.</li>
+</ul>
+
+<h2>Setup</h2>
+<p>Needs Node 22.6 or newer, pnpm 10 and Git. A C++ build toolchain may be needed for <code>better-sqlite3</code>.</p>
+<pre><code>git clone https://github.com/SkinnnyJay/alexandria.git
+cd alexandria
+pnpm install
+pnpm run build</code></pre>
+
+<h2>Commands</h2>
+<table>
+<tr><th>Command</th><th>What it does</th></tr>
+<tr><td><code>pnpm run build</code></td><td>Build every package</td></tr>
+<tr><td><code>pnpm test</code></td><td>Run the test suites</td></tr>
+<tr><td><code>pnpm run verify</code></td><td>Typecheck, lint, format, tests, boundary checks</td></tr>
+<tr><td><code>pnpm run example:verify</code></td><td>End-to-end demo against a temporary vault</td></tr>
+<tr><td><code>pnpm run stress</code></td><td>Load and concurrency demo against a temporary vault</td></tr>
+</table>
+
+<h2>Example</h2>
+<pre><code>alex() { node apps/cli/dist/index.js --vault /tmp/alexandria-demo "$@"; }
+
+node apps/cli/dist/index.js vault:init /tmp/alexandria-demo
+alex intake examples/getting-started/source.txt
+alex patch:list
+alex patch:show &lt;kp_id&gt;
+alex patch:approve &lt;kp_id&gt;
+alex search "Git-backed knowledge"</code></pre>
+
+<h2>Links</h2>
+<ul>
+<li><a href="https://github.com/SkinnnyJay/alexandria/blob/main/docs/cli.md">CLI reference</a></li>
+<li><a href="https://github.com/SkinnnyJay/alexandria/blob/main/docs/transports.md">Transports</a></li>
+<li><a href="https://github.com/SkinnnyJay/alexandria/blob/main/docs/architecture.md">Architecture</a></li>
+<li><a href="https://github.com/SkinnnyJay/alexandria/blob/main/CONTRIBUTING.md">Contributing</a></li>
+<li><a href="https://github.com/SkinnnyJay/alexandria/blob/main/SECURITY.md">Security</a></li>
+<li><a href="https://github.com/SkinnnyJay/alexandria/blob/main/LICENSE">License (MIT)</a></li>
+</ul>
+</main>
+</body>
+</html>

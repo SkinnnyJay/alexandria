@@ -74,4 +74,6 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 
 - `search.embeddingProvider: openai` requires `OPENAI_API_KEY` independently of `llm.enabled`.
 
-See `alexandria.example.yaml`, `README.md`, and [`docs/adr/`](docs/adr/README.md).
+See [`alexandria.example.yaml`](alexandria.example.yaml), [`docs/`](docs/README.md), and
+[`docs/adr/`](docs/adr/README.md). Participation is covered by the
+[Code of Conduct](CODE_OF_CONDUCT.md).

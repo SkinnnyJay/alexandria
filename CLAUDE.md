@@ -66,9 +66,3 @@ pnpm run check-deps
 pnpm run lint
 pnpm run build
 ```
-
-## Notes
-
-Migration sources are two predecessor projects (wiki-llm, alexander-llm) that are not public.
-The migrators in `scripts/migrate-*.js` only read Markdown + YAML frontmatter from a directory you
-point them at — see `docs/cutover.md` for the expected vault layout and the `--source` flag.

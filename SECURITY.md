@@ -6,7 +6,9 @@
 
 Report privately through
 [GitHub Security Advisories](https://github.com/SkinnnyJay/alexandria/security/advisories/new).
-If that is unavailable to you, email the maintainer listed in the root `package.json`.
+If that is unavailable to you, contact the maintainer through their
+[GitHub profile](https://github.com/SkinnnyJay) and ask for a private channel. Do not include
+details in that first message.
 
 Please include: the version or commit, the transport involved (CLI / MCP / HTTP API / TUI / WS), the
 `policyLevel` in effect, and a minimal reproduction. We aim to acknowledge within 72 hours.
