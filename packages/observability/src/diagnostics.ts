@@ -1,9 +1,9 @@
 /**
  * Resource diagnostics for operations that take longer than they should.
  *
- * Silent by default and silent in the normal case: a probe costs two
- * `resourceUsage()` reads and logs nothing unless the operation crosses a
- * threshold. When it does cross, the record is meant to answer one question —
+ * Silent by default and silent in the normal case: a probe reads
+ * `resourceUsage()` once at the start and logs nothing unless the operation
+ * crosses a threshold. When it does cross, the record is meant to answer one question —
  * *why* was this slow — without anyone having to reproduce it under a
  * profiler.
  *
@@ -15,9 +15,7 @@
  * - `cpu.percent` low — waiting. On a lock, on I/O, or on a child process.
  * - `contention.involuntary` high, or `cpu.loadAvg1` well above `cpu.cores` —
  *   descheduled by the OS because something else wanted the CPU. The slowness
- *   is not ours. This is not hypothetical: the first real use of this probe
- *   found load average 34 on an 8-core machine, caused entirely by unrelated
- *   projects, and invalidated a throughput run that looked like a regression.
+ *   is not ours.
  * - `eventLoop.maxDelayMs` far above `durationMs / 100` — something blocked
  *   the loop synchronously.
  * - `memory.majorPageFaults` non-zero — paging from disk, i.e. memory
@@ -65,7 +63,7 @@ export interface DiagnosticsSettings {
  * Read settings from the environment.
  *
  * On by default. It reports nothing until an operation is slow, so the cost of
- * leaving it on is two counter reads per operation, and the cost of leaving it
+ * leaving it on is one counter read per fast operation, and the cost of leaving it
  * off is that the one run you needed to explain is the run without data.
  */
 export function diagnosticsSettings(

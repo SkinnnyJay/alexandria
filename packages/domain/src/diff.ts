@@ -3,7 +3,7 @@
  *
  * `KnowledgePatch.diff` is the only thing a reviewer can look at before
  * approving a patch, so it has to hold something real. This is a plain
- * Myers-style LCS over lines with fixed context — enough to review a Markdown
+ * LCS over lines with fixed context — enough to review a Markdown
  * page, and not worth a dependency.
  *
  * @packageDocumentation

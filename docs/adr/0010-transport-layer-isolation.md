@@ -48,7 +48,7 @@ Two rows cover more than one capability. `search` is plain hits on all five tran
 `list patches` is `patch:list --state` on the CLI, `alexandria/review-status` (staged only) on MCP,
 and `GET /patches?state=` on the API.
 
-**TUI and WS are intentionally read-oriented** (search + answer) until a later sprint expands them. Expanding either requires the same use cases as CLI/MCP (`intakeSource`, `approveAndCommit`, `rejectPatch`, …) — never a transport-local approve path.
+**TUI and WS are intentionally read-oriented** (search + answer). Expanding either requires the same use cases as CLI/MCP (`intakeSource`, `approveAndCommit`, `rejectPatch`, …) — never a transport-local approve path.
 
 Shared helpers that must stay out of transports: `inferSourceKind`, `approveAndCommit`, `createSearchPort` (retrieval).
 

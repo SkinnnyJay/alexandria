@@ -28,7 +28,7 @@ The loader **rejects** `tier: worker` with a clear error until a future worker r
 | `network` / `process:docker`         | Gated by `policyLevel`      | Same + explicit grant       |
 | Filesystem                           | Path-contained entry only   | Capability broker + timeout |
 
-#### Worker isolation requirements (future — not in E1)
+#### Worker isolation requirements (future — not implemented)
 
 - Message protocol between host and worker
 - Capability broker (deny by default)

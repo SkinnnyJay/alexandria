@@ -16,5 +16,5 @@ Zod v4 is the single validation library. All external boundaries (file I/O, HTTP
 ### Consequences
 
 - `exactOptionalPropertyTypes: true` is enforced; no silent `undefined` pollution
-- Zod v4 changed `default()` to require full output values — verified in Phase 2
+- Zod v4 changed `default()` to require full output values
 - Every schema addition requires adding a Zod definition first

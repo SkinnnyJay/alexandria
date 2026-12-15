@@ -150,7 +150,6 @@ export interface SearchPort {
   rebuildIndex(): Promise<Result<{ indexed: number }>>;
 }
 
-/** Deterministic or API-backed text embeddings for hybrid vector search. */
 /**
  * A batch of vectors plus what the provider charged for them.
  *
@@ -163,6 +162,7 @@ export interface EmbeddingBatch {
   tokens?: number;
 }
 
+/** Deterministic or API-backed text embeddings for hybrid vector search. */
 export interface EmbeddingPort {
   embed(texts: string[]): Promise<Result<EmbeddingBatch>>;
   readonly dimensions: number;
