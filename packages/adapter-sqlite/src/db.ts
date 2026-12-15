@@ -15,7 +15,7 @@ export function openDb(dbPath: string): DB {
   const db = new Database(dbPath);
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
-  // SQLite is a rebuildable read model, so NORMAL under WAL is an acceptable trade.
+  // NORMAL can lose the last commits on power loss, including history that Git cannot rebuild.
   db.pragma("synchronous = NORMAL");
   return db;
 }

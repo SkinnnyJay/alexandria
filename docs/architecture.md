@@ -30,7 +30,10 @@ flowchart TD
     RT --> AD
 ```
 
-Git is the source of truth; SQLite is derived and can be rebuilt with `index:rebuild`.
+Git is the source of truth for knowledge. If the SQLite file is lost, `index:rebuild` rebuilds the
+page and search indexes from the vault. The operational history (sessions, patches, decisions and
+source revisions) lives only in SQLite and does not come back, so back up `.alexandria/db.sqlite` if
+you need it. See [ADR-0001](adr/0001-git-backed-markdown-as-the-canonical-source-of-truth.md).
 
 ## Policy matrix
 
