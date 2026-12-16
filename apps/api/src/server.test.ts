@@ -116,6 +116,7 @@ describe("HTTP API", () => {
       JSON.stringify({ dryRun: "true" }),
       JSON.stringify({ dryRun: 1 }),
       "null",
+      JSON.stringify([{ dryRun: true }]),
       '{"dryRun": true,}',
     ];
     for (const body of bodies) {

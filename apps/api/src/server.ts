@@ -495,6 +495,7 @@ export function createApp(
     if (
       typeof parsed !== "object" ||
       parsed === null ||
+      Array.isArray(parsed) ||
       ("dryRun" in parsed && typeof parsed.dryRun !== "boolean")
     ) {
       return c.json(
