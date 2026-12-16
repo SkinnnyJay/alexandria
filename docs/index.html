@@ -29,7 +29,7 @@ table{border-collapse:collapse;width:100%}td,th{border:1px solid var(--line);pad
 <li>Intake produces a patch. It becomes a Git commit after approval (human by default, or by policy).</li>
 <li>Offline by default: no network, Docker, API keys or LLM spend unless you turn them on.</li>
 <li>CLI, MCP, HTTP API, TUI and WebSocket share one set of use cases.</li>
-<li>Early stage: build it from source. Nothing is published to npm, and plugins run unsandboxed.</li>
+<li>Early stage: see <a href="#limitations">Limitations</a>.</li>
 </ul>
 
 <h2>Setup</h2>
@@ -58,6 +58,14 @@ alex patch:list
 alex patch:show &lt;kp_id&gt;
 alex patch:approve &lt;kp_id&gt;
 alex search "Git-backed knowledge"</code></pre>
+
+<h2 id="limitations">Limitations</h2>
+<ul>
+<li>Build it from source. Nothing is published to npm.</li>
+<li>Plugins run in-process with full host privileges; see <a href="https://github.com/SkinnnyJay/alexandria/blob/main/SECURITY.md">SECURITY.md</a>.</li>
+<li>The TUI and WebSocket transports are read-oriented, and not every command is on every transport. The parity matrix in <a href="https://github.com/SkinnnyJay/alexandria/blob/main/docs/adr/README.md">ADR-010</a> lists the gaps.</li>
+<li>There is no hosted service or web UI.</li>
+</ul>
 
 <h2>Links</h2>
 <ul>
