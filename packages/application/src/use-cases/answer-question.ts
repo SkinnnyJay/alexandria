@@ -9,11 +9,15 @@
 import type { Result } from "@alexandria/errors";
 import { ok, err, appError, ErrorCode } from "@alexandria/errors";
 import type { AssembledContext, RetrievalQuery } from "@alexandria/contracts";
+import { DEFAULT_LLM_TEMPERATURE } from "@alexandria/contracts";
 import {
   DEFAULT_SEARCH_TOP_K,
   DEFAULT_VECTOR_WEIGHT,
 } from "@alexandria/domain";
 import type { SearchPort, LlmPort } from "../ports.js";
+
+const EXTRACTIVE_ANSWER_CHARS = 500;
+const ANSWER_MAX_TOKENS = 1_024;
 
 export interface AnswerBundle {
   question: string;
@@ -42,8 +46,58 @@ export interface AnswerQuestionOptions {
 function extractiveAnswer(context: AssembledContext): string {
   const top = context.chunks[0];
   return top
-    ? top.content.slice(0, 500)
+    ? top.content.slice(0, EXTRACTIVE_ANSWER_CHARS)
     : "No relevant knowledge found in the vault.";
+}
+
+function buildQuery(
+  query: string,
+  overrides: Partial<RetrievalQuery>,
+): RetrievalQuery {
+  return {
+    query,
+    topK: overrides.topK ?? DEFAULT_SEARCH_TOP_K,
+    vectorWeight: overrides.vectorWeight ?? DEFAULT_VECTOR_WEIGHT,
+    minScore: overrides.minScore ?? 0,
+    ...(overrides.tags !== undefined ? { tags: overrides.tags } : {}),
+    ...(overrides.kinds !== undefined ? { kinds: overrides.kinds } : {}),
+  };
+}
+
+type LlmAttempt = { answer: string } | { fallbackReason: string };
+
+async function askModel(
+  llm: LlmPort,
+  model: string,
+  question: string,
+  context: AssembledContext,
+): Promise<LlmAttempt> {
+  const result = await llm.complete({
+    model,
+    messages: [
+      {
+        role: "system",
+        content:
+          "Answer using only the provided context. Cite sources as [1], [2], etc. " +
+          "If the context is insufficient, say so briefly.",
+      },
+      {
+        role: "user",
+        content: `Question: ${question}\n\nContext:\n${context.contextText}\n\nCitations:\n${context.citationFooter}`,
+      },
+    ],
+    maxTokens: ANSWER_MAX_TOKENS,
+    temperature: DEFAULT_LLM_TEMPERATURE,
+  });
+  if (!result.ok) {
+    return {
+      fallbackReason: `${result.error.code}: ${result.error.message}`,
+    };
+  }
+  const answer = result.value.content.trim();
+  return answer.length > 0
+    ? { answer }
+    : { fallbackReason: "the model returned an empty completion" };
 }
 
 export async function answerQuestion(
@@ -59,81 +113,45 @@ export async function answerQuestion(
     );
   }
 
-  const assembled = await ports.search.searchAndAssemble({
-    query: trimmed,
-    topK: queryOverrides.topK ?? DEFAULT_SEARCH_TOP_K,
-    vectorWeight: queryOverrides.vectorWeight ?? DEFAULT_VECTOR_WEIGHT,
-    minScore: queryOverrides.minScore ?? 0,
-    ...(queryOverrides.tags !== undefined ? { tags: queryOverrides.tags } : {}),
-    ...(queryOverrides.kinds !== undefined
-      ? { kinds: queryOverrides.kinds }
-      : {}),
-  });
+  const assembled = await ports.search.searchAndAssemble(
+    buildQuery(trimmed, queryOverrides),
+  );
   if (!assembled.ok) return assembled;
 
   const context = assembled.value;
   const citations = context.chunks.map(
     (c, i) => `[${i + 1}] ${c.title} (${c.vaultPath})`,
   );
+  const bundle = { question: trimmed, context, citations };
+  const extractive = {
+    ...bundle,
+    answer: extractiveAnswer(context),
+    mode: "extractive" as const,
+  };
 
-  const useLlm =
-    ports.llm !== undefined &&
-    options.extractiveOnly !== true &&
-    context.chunks.length > 0;
-
-  let fallbackReason: string | undefined;
-
-  if (useLlm && ports.llm !== undefined) {
-    if (options.model === undefined || options.model.trim().length === 0) {
-      return err(
-        appError(
-          ErrorCode.enum.INTERNAL_ERROR,
-          "LLM answer requires options.model from config (no hardcoded default)",
-        ),
-      );
-    }
-    const model = options.model;
-    const llmResult = await ports.llm.complete({
-      model,
-      messages: [
-        {
-          role: "system",
-          content:
-            "Answer using only the provided context. Cite sources as [1], [2], etc. " +
-            "If the context is insufficient, say so briefly.",
-        },
-        {
-          role: "user",
-          content: `Question: ${trimmed}\n\nContext:\n${context.contextText}\n\nCitations:\n${context.citationFooter}`,
-        },
-      ],
-      maxTokens: 1024,
-      temperature: 0.2,
-    });
-
-    if (llmResult.ok && llmResult.value.content.trim().length > 0) {
-      return ok({
-        question: trimmed,
-        context,
-        answer: llmResult.value.content.trim(),
-        citations,
-        mode: "llm",
-      });
-    }
-
-    fallbackReason = llmResult.ok
-      ? "the model returned an empty completion"
-      : `${llmResult.error.code}: ${llmResult.error.message}`;
+  const { llm } = ports;
+  if (
+    llm === undefined ||
+    options.extractiveOnly === true ||
+    context.chunks.length === 0
+  ) {
+    return ok(extractive);
+  }
+  const { model } = options;
+  if (model === undefined || model.trim().length === 0) {
+    return err(
+      appError(
+        ErrorCode.enum.INTERNAL_ERROR,
+        "LLM answer requires options.model from config (no hardcoded default)",
+      ),
+    );
   }
 
-  return ok({
-    question: trimmed,
-    context,
-    answer: extractiveAnswer(context),
-    citations,
-    mode: "extractive",
-    ...(fallbackReason !== undefined ? { fallbackReason } : {}),
-  });
+  const attempt = await askModel(llm, model, trimmed, context);
+  if ("answer" in attempt) {
+    return ok({ ...bundle, answer: attempt.answer, mode: "llm" });
+  }
+  return ok({ ...extractive, fallbackReason: attempt.fallbackReason });
 }
 
 export interface VerifyAnswerResult {
@@ -143,6 +161,10 @@ export interface VerifyAnswerResult {
 }
 
 const CITATION_COVERAGE_THRESHOLD = 0.5;
+/** Shorter fragments are not treated as claims. */
+const MIN_SENTENCE_CHARS = 20;
+const MIN_TOKEN_CHARS = 4;
+const TOKENS_PER_SENTENCE = 6;
 
 /**
  * Lightweight citation coverage check — does not call an LLM.
@@ -154,7 +176,7 @@ export async function verifyAnswer(
   const sentences = answer
     .split(/[.!?]+/)
     .map((s) => s.trim())
-    .filter((s) => s.length > 20);
+    .filter((s) => s.length > MIN_SENTENCE_CHARS);
 
   if (sentences.length === 0) {
     return ok({
@@ -172,8 +194,8 @@ export async function verifyAnswer(
     const tokens = sentence
       .toLowerCase()
       .split(/\s+/)
-      .filter((t) => t.length > 4)
-      .slice(0, 6);
+      .filter((t) => t.length > MIN_TOKEN_CHARS)
+      .slice(0, TOKENS_PER_SENTENCE);
     const hit = tokens.length > 0 && tokens.every((t) => corpus.includes(t));
     if (hit) supportedCount += 1;
     else unsupported.push(sentence);

@@ -12,9 +12,9 @@
  */
 import type { Result } from "@alexandria/errors";
 import { err, appError, ok, ErrorCode } from "@alexandria/errors";
-import { StagedPatchSchema } from "@alexandria/contracts";
+import { PatchOp, StagedPatchSchema } from "@alexandria/contracts";
 import type { PageId, PatchId } from "@alexandria/domain";
-import { VaultPath } from "@alexandria/domain";
+import { KnowledgeState, VaultPath } from "@alexandria/domain";
 import type {
   PatchStorePort,
   KnowledgeWriterPort,
@@ -38,7 +38,7 @@ export async function commitPatch(
 
   const patch = patchResult.value;
 
-  if (patch.state !== "approved") {
+  if (patch.state !== KnowledgeState.enum.approved) {
     return err(
       appError(
         ErrorCode.enum.PATCH_APPROVAL_REQUIRED,
@@ -63,9 +63,13 @@ export async function commitPatch(
 
   const { commitSha } = commitResult.value;
 
-  const stateUpdate = await ports.patches.updatePatchState(id, "committed", {
-    commitSha,
-  });
+  const stateUpdate = await ports.patches.updatePatchState(
+    id,
+    KnowledgeState.enum.committed,
+    {
+      commitSha,
+    },
+  );
   if (!stateUpdate.ok) {
     // Git already holds the commit, so the error must carry its sha.
     return err(
@@ -100,7 +104,7 @@ async function updateIndexAfterCommit(
   targetPath: string,
   targetPageId: PageId | undefined,
 ): Promise<Result<void>> {
-  if (op === "delete") {
+  if (op === PatchOp.enum.delete) {
     if (targetPageId === undefined) return ok(undefined);
     return ports.search.removeFromIndex(targetPageId);
   }

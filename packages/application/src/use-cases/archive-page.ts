@@ -9,7 +9,7 @@
 import type { Result } from "@alexandria/errors";
 import { err, appError, ErrorCode } from "@alexandria/errors";
 import type { KnowledgePatch } from "@alexandria/contracts";
-import { KnowledgePatchSchema } from "@alexandria/contracts";
+import { KnowledgePatchSchema, PatchOp } from "@alexandria/contracts";
 import { newPatchId, VaultPath, hashContent } from "@alexandria/domain";
 import type { KnowledgeVaultPort, PatchStorePort } from "../ports.js";
 
@@ -42,7 +42,7 @@ export async function archivePage(
   const patch = KnowledgePatchSchema.parse({
     id: newPatchId(),
     schemaVersion: 1,
-    op: "delete",
+    op: PatchOp.enum.delete,
     state: "staged",
     phase: "system",
     targetPageId: page.value.id,

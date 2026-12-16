@@ -20,6 +20,7 @@ import type {
 } from "../ports.js";
 import { approvePatch } from "./approve-patch.js";
 import { commitPatch } from "./commit-patch.js";
+import { COMMIT_STATUS } from "./commit-status.js";
 
 export interface ApproveAndCommitPorts {
   patches: PatchStorePort;
@@ -78,7 +79,7 @@ export async function approveAndCommit(
   const decision = approveResult.value;
 
   if (!shouldCommit) {
-    return ok({ decision, commit: { status: "skipped" } });
+    return ok({ decision, commit: { status: COMMIT_STATUS.skipped } });
   }
 
   const commitResult = await commitPatch(id, {
@@ -91,14 +92,14 @@ export async function approveAndCommit(
   if (!commitResult.ok) {
     return ok({
       decision,
-      commit: { status: "failed", error: commitResult.error },
+      commit: { status: COMMIT_STATUS.failed, error: commitResult.error },
     });
   }
 
   return ok({
     decision,
     commit: {
-      status: "committed",
+      status: COMMIT_STATUS.committed,
       commitSha: commitResult.value.commitSha,
       ...(commitResult.value.indexWarning !== undefined
         ? { indexWarning: commitResult.value.indexWarning }

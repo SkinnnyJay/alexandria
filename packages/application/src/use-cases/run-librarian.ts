@@ -6,7 +6,6 @@
 import type { Result } from "@alexandria/errors";
 import { ok } from "@alexandria/errors";
 import type { KnowledgePatch } from "@alexandria/contracts";
-import { VaultPath, hashContent } from "@alexandria/domain";
 import { shouldAutoApprove } from "@alexandria/policy";
 import type { ApprovalPolicy } from "@alexandria/policy";
 import type {
@@ -17,7 +16,9 @@ import type {
   SearchPort,
   DecisionStorePort,
 } from "../ports.js";
-import { approveAndCommit } from "./approve-and-commit.js";
+import { commitByPolicy } from "./auto-commit.js";
+import { COMMIT_STATUS } from "./commit-status.js";
+import { withBaseHash } from "./stamp-base.js";
 
 export interface RunLibrarianPorts {
   vault: KnowledgeVaultPort;
@@ -51,16 +52,73 @@ export interface RunLibrarianResult {
   saveErrors: string[];
 }
 
-async function withBaseHash(
+type PatchOutcome =
+  | { saved: false; error: string }
+  | { saved: true; patch?: KnowledgePatch; error?: string };
+
+async function savePatch(
   patch: KnowledgePatch,
-  vault: KnowledgeVaultPort,
-): Promise<KnowledgePatch> {
-  if (patch.op === "create") return patch;
-  const path = VaultPath.safeParse(patch.targetPath);
-  if (!path.success) return patch;
-  const current = await vault.getRawPage(path.data);
-  if (!current.ok || current.value === undefined) return patch;
-  return { ...patch, baseContentHash: hashContent(current.value) };
+  ports: RunLibrarianPorts,
+  policy: ApprovalPolicy,
+): Promise<PatchOutcome> {
+  const saved = await ports.patches.savePatch(patch);
+  if (!saved.ok) {
+    return { saved: false, error: `${patch.id}: ${saved.error.message}` };
+  }
+
+  const { writer, search, decisions, patches, vault } = ports;
+  if (
+    !shouldAutoApprove(patch.phase, policy) ||
+    writer === undefined ||
+    search === undefined
+  ) {
+    return { saved: true, patch: saved.value };
+  }
+
+  const committed = await commitByPolicy(saved.value, policy, {
+    patches,
+    writer,
+    vault,
+    search,
+    decisions,
+  });
+  if (!committed.ok) {
+    return { saved: true, error: `${patch.id}: ${committed.error.message}` };
+  }
+  const { commit } = committed.value;
+  if (commit.status === COMMIT_STATUS.failed) {
+    return {
+      saved: true,
+      error: `${patch.id}: approved but commit failed: ${commit.error.message}`,
+    };
+  }
+  const reread = await patches.getPatch(saved.value.id);
+  return { saved: true, patch: reread.ok ? reread.value : saved.value };
+}
+
+async function savePatches(
+  patches: KnowledgePatch[],
+  ports: RunLibrarianPorts,
+) {
+  const policy = ports.approvalMode ?? "human";
+  // Stamp before committing anything, or a later patch records an earlier write as its base.
+  const stamped: KnowledgePatch[] = [];
+  for (const patch of patches) {
+    stamped.push(await withBaseHash(patch, ports.vault));
+  }
+
+  let patchesSaved = 0;
+  const savedPatches: KnowledgePatch[] = [];
+  const saveErrors: string[] = [];
+  for (const patch of stamped) {
+    const outcome = await savePatch(patch, ports, policy);
+    if (outcome.saved) patchesSaved++;
+    if (outcome.error !== undefined) saveErrors.push(outcome.error);
+    else if (outcome.saved && outcome.patch !== undefined) {
+      savedPatches.push(outcome.patch);
+    }
+  }
+  return { patchesSaved, patches: savedPatches, saveErrors };
 }
 
 export async function runLibrarian(
@@ -75,79 +133,12 @@ export async function runLibrarian(
 
   const { candidatesFound, patchesGenerated, patches, skipped } =
     runResult.value;
-  const policy = ports.approvalMode ?? "human";
+  const counts = { candidatesFound, patchesGenerated, skipped };
 
   if (options.dryRun) {
-    return ok({
-      candidatesFound,
-      patchesGenerated,
-      patchesSaved: 0,
-      patches,
-      skipped,
-      saveErrors: [],
-    });
-  }
-
-  let patchesSaved = 0;
-  const savedPatches: KnowledgePatch[] = [];
-  const saveErrors: string[] = [];
-
-  const { writer, search, decisions } = ports;
-  const canCommit = writer !== undefined && search !== undefined;
-
-  // Stamp before committing anything, or a later patch records an earlier write as its base.
-  const stamped: KnowledgePatch[] = [];
-  for (const patch of patches) {
-    stamped.push(await withBaseHash(patch, ports.vault));
-  }
-
-  for (const patch of stamped) {
-    const saved = await ports.patches.savePatch(patch);
-    if (!saved.ok) {
-      saveErrors.push(`${patch.id}: ${saved.error.message}`);
-      continue;
-    }
-    patchesSaved++;
-
-    if (!shouldAutoApprove(patch.phase, policy) || !canCommit) {
-      savedPatches.push(saved.value);
-      continue;
-    }
-
-    const committed = await approveAndCommit(
-      saved.value.id,
-      "policy",
-      `auto-approved by approvalMode=${policy}`,
-      {
-        patches: ports.patches,
-        writer,
-        vault: ports.vault,
-        search,
-        ...(decisions !== undefined ? { decisions } : {}),
-      },
-      { policyRule: `approvalMode=${policy}` },
-    );
-    if (!committed.ok) {
-      saveErrors.push(`${patch.id}: ${committed.error.message}`);
-      continue;
-    }
-    if (committed.value.commit.status === "failed") {
-      saveErrors.push(
-        `${patch.id}: approved but commit failed: ${committed.value.commit.error.message}`,
-      );
-      continue;
-    }
-    const reread = await ports.patches.getPatch(saved.value.id);
-    savedPatches.push(reread.ok ? reread.value : saved.value);
+    return ok({ ...counts, patchesSaved: 0, patches, saveErrors: [] });
   }
 
   // Partial failure is reported: some patches may already be in Git.
-  return ok({
-    candidatesFound,
-    patchesGenerated,
-    patchesSaved,
-    patches: savedPatches,
-    skipped,
-    saveErrors,
-  });
+  return ok({ ...counts, ...(await savePatches(patches, ports)) });
 }

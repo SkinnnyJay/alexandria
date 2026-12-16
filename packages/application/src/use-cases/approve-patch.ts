@@ -5,10 +5,14 @@
  */
 import type { Result } from "@alexandria/errors";
 import { ok, err, appError, ErrorCode } from "@alexandria/errors";
-import type { Decision } from "@alexandria/contracts";
+import type { Decision, KnowledgePatch } from "@alexandria/contracts";
 import { DecisionSchema } from "@alexandria/contracts";
 import type { PatchId, SessionId } from "@alexandria/domain";
-import { newDecisionId } from "@alexandria/domain";
+import {
+  ApprovalOutcome,
+  KnowledgeState,
+  newDecisionId,
+} from "@alexandria/domain";
 import type { PatchStorePort } from "../ports.js";
 
 export interface ApprovalPorts {
@@ -41,6 +45,27 @@ function requireReason(reason: string): Result<string> {
   return ok(trimmed);
 }
 
+async function loadOpenPatch(
+  id: PatchId,
+  patches: PatchStorePort,
+): Promise<Result<KnowledgePatch>> {
+  const patch = await patches.getPatch(id);
+  if (!patch.ok) return patch;
+  const { state } = patch.value;
+  if (
+    state === KnowledgeState.enum.committed ||
+    state === KnowledgeState.enum.rejected
+  ) {
+    return err(
+      appError(
+        ErrorCode.enum.PATCH_INVALID,
+        `Patch ${id} is already in terminal state '${state}'`,
+      ),
+    );
+  }
+  return patch;
+}
+
 export async function approvePatch(
   id: PatchId,
   actor: "human" | "policy",
@@ -51,28 +76,20 @@ export async function approvePatch(
   const checkedReason = requireReason(reason);
   if (!checkedReason.ok) return checkedReason;
 
-  const patchResult = await ports.patches.getPatch(id);
-  if (!patchResult.ok) return patchResult;
+  const patch = await loadOpenPatch(id, ports.patches);
+  if (!patch.ok) return patch;
 
-  const patch = patchResult.value;
-
-  if (patch.state === "committed" || patch.state === "rejected") {
-    return err(
-      appError(
-        ErrorCode.enum.PATCH_INVALID,
-        `Patch ${id} is already in terminal state '${patch.state}'`,
-      ),
-    );
-  }
-
-  const updated = await ports.patches.updatePatchState(id, "approved");
+  const updated = await ports.patches.updatePatchState(
+    id,
+    KnowledgeState.enum.approved,
+  );
   if (!updated.ok) return updated;
 
   const decision = DecisionSchema.parse({
     id: newDecisionId(),
     schemaVersion: 1,
     patchId: id,
-    outcome: "approved",
+    outcome: ApprovalOutcome.enum.approved,
     actor,
     reason: checkedReason.value,
     decidedAt: new Date().toISOString(),
@@ -102,31 +119,23 @@ export async function rejectPatch(
   const checkedReason = requireReason(reason);
   if (!checkedReason.ok) return checkedReason;
 
-  const patchResult = await ports.patches.getPatch(id);
-  if (!patchResult.ok) return patchResult;
+  const patch = await loadOpenPatch(id, ports.patches);
+  if (!patch.ok) return patch;
 
-  if (
-    patchResult.value.state === "committed" ||
-    patchResult.value.state === "rejected"
-  ) {
-    return err(
-      appError(
-        ErrorCode.enum.PATCH_INVALID,
-        `Patch ${id} is already in terminal state '${patchResult.value.state}'`,
-      ),
-    );
-  }
-
-  const updated = await ports.patches.updatePatchState(id, "rejected", {
-    rejectionReason: checkedReason.value,
-  });
+  const updated = await ports.patches.updatePatchState(
+    id,
+    KnowledgeState.enum.rejected,
+    {
+      rejectionReason: checkedReason.value,
+    },
+  );
   if (!updated.ok) return updated;
 
   const decision = DecisionSchema.parse({
     id: newDecisionId(),
     schemaVersion: 1,
     patchId: id,
-    outcome: "rejected",
+    outcome: ApprovalOutcome.enum.rejected,
     actor,
     reason: checkedReason.value,
     decidedAt: new Date().toISOString(),

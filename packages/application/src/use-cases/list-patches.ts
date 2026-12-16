@@ -5,6 +5,7 @@
  */
 import type { Result } from "@alexandria/errors";
 import type { KnowledgePatch } from "@alexandria/contracts";
+import { PatchOp } from "@alexandria/contracts";
 import type { KnowledgeState } from "@alexandria/domain";
 import { err, ok, appError, ErrorCode } from "@alexandria/errors";
 import type { PatchId } from "@alexandria/domain";
@@ -68,7 +69,8 @@ export async function reviewPatch(
   if (!current.ok) return current;
 
   const before = current.value ?? "";
-  const after = patch.value.op === "delete" ? "" : patch.value.proposedContent;
+  const after =
+    patch.value.op === PatchOp.enum.delete ? "" : patch.value.proposedContent;
 
   return ok({
     patch: patch.value,
