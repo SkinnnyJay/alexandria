@@ -3,6 +3,7 @@
  *
  * @packageDocumentation
  */
+import { ENCODING } from "../encoding.js";
 import { readFile, realpath } from "node:fs/promises";
 import { resolve, relative, sep, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -130,12 +131,12 @@ export class FileAdapter implements SourceAdapter {
     }
 
     const rawText = raw
-      .toString("utf-8")
+      .toString(ENCODING)
       .replace(/\r\n?/g, "\n")
       .replace(/[ \t]+$/gm, "")
       .trim();
     const contentHash = computeContentHash(rawText);
-    const byteSize = Buffer.byteLength(rawText, "utf-8");
+    const byteSize = Buffer.byteLength(rawText, ENCODING);
 
     const revision: SourceRevision = {
       id: newSourceRevisionId(),

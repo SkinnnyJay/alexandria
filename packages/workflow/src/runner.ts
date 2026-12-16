@@ -5,6 +5,7 @@
  */
 import type { SessionId } from "@alexandria/domain";
 import type { WorkflowRun, WorkflowStep } from "@alexandria/contracts";
+import { StepStatus } from "@alexandria/contracts";
 import type { Result } from "@alexandria/errors";
 import { err, ok, appError, ErrorCode } from "@alexandria/errors";
 import type { StepDefinition, StepResult } from "./step.js";
@@ -31,6 +32,131 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+interface Attempt {
+  run: WorkflowRun;
+  name: string;
+  input: unknown;
+  attempt: number;
+  maxAttempts: number;
+  startedAt: string;
+  finishedAt: string;
+}
+
+/** Records a failed attempt; returns true when no retries remain. */
+function recordFailure(attempt: Attempt, error: string): boolean {
+  const { run, ...step } = attempt;
+  const exhausted = step.attempt >= step.maxAttempts;
+  appendStep(run, {
+    ...step,
+    status: exhausted ? StepStatus.enum.failed : StepStatus.enum.retrying,
+    error,
+    tokensUsed: 0,
+    costUsd: 0,
+  });
+  return exhausted;
+}
+
+interface Usage {
+  inputTokens?: number;
+  outputTokens?: number;
+  estimatedCostUsd?: number;
+}
+
+/** Charges any usage the step output reports to the context and the run. */
+function chargeUsage(
+  output: unknown,
+  ctx: WorkflowContext,
+  run: WorkflowRun,
+): { tokensUsed: number; costUsd: number } {
+  const usage =
+    output !== null && typeof output === "object" && "usage" in output
+      ? (output as { usage?: Usage }).usage
+      : undefined;
+  if (!usage) return { tokensUsed: 0, costUsd: 0 };
+  const tokensUsed = (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0);
+  const costUsd = usage.estimatedCostUsd ?? 0;
+  ctx.spentUsd += costUsd;
+  run.totalCostUsd += costUsd;
+  run.totalTokensUsed += tokensUsed;
+  return { tokensUsed, costUsd };
+}
+
+function budgetExceeded(
+  ctx: WorkflowContext,
+  run: WorkflowRun,
+): Result<never> | undefined {
+  if (run.budgetUsd <= 0 || ctx.spentUsd < run.budgetUsd) return undefined;
+  return err(
+    appError(
+      ErrorCode.enum.WORKFLOW_BUDGET_EXCEEDED,
+      `Budget of $${run.budgetUsd} exceeded (spent $${ctx.spentUsd})`,
+    ),
+  );
+}
+
+type Executed<TOut> =
+  { threw: false; result: Result<TOut> } | { threw: true; message: string };
+
+async function execute<TCtx, TIn, TOut>(
+  step: StepDefinition<TCtx, TIn, TOut>,
+  ctx: TCtx & WorkflowContext,
+  input: TIn,
+  attempt: number,
+): Promise<Executed<TOut>> {
+  try {
+    return { threw: false, result: await step.run(ctx, input) };
+  } catch (thrown) {
+    const message = thrown instanceof Error ? thrown.message : String(thrown);
+    ctx.logger.error({ step: step.name, attempt, err: thrown }, "Step threw");
+    return { threw: true, message };
+  }
+}
+
+function succeed<TOut>(
+  record: Attempt,
+  ctx: WorkflowContext,
+  output: TOut,
+  durationMs: number,
+): Result<StepResult<TOut>> {
+  const { run, ...step } = record;
+  const { tokensUsed, costUsd } = chargeUsage(output, ctx, run);
+  appendStep(run, {
+    ...step,
+    status: StepStatus.enum.succeeded,
+    output,
+    tokensUsed,
+    costUsd,
+  });
+  return ok({
+    stepName: step.name,
+    attempt: step.attempt,
+    output,
+    tokensUsed,
+    costUsd,
+    durationMs,
+  });
+}
+
+/** Records the failure and returns the final result, or undefined to retry. */
+function fail<TOut>(
+  record: Attempt,
+  ctx: WorkflowContext,
+  executed: Executed<TOut>,
+): Result<never> | undefined {
+  if (executed.threw) {
+    return recordFailure(record, executed.message)
+      ? err(appError(ErrorCode.enum.WORKFLOW_STEP_FAILED, executed.message))
+      : undefined;
+  }
+  if (executed.result.ok) return undefined;
+  const { error } = executed.result;
+  ctx.logger.warn(
+    { step: record.name, attempt: record.attempt, error },
+    "Step returned error",
+  );
+  return recordFailure(record, error.message) ? err(error) : undefined;
+}
+
 export async function runStep<TCtx, TIn, TOut>(
   step: StepDefinition<TCtx, TIn, TOut>,
   ctx: TCtx & WorkflowContext,
@@ -39,144 +165,31 @@ export async function runStep<TCtx, TIn, TOut>(
 ): Promise<Result<StepResult<TOut>>> {
   const maxAttempts = step.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
   const retryDelayMs = step.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS;
+  const { name } = step;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    if (run.budgetUsd > 0 && ctx.spentUsd >= run.budgetUsd) {
-      return err(
-        appError(
-          ErrorCode.enum.WORKFLOW_BUDGET_EXCEEDED,
-          `Budget of $${run.budgetUsd} exceeded (spent $${ctx.spentUsd})`,
-        ),
-      );
-    }
+    const overBudget = budgetExceeded(ctx, run);
+    if (overBudget !== undefined) return overBudget;
 
     const startedAt = new Date().toISOString();
     const startMs = Date.now();
-
-    let result: Result<TOut>;
-    try {
-      result = await step.run(ctx, input);
-    } catch (thrown) {
-      const message = thrown instanceof Error ? thrown.message : String(thrown);
-      ctx.logger.error({ step: step.name, attempt, err: thrown }, "Step threw");
-
-      const finishedAt = new Date().toISOString();
-
-      if (attempt >= maxAttempts) {
-        appendStep(run, {
-          name: step.name,
-          status: "failed",
-          input: input as unknown,
-          error: message,
-          tokensUsed: 0,
-          costUsd: 0,
-          startedAt,
-          finishedAt,
-          attempt,
-          maxAttempts,
-        });
-        return err(appError(ErrorCode.enum.WORKFLOW_STEP_FAILED, message));
-      }
-
-      appendStep(run, {
-        name: step.name,
-        status: "retrying",
-        input: input as unknown,
-        error: message,
-        tokensUsed: 0,
-        costUsd: 0,
-        startedAt,
-        finishedAt,
-        attempt,
-        maxAttempts,
-      });
-
-      await sleep(retryDelayMs * 2 ** (attempt - 1));
-      continue;
-    }
-
-    const durationMs = Date.now() - startMs;
-    const finishedAt = new Date().toISOString();
-
-    if (result.ok) {
-      let tokensUsed = 0;
-      let costUsd = 0;
-      const out = result.value as unknown;
-      if (out !== null && typeof out === "object" && "usage" in out) {
-        const usage = (
-          out as {
-            usage?: {
-              inputTokens?: number;
-              outputTokens?: number;
-              estimatedCostUsd?: number;
-            };
-          }
-        ).usage;
-        if (usage) {
-          tokensUsed = (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0);
-          costUsd = usage.estimatedCostUsd ?? 0;
-          ctx.spentUsd += costUsd;
-          run.totalCostUsd += costUsd;
-          run.totalTokensUsed += tokensUsed;
-        }
-      }
-
-      appendStep(run, {
-        name: step.name,
-        status: "succeeded",
-        input: input as unknown,
-        output: result.value as unknown,
-        tokensUsed,
-        costUsd,
-        startedAt,
-        finishedAt,
-        attempt,
-        maxAttempts,
-      });
-
-      return ok({
-        stepName: step.name,
-        attempt,
-        output: result.value,
-        tokensUsed,
-        costUsd,
-        durationMs,
-      });
-    }
-
-    ctx.logger.warn(
-      { step: step.name, attempt, error: result.error },
-      "Step returned error",
-    );
-
-    if (attempt >= maxAttempts) {
-      appendStep(run, {
-        name: step.name,
-        status: "failed",
-        input: input as unknown,
-        error: result.error.message,
-        tokensUsed: 0,
-        costUsd: 0,
-        startedAt,
-        finishedAt,
-        attempt,
-        maxAttempts,
-      });
-      return err(result.error);
-    }
-
-    appendStep(run, {
-      name: step.name,
-      status: "retrying",
-      input: input as unknown,
-      error: result.error.message,
-      tokensUsed: 0,
-      costUsd: 0,
-      startedAt,
-      finishedAt,
+    const executed = await execute(step, ctx, input, attempt);
+    const record: Attempt = {
+      run,
+      name,
+      input,
       attempt,
       maxAttempts,
-    });
+      startedAt,
+      finishedAt: new Date().toISOString(),
+    };
+
+    if (!executed.threw && executed.result.ok) {
+      const durationMs = Date.now() - startMs;
+      return succeed(record, ctx, executed.result.value, durationMs);
+    }
+    const failed = fail(record, ctx, executed);
+    if (failed !== undefined) return failed;
 
     await sleep(retryDelayMs * 2 ** (attempt - 1));
   }
@@ -184,7 +197,7 @@ export async function runStep<TCtx, TIn, TOut>(
   return err(
     appError(
       ErrorCode.enum.WORKFLOW_STEP_FAILED,
-      `Step "${step.name}" exhausted all ${maxAttempts} attempts`,
+      `Step "${name}" exhausted all ${maxAttempts} attempts`,
     ),
   );
 }

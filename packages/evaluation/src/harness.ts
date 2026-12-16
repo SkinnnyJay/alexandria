@@ -12,6 +12,7 @@ import type {
 import {
   evalResultPassed,
   EvaluationResultSchema,
+  MetricDirection,
 } from "@alexandria/contracts";
 import { newEvalResultId } from "@alexandria/domain";
 import type { Result } from "@alexandria/errors";
@@ -19,6 +20,7 @@ import { ok, err, appError, ErrorCode } from "@alexandria/errors";
 import { createLogger } from "@alexandria/observability";
 
 const logger = createLogger("evaluation");
+const AT_LEAST = MetricDirection.enum["at-least"];
 
 export interface EvalCase<TInput, TOutput> {
   id: string;
@@ -46,13 +48,13 @@ export type MetricThreshold =
 function toGate(value: number, threshold: MetricThreshold): MetricGate {
   const { value: limit, direction } =
     typeof threshold === "number"
-      ? { value: threshold, direction: "at-least" as const }
+      ? { value: threshold, direction: AT_LEAST }
       : threshold;
 
   return {
     threshold: limit,
     direction,
-    passed: direction === "at-least" ? value >= limit : value <= limit,
+    passed: direction === AT_LEAST ? value >= limit : value <= limit,
   };
 }
 
@@ -67,6 +69,51 @@ export interface EvalSuiteDefinition<TInput, TOutput> {
   /** Thresholds for CI gate: metric name → bound (bare number = at-least) */
   thresholds?: Record<string, MetricThreshold>;
   label?: string;
+}
+
+async function scoreCases<TInput, TOutput>(
+  suiteDef: EvalSuiteDefinition<TInput, TOutput>,
+) {
+  const scoresByMetric = new Map<string, number[]>();
+  let casesFailed = 0;
+  for (const evalCase of suiteDef.cases) {
+    try {
+      const actual = await suiteDef.run(evalCase.input);
+      const scores = await suiteDef.judge(
+        evalCase.input,
+        actual,
+        evalCase.expected,
+      );
+      for (const [metricName, value] of Object.entries(scores)) {
+        const existing = scoresByMetric.get(metricName) ?? [];
+        existing.push(value);
+        scoresByMetric.set(metricName, existing);
+      }
+    } catch (e: unknown) {
+      casesFailed++;
+      logger.error(
+        { caseId: evalCase.id, error: String(e) },
+        "eval case failed",
+      );
+    }
+  }
+  return { scoresByMetric, casesFailed };
+}
+
+/** Average each metric and apply its threshold, if any. */
+function aggregate(
+  scoresByMetric: Map<string, number[]>,
+  thresholds: Record<string, MetricThreshold> | undefined,
+): EvalMetric[] {
+  return [...scoresByMetric].map(([name, values]) => {
+    const avg = values.reduce((s, v) => s + v, 0) / values.length;
+    const threshold = thresholds?.[name];
+    return {
+      name,
+      value: avg,
+      ...(threshold !== undefined ? { gate: toGate(avg, threshold) } : {}),
+    };
+  });
 }
 
 export async function runEvalSuite<TInput, TOutput>(
@@ -85,42 +132,8 @@ export async function runEvalSuite<TInput, TOutput>(
     );
   }
 
-  const metricAggregator = new Map<string, number[]>();
-  let casesFailed = 0;
-
-  for (const evalCase of suiteDef.cases) {
-    try {
-      const actual = await suiteDef.run(evalCase.input);
-      const scores = await suiteDef.judge(
-        evalCase.input,
-        actual,
-        evalCase.expected,
-      );
-
-      for (const [metricName, value] of Object.entries(scores)) {
-        const existing = metricAggregator.get(metricName) ?? [];
-        existing.push(value);
-        metricAggregator.set(metricName, existing);
-      }
-    } catch (e: unknown) {
-      casesFailed++;
-      logger.error(
-        { caseId: evalCase.id, error: String(e) },
-        "eval case failed",
-      );
-    }
-  }
-
-  const metrics: EvalMetric[] = [];
-  for (const [name, values] of metricAggregator) {
-    const avg = values.reduce((s, v) => s + v, 0) / values.length;
-    const threshold = suiteDef.thresholds?.[name];
-    metrics.push({
-      name,
-      value: avg,
-      ...(threshold !== undefined ? { gate: toGate(avg, threshold) } : {}),
-    });
-  }
+  const { scoresByMetric, casesFailed } = await scoreCases(suiteDef);
+  const metrics = aggregate(scoresByMetric, suiteDef.thresholds);
 
   // `[].every()` is true: without this, an all-errored suite would pass CI.
   if (metrics.length === 0) {

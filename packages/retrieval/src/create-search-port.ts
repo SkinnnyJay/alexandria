@@ -10,6 +10,7 @@ import type {
   KnowledgePage,
   RetrievalQuery,
   AssembledContext,
+  RetrievalHit,
 } from "@alexandria/contracts";
 import type { KnowledgeVaultPort, SearchPort } from "@alexandria/application";
 import type { Result } from "@alexandria/errors";
@@ -28,6 +29,25 @@ export interface CreateSearchPortOptions {
   defaultTopK: number;
 }
 
+async function loadPages(vault: KnowledgeVaultPort, hits: RetrievalHit[]) {
+  const pageMap = new Map<string, KnowledgePage>();
+  const loadErrors: string[] = [];
+  for (const hit of hits) {
+    const pathResult = VaultPathZod.safeParse(hit.vaultPath);
+    if (!pathResult.success) {
+      loadErrors.push(`${hit.pageId}: invalid vaultPath`);
+      continue;
+    }
+    const pageResult = await vault.getPage(pathResult.data as VaultPath);
+    if (!pageResult.ok) {
+      loadErrors.push(`${hit.pageId}: ${pageResult.error.message}`);
+      continue;
+    }
+    pageMap.set(hit.pageId, pageResult.value);
+  }
+  return { pageMap, loadErrors };
+}
+
 export function createSearchPort(options: CreateSearchPortOptions): SearchPort {
   const { index, vault, defaultTopK } = options;
 
@@ -42,22 +62,10 @@ export function createSearchPort(options: CreateSearchPortOptions): SearchPort {
       if (!result.ok) return result;
 
       const hits = result.value.hits;
-      const pageMap = new Map<string, KnowledgePage>();
-      const loadErrors: string[] = [];
-
-      for (const hit of hits.slice(0, query.topK ?? defaultTopK)) {
-        const pathResult = VaultPathZod.safeParse(hit.vaultPath);
-        if (!pathResult.success) {
-          loadErrors.push(`${hit.pageId}: invalid vaultPath`);
-          continue;
-        }
-        const pageResult = await vault.getPage(pathResult.data as VaultPath);
-        if (!pageResult.ok) {
-          loadErrors.push(`${hit.pageId}: ${pageResult.error.message}`);
-          continue;
-        }
-        pageMap.set(hit.pageId, pageResult.value);
-      }
+      const { pageMap, loadErrors } = await loadPages(
+        vault,
+        hits.slice(0, query.topK ?? defaultTopK),
+      );
 
       if (hits.length > 0 && pageMap.size === 0) {
         return err(

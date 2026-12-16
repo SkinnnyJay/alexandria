@@ -41,7 +41,7 @@ export const DEFAULT_HASH_EMBEDDING_DIMENSIONS = 384;
 export const MAX_EMBEDDING_INPUT_CHARS = 4_000;
 
 /** Maximum WebSocket message payload accepted by the transport. */
-export const MAX_WS_PAYLOAD_BYTES = 64 * 1024;
+export const MAX_WS_PAYLOAD_BYTES = 65_536;
 
 /**
  * Requests one WebSocket client may have in flight at once.
@@ -54,7 +54,7 @@ export const MAX_WS_PAYLOAD_BYTES = 64 * 1024;
 export const MAX_WS_INFLIGHT_PER_SOCKET = 32;
 
 /** Default max bytes for source acquisition. */
-export const DEFAULT_MAX_SOURCE_BYTES = 2 * 1024 * 1024;
+export const DEFAULT_MAX_SOURCE_BYTES = 2_097_152;
 
 /**
  * Most source text a compiled page will carry, in characters.

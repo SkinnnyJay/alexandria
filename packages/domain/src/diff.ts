@@ -98,6 +98,63 @@ function diffLines(a: string[], b: string[]): Edit[] {
   ];
 }
 
+/** Marks every changed line and its surrounding context. */
+function contextMask(edits: Edit[]): boolean[] {
+  const keep = new Array<boolean>(edits.length).fill(false);
+  edits.forEach((edit, index) => {
+    if (edit.sign === " ") return;
+    const from = Math.max(0, index - CONTEXT_LINES);
+    const to = Math.min(edits.length - 1, index + CONTEXT_LINES);
+    for (let k = from; k <= to; k++) keep[k] = true;
+  });
+  return keep;
+}
+
+/** Line numbers reached so far on each side. */
+interface Cursor {
+  oldLine: number;
+  newLine: number;
+}
+
+function advance(cursor: Cursor, edit: Edit): void {
+  if (edit.sign !== "+") cursor.oldLine++;
+  if (edit.sign !== "-") cursor.newLine++;
+}
+
+function renderHunk(hunk: Edit[], start: Cursor): string[] {
+  const oldCount = hunk.filter((edit) => edit.sign !== "+").length;
+  const newCount = hunk.filter((edit) => edit.sign !== "-").length;
+  return [
+    `@@ -${oldCount === 0 ? 0 : start.oldLine},${oldCount} ` +
+      `+${newCount === 0 ? 0 : start.newLine},${newCount} @@`,
+    ...hunk.map((edit) => `${edit.sign}${edit.text}`),
+  ];
+}
+
+function renderHunks(edits: Edit[]): string[] {
+  const keep = contextMask(edits);
+  const cursor: Cursor = { oldLine: 1, newLine: 1 };
+  const lines: string[] = [];
+  let index = 0;
+  while (index < edits.length) {
+    if (keep[index] !== true) {
+      advance(cursor, edits[index] as Edit);
+      index++;
+      continue;
+    }
+    const start = { ...cursor };
+    const hunk: Edit[] = [];
+    while (index < edits.length && keep[index] === true) {
+      const edit = edits[index] as Edit;
+      hunk.push(edit);
+      advance(cursor, edit);
+      index++;
+    }
+    lines.push(...renderHunk(hunk, start));
+  }
+  return lines;
+}
+
 /**
  * A unified diff of `before` → `after`, labelled with `path`.
  *
@@ -116,51 +173,6 @@ export function unifiedDiff(
   const edits = diffLines(a, b);
   if (!edits.some((e) => e.sign !== " ")) return "";
 
-  const keep = new Array<boolean>(edits.length).fill(false);
-  edits.forEach((edit, index) => {
-    if (edit.sign === " ") return;
-    const from = Math.max(0, index - CONTEXT_LINES);
-    const to = Math.min(edits.length - 1, index + CONTEXT_LINES);
-    for (let k = from; k <= to; k++) keep[k] = true;
-  });
-
-  const lines: string[] = [`--- a/${path}`, `+++ b/${path}`];
-  let oldLine = 1;
-  let newLine = 1;
-  let index = 0;
-  while (index < edits.length) {
-    if (keep[index] !== true) {
-      const edit = edits[index] as Edit;
-      if (edit.sign !== "+") oldLine++;
-      if (edit.sign !== "-") newLine++;
-      index++;
-      continue;
-    }
-
-    const hunk: Edit[] = [];
-    const oldStart = oldLine;
-    const newStart = newLine;
-    let oldCount = 0;
-    let newCount = 0;
-    while (index < edits.length && keep[index] === true) {
-      const edit = edits[index] as Edit;
-      hunk.push(edit);
-      if (edit.sign !== "+") {
-        oldLine++;
-        oldCount++;
-      }
-      if (edit.sign !== "-") {
-        newLine++;
-        newCount++;
-      }
-      index++;
-    }
-    lines.push(
-      `@@ -${oldCount === 0 ? 0 : oldStart},${oldCount} ` +
-        `+${newCount === 0 ? 0 : newStart},${newCount} @@`,
-    );
-    for (const edit of hunk) lines.push(`${edit.sign}${edit.text}`);
-  }
-
+  const lines = [`--- a/${path}`, `+++ b/${path}`, ...renderHunks(edits)];
   return `${lines.join("\n")}\n`;
 }

@@ -6,14 +6,16 @@
  *
  * @packageDocumentation
  */
+import type { KnowledgePatch, ResearchRun } from "@alexandria/contracts";
+import { WorkflowRunStatus } from "@alexandria/contracts";
+import { newPageId, newResearchRunId } from "@alexandria/domain";
 import type { Result } from "@alexandria/errors";
-import { ok, err, appError, ErrorCode } from "@alexandria/errors";
-import type { ResearchRun, KnowledgePatch } from "@alexandria/contracts";
-import { KnowledgePatchSchema } from "@alexandria/contracts";
-import { newResearchRunId, newPatchId, newPageId } from "@alexandria/domain";
+import { appError, ErrorCode, err, ok } from "@alexandria/errors";
+import { OUTCOME } from "./labwiki/outcome.js";
+import { reportPatch } from "./labwiki/report.js";
 import { parseMetrics } from "./metric-parser.js";
-import { serializePage } from "@alexandria/vault";
-import type { KnowledgePage } from "@alexandria/contracts";
+
+const MAX_LOG_CHARS = 65_536;
 
 /**
  * What actually happened to the experiment container.
@@ -25,20 +27,20 @@ import type { KnowledgePage } from "@alexandria/contracts";
  */
 export type DockerExecutionResult =
   | {
-      kind: "exited";
+      kind: typeof OUTCOME.exited;
       exitCode: number;
       stdout: string;
       stderr: string;
       durationMs: number;
     }
   | {
-      kind: "timedOut";
+      kind: typeof OUTCOME.timedOut;
       timeoutMs: number;
       stdout: string;
       stderr: string;
       durationMs: number;
     }
-  | { kind: "startFailed"; reason: string; durationMs: number };
+  | { kind: typeof OUTCOME.startFailed; reason: string; durationMs: number };
 
 export interface DockerExecutionOptions {
   image: string;
@@ -63,12 +65,49 @@ export interface LabWikiRunOptions {
   timeoutMs?: number;
 }
 
+type Finished = Exclude<
+  DockerExecutionResult,
+  { kind: typeof OUTCOME.startFailed }
+>;
+
+function statusOf(outcome: Finished): ResearchRun["status"] {
+  if (outcome.kind === OUTCOME.timedOut) {
+    return WorkflowRunStatus.enum.cancelled;
+  }
+  return outcome.exitCode === 0
+    ? WorkflowRunStatus.enum.succeeded
+    : WorkflowRunStatus.enum.failed;
+}
+
+async function runContainer(
+  options: LabWikiRunOptions,
+  runner: ResearchRunnerPort,
+): Promise<Result<Finished>> {
+  const result = await runner.run({
+    image: options.image,
+    ...(options.timeoutMs !== undefined
+      ? { timeoutMs: options.timeoutMs }
+      : {}),
+    ...(options.env !== undefined ? { env: options.env } : {}),
+    ...(options.volumes !== undefined ? { volumes: options.volumes } : {}),
+  });
+  if (!result.ok) return err(result.error);
+  const outcome = result.value;
+  if (outcome.kind === OUTCOME.startFailed) {
+    return err(
+      appError(ErrorCode.enum.DOCKER_RUN_FAILED, outcome.reason, {
+        image: options.image,
+      }),
+    );
+  }
+  return ok(outcome);
+}
+
 export async function labWikiRun(
   options: LabWikiRunOptions,
   runner: ResearchRunnerPort,
 ): Promise<Result<{ run: ResearchRun; patch: KnowledgePatch }>> {
-  const available = await runner.isAvailable();
-  if (!available) {
+  if (!(await runner.isAvailable())) {
     return err(
       appError(
         ErrorCode.enum.DOCKER_NOT_AVAILABLE,
@@ -79,43 +118,12 @@ export async function labWikiRun(
 
   const runId = newResearchRunId();
   const startedAt = new Date().toISOString();
-
-  const dockerResult = await runner.run({
-    image: options.image,
-    ...(options.timeoutMs !== undefined
-      ? { timeoutMs: options.timeoutMs }
-      : {}),
-    ...(options.env !== undefined ? { env: options.env } : {}),
-    ...(options.volumes !== undefined ? { volumes: options.volumes } : {}),
-  });
+  const executed = await runContainer(options, runner);
   const finishedAt = new Date().toISOString();
+  if (!executed.ok) return executed;
 
-  if (!dockerResult.ok) {
-    return err(dockerResult.error);
-  }
-
-  const outcome = dockerResult.value;
-
-  let status: ResearchRun["status"];
-  switch (outcome.kind) {
-    case "startFailed":
-      return err(
-        appError(ErrorCode.enum.DOCKER_RUN_FAILED, outcome.reason, {
-          image: options.image,
-        }),
-      );
-    case "exited":
-      status = outcome.exitCode === 0 ? "succeeded" : "failed";
-      break;
-    case "timedOut":
-      status = "cancelled";
-      break;
-  }
-
-  const { stdout, stderr, durationMs } = outcome;
-  const combinedOutput = `${stdout}\n${stderr}`;
-  const metrics = parseMetrics(combinedOutput);
-
+  const outcome = executed.value;
+  const combinedOutput = `${outcome.stdout}\n${outcome.stderr}`;
   const wikiPath = `runs/${runId}.md`;
   const pageId = newPageId();
 
@@ -124,78 +132,27 @@ export async function labWikiRun(
     schemaVersion: 1,
     name: options.name,
     description: options.description,
-    status,
+    status: statusOf(outcome),
     runner: options.image,
     config: options.config ?? {},
-    metrics,
-    logs: combinedOutput.slice(0, 64 * 1024),
+    metrics: parseMetrics(combinedOutput),
+    logs: combinedOutput.slice(0, MAX_LOG_CHARS),
     wikiPagePath: wikiPath,
     wikiPageId: pageId,
     startedAt,
     finishedAt,
-    ...(outcome.kind === "exited" ? { exitCode: outcome.exitCode } : {}),
+    ...(outcome.kind === OUTCOME.exited ? { exitCode: outcome.exitCode } : {}),
   };
 
-  const metricsTable =
-    metrics.length > 0
-      ? `\n\n## Metrics\n\n| Metric | Value | Step |\n|--------|-------|------|\n` +
-        metrics
-          .map(
-            (m) =>
-              `| ${m.name} | ${m.value}${m.unit ? ` ${m.unit}` : ""} | ${m.step ?? "-"} |`,
-          )
-          .join("\n")
-      : "";
-
-  const body = `# ${options.name}
-
-${options.description}
-
-**Status:** ${run.status}  
-**Image:** \`${options.image}\`  
-**Duration:** ${(durationMs / 1000).toFixed(1)}s  
-**Exit Code:** ${
-    outcome.kind === "exited"
-      ? outcome.exitCode
-      : `none — timed out after ${(outcome.timeoutMs / 1000).toFixed(1)}s`
-  }
-${metricsTable}
-
-## Logs
-
-\`\`\`
-${run.logs.slice(0, 4096)}
-\`\`\`
-`;
-
-  const page: KnowledgePage = {
-    id: pageId,
-    schemaVersion: 1,
-    kind: "run",
-    status: "published",
-    title: options.name,
-    tags: ["research", "run"],
-    sourceIds: [],
-    claimIds: [],
-    createdAt: startedAt,
-    updatedAt: finishedAt,
-    vaultPath: wikiPath,
-    body,
-    wordCount: body.trim().split(/\s+/).filter(Boolean).length,
-  };
-
-  const patch = KnowledgePatchSchema.parse({
-    id: newPatchId(),
-    schemaVersion: 1,
-    op: "create",
-    state: "staged",
-    phase: "research",
-    targetPath: wikiPath,
-    proposedContent: serializePage(page),
-    rationale: `Auto-generated wiki page for research run: ${options.name}`,
-    createdAt: startedAt,
-    updatedAt: finishedAt,
-  });
-
+  const patch = reportPatch(
+    {
+      run,
+      durationMs: outcome.durationMs,
+      timeoutMs:
+        outcome.kind === OUTCOME.timedOut ? outcome.timeoutMs : undefined,
+    },
+    pageId,
+    wikiPath,
+  );
   return ok({ run, patch });
 }

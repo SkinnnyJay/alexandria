@@ -11,10 +11,11 @@ import type {
   KnowledgePage,
 } from "@alexandria/contracts";
 
-const DEFAULT_MAX_TOKENS = 6000;
+const DEFAULT_MAX_TOKENS = 6_000;
+const CHARS_PER_TOKEN = 4;
 
 function estimateTokens(text: string): number {
-  return Math.ceil(text.length / 4);
+  return Math.ceil(text.length / CHARS_PER_TOKEN);
 }
 
 /**

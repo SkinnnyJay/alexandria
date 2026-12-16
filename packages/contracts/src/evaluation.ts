@@ -6,6 +6,8 @@
 import { z } from "zod";
 import { EvalResultId } from "@alexandria/domain";
 
+export const MetricDirection = z.enum(["at-least", "at-most"]);
+
 /**
  * A CI gate on a single metric. Present means "gated", absent means "ungated".
  * All three fields are required together, so a threshold without a direction,
@@ -14,7 +16,7 @@ import { EvalResultId } from "@alexandria/domain";
 export const MetricGate = z.object({
   threshold: z.number(),
   /** "at-least" → value >= threshold; "at-most" → value <= threshold */
-  direction: z.enum(["at-least", "at-most"]),
+  direction: MetricDirection,
   /** Verdict recorded when the metric was measured */
   passed: z.boolean(),
 });

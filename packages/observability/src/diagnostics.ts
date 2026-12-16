@@ -48,6 +48,13 @@ function diagnosticsLogger(explicit: boolean): Logger {
 /** Operations slower than this are reported, unless overridden. */
 export const DEFAULT_SLOW_MS = 5_000;
 
+const LOOP_RESOLUTION_MS = 10;
+const NS_PER_MS = 1e6;
+const MICROS_PER_MS = 1_000;
+const PERCENT = 100;
+const LOAD_DECIMALS = 2;
+const DELAY_DECIMALS = 1;
+
 export interface DiagnosticsSettings {
   enabled: boolean;
   slowMs: number;
@@ -99,7 +106,7 @@ let histogram: IntervalHistogram | undefined;
 
 function eventLoopHistogram(): IntervalHistogram {
   if (histogram === undefined) {
-    histogram = monitorEventLoopDelay({ resolution: 10 });
+    histogram = monitorEventLoopDelay({ resolution: LOOP_RESOLUTION_MS });
     histogram.enable();
   }
   return histogram;
@@ -118,6 +125,56 @@ async function diskFor(
   } catch {
     return null;
   }
+}
+
+type Usage = NodeJS.ResourceUsage;
+
+function cpuReport(start: Usage, usage: Usage, durationMs: number) {
+  const userMs = (usage.userCPUTime - start.userCPUTime) / MICROS_PER_MS;
+  const systemMs = (usage.systemCPUTime - start.systemCPUTime) / MICROS_PER_MS;
+  return {
+    userMs: Math.round(userMs),
+    systemMs: Math.round(systemMs),
+    percent: Math.round(((userMs + systemMs) / durationMs) * PERCENT),
+    loadAvg1: Number(loadavg()[0]?.toFixed(LOAD_DECIMALS) ?? 0),
+    cores: cpus().length,
+  };
+}
+
+function memoryReport(start: Usage, usage: Usage) {
+  const memory = process.memoryUsage();
+  return {
+    rssBytes: memory.rss,
+    heapUsedBytes: memory.heapUsed,
+    // Kilobytes on Linux, bytes on macOS.
+    maxRss: usage.maxRSS,
+    majorPageFaults: usage.majorPageFault - start.majorPageFault,
+    // macOS underreports free memory.
+    systemFreeBytes: freemem(),
+    systemTotalBytes: totalmem(),
+  };
+}
+
+function schedulingReport(start: Usage, usage: Usage) {
+  return {
+    contention: {
+      voluntary:
+        usage.voluntaryContextSwitches - start.voluntaryContextSwitches,
+      involuntary:
+        usage.involuntaryContextSwitches - start.involuntaryContextSwitches,
+    },
+    // Always 0 on macOS.
+    io: {
+      fsRead: usage.fsRead - start.fsRead,
+      fsWrite: usage.fsWrite - start.fsWrite,
+    },
+  };
+}
+
+function eventLoopReport(loop: IntervalHistogram) {
+  const millis = (ns: number) =>
+    Number((ns / NS_PER_MS).toFixed(DELAY_DECIMALS));
+  return { maxDelayMs: millis(loop.max), meanDelayMs: millis(loop.mean) };
 }
 
 /**
@@ -141,13 +198,13 @@ export function beginProbe(
   return {
     name,
     async end(details) {
-      const durationMs = Number(process.hrtime.bigint() - startedAt) / 1e6;
+      const elapsed = process.hrtime.bigint() - startedAt;
+      const durationMs = Number(elapsed) / NS_PER_MS;
       if (durationMs < settings.slowMs) return false;
 
       const usage = process.resourceUsage();
-      const memory = process.memoryUsage();
-      const userMs = (usage.userCPUTime - startUsage.userCPUTime) / 1000;
-      const systemMs = (usage.systemCPUTime - startUsage.systemCPUTime) / 1000;
+      const cpu = cpuReport(startUsage, usage, durationMs);
+      const memory = memoryReport(startUsage, usage);
       const disk =
         options.diskPath === undefined ? null : await diskFor(options.diskPath);
 
@@ -156,40 +213,10 @@ export function beginProbe(
           op: name,
           durationMs: Math.round(durationMs),
           pid: process.pid,
-          cpu: {
-            userMs: Math.round(userMs),
-            systemMs: Math.round(systemMs),
-            percent: Math.round(((userMs + systemMs) / durationMs) * 100),
-            loadAvg1: Number(loadavg()[0]?.toFixed(2) ?? 0),
-            cores: cpus().length,
-          },
-          memory: {
-            rssBytes: memory.rss,
-            heapUsedBytes: memory.heapUsed,
-            // Kilobytes on Linux, bytes on macOS.
-            maxRss: usage.maxRSS,
-            majorPageFaults: usage.majorPageFault - startUsage.majorPageFault,
-            // macOS underreports free memory.
-            systemFreeBytes: freemem(),
-            systemTotalBytes: totalmem(),
-          },
-          contention: {
-            voluntary:
-              usage.voluntaryContextSwitches -
-              startUsage.voluntaryContextSwitches,
-            involuntary:
-              usage.involuntaryContextSwitches -
-              startUsage.involuntaryContextSwitches,
-          },
-          // Always 0 on macOS.
-          io: {
-            fsRead: usage.fsRead - startUsage.fsRead,
-            fsWrite: usage.fsWrite - startUsage.fsWrite,
-          },
-          eventLoop: {
-            maxDelayMs: Number((loop.max / 1e6).toFixed(1)),
-            meanDelayMs: Number((loop.mean / 1e6).toFixed(1)),
-          },
+          cpu,
+          memory,
+          ...schedulingReport(startUsage, usage),
+          eventLoop: eventLoopReport(loop),
           ...(disk === null ? {} : { disk }),
           ...(details ?? {}),
         },

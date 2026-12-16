@@ -3,9 +3,15 @@
  *
  * @packageDocumentation
  */
-import { DEFAULT_SEARCH_TOP_K } from "@alexandria/domain";
+import { EvalSuite, MetricDirection } from "@alexandria/contracts";
+import {
+  DEFAULT_SEARCH_TOP_K,
+  DEFAULT_VECTOR_WEIGHT,
+} from "@alexandria/domain";
 import type { EvalSuiteDefinition } from "./harness.js";
 import type { RetrievalQuery, RetrievalResult } from "@alexandria/contracts";
+
+const AT_LEAST = MetricDirection.enum["at-least"];
 
 export interface RetrievalEvalCase {
   query: string;
@@ -52,11 +58,16 @@ export function buildRetrievalEvalSuite(
 
   return {
     name: `retrieval-eval-k${k}`,
-    suite: "retrieval",
+    suite: EvalSuite.enum.retrieval,
     label: `Retrieval precision@${k} / recall@${k} / MRR`,
     cases: cases.map((c, i) => ({ id: `case-${i}`, input: c })),
     run: async (input) =>
-      searchFn({ query: input.query, topK: k, vectorWeight: 0.5, minScore: 0 }),
+      searchFn({
+        query: input.query,
+        topK: k,
+        vectorWeight: DEFAULT_VECTOR_WEIGHT,
+        minScore: 0,
+      }),
     judge: async (input, actual, _expected) => {
       const relevant = new Set(input.relevantPaths);
       const paths = actual.hits.map((h) => h.vaultPath);
@@ -72,7 +83,7 @@ export function buildRetrievalEvalSuite(
         ? {
             [`precision@${k}`]: {
               value: thresholds.precisionAtK,
-              direction: "at-least" as const,
+              direction: AT_LEAST,
             },
           }
         : {}),
@@ -80,12 +91,12 @@ export function buildRetrievalEvalSuite(
         ? {
             [`recall@${k}`]: {
               value: thresholds.recallAtK,
-              direction: "at-least" as const,
+              direction: AT_LEAST,
             },
           }
         : {}),
       ...(thresholds.mrr !== undefined
-        ? { mrr: { value: thresholds.mrr, direction: "at-least" as const } }
+        ? { mrr: { value: thresholds.mrr, direction: AT_LEAST } }
         : {}),
     },
   };

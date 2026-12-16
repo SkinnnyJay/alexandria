@@ -4,6 +4,7 @@
  *
  * @packageDocumentation
  */
+import { ENCODING } from "../encoding.js";
 import { newSourceRevisionId } from "@alexandria/domain";
 import type { SourceId } from "@alexandria/domain";
 import type { SourceRevision } from "@alexandria/contracts";
@@ -88,7 +89,7 @@ export class UrlAdapter implements SourceAdapter {
 
     const rawText = contentType.includes("html") ? stripHtml(raw) : raw.trim();
     const contentHash = computeContentHash(rawText);
-    const byteSize = Buffer.byteLength(rawText, "utf-8");
+    const byteSize = Buffer.byteLength(rawText, ENCODING);
 
     const revision: SourceRevision = {
       id: newSourceRevisionId(),
