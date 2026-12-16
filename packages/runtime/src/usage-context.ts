@@ -17,6 +17,9 @@ export interface UsageTotals {
   costUsd: number;
 }
 
+const USD_DECIMALS = 4;
+const TOKENS_PER_MILLION = 1_000_000;
+
 const storage = new AsyncLocalStorage<UsageTotals>();
 
 /** Run `fn` with a fresh usage accumulator visible to nested LLM calls. */
@@ -77,8 +80,8 @@ export function meterEmbedding(
         return err(
           appError(
             ErrorCode.enum.LLM_BUDGET_EXCEEDED,
-            `Budget of $${ledger.cap.toFixed(4)} USD exhausted ` +
-              `(spent $${ledger.spent.toFixed(4)}); embeddings are billed against it`,
+            `Budget of $${ledger.cap.toFixed(USD_DECIMALS)} USD exhausted ` +
+              `(spent $${ledger.spent.toFixed(USD_DECIMALS)}); embeddings are billed against it`,
           ),
         );
       }
@@ -86,7 +89,7 @@ export function meterEmbedding(
       const result = await inner.embed(texts);
       if (result.ok && result.value.tokens !== undefined) {
         const cost = priced
-          ? (result.value.tokens / 1_000_000) * costPerMillionTokens
+          ? (result.value.tokens / TOKENS_PER_MILLION) * costPerMillionTokens
           : 0;
         if (priced) ledger?.charge(cost);
         recordUsage(result.value.tokens, cost);
