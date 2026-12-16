@@ -585,7 +585,7 @@ describe("GitVaultAdapter optimistic concurrency", () => {
     const base = await seed(path, makeContent(newPageId(), path));
 
     const result = await adapter.commitPatch({
-      ...makePatch(path, makeContent(newPageId(), path) + "\nextra\n"),
+      ...makePatch(path, `${makeContent(newPageId(), path)}\nextra\n`),
       op: "update",
       baseContentHash: base,
     });
@@ -616,7 +616,7 @@ describe("GitVaultAdapter optimistic concurrency", () => {
     await seed(path, makeContent(newPageId(), path));
 
     const result = await adapter.commitPatch({
-      ...makePatch(path, makeContent(newPageId(), path) + "\nnew\n"),
+      ...makePatch(path, `${makeContent(newPageId(), path)}\nnew\n`),
       op: "update",
     });
     expect(result.ok).toBe(true);
@@ -628,12 +628,12 @@ describe("GitVaultAdapter optimistic concurrency", () => {
 
     const [first, second] = await Promise.all([
       adapter.commitPatch({
-        ...makePatch(path, makeContent(newPageId(), path) + "\nfirst\n"),
+        ...makePatch(path, `${makeContent(newPageId(), path)}\nfirst\n`),
         op: "update",
         baseContentHash: base,
       }),
       adapter.commitPatch({
-        ...makePatch(path, makeContent(newPageId(), path) + "\nsecond\n"),
+        ...makePatch(path, `${makeContent(newPageId(), path)}\nsecond\n`),
         op: "update",
         baseContentHash: base,
       }),

@@ -9,6 +9,7 @@
 import Database from "better-sqlite3";
 import { ok, err, appError } from "@alexandria/errors";
 import type { Result, AppError } from "@alexandria/errors";
+import type { PageId } from "@alexandria/domain";
 import {
   DEFAULT_SEARCH_TOP_K,
   DEFAULT_VECTOR_WEIGHT,
@@ -16,7 +17,6 @@ import {
   MAX_EMBEDDING_INPUT_CHARS,
   MAX_SEARCH_QUERY_CHARS,
   MAX_SEARCH_TOP_K,
-  type PageId,
 } from "@alexandria/domain";
 import type {
   KnowledgePage,
@@ -29,11 +29,8 @@ import type { SearchIndexPort } from "@alexandria/retrieval";
 import { fuseRankedLists } from "@alexandria/retrieval";
 import { createLogger } from "@alexandria/observability";
 import { runMigrations } from "./db.js";
-import {
-  loadSqliteVec,
-  createPageEmbeddingIndex,
-  type PageEmbeddingIndex,
-} from "./vector-index.js";
+import type { PageEmbeddingIndex } from "./vector-index.js";
+import { loadSqliteVec, createPageEmbeddingIndex } from "./vector-index.js";
 
 const logger = createLogger("fts5-search");
 

@@ -137,7 +137,7 @@ export async function labWikiRun(
         metrics
           .map(
             (m) =>
-              `| ${m.name} | ${m.value}${m.unit ? " " + m.unit : ""} | ${m.step ?? "-"} |`,
+              `| ${m.name} | ${m.value}${m.unit ? ` ${m.unit}` : ""} | ${m.step ?? "-"} |`,
           )
           .join("\n")
       : "";

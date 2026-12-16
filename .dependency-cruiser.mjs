@@ -91,7 +91,7 @@ export default {
       path: "node_modules",
     },
     exclude: {
-      path: "vitest\\.config\\.ts$|eslint\\.config\\.mjs$",
+      path: "vitest\\.config\\.ts$",
     },
     tsPreCompilationDeps: true,
     moduleSystems: ["es6"],

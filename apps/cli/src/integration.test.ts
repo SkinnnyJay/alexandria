@@ -13,12 +13,8 @@ import {
   approveAndCommit,
   answerQuestion,
 } from "@alexandria/application";
-import {
-  SourceDescriptor,
-  newPatchId,
-  newPageId,
-  type PatchId,
-} from "@alexandria/contracts";
+import type { PatchId } from "@alexandria/contracts";
+import { SourceDescriptor, newPatchId, newPageId } from "@alexandria/contracts";
 import { createDefaultConfig } from "@alexandria/config";
 import type { AlexandriaConfig } from "@alexandria/config";
 

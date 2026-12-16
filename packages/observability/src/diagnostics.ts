@@ -69,10 +69,10 @@ export interface DiagnosticsSettings {
 export function diagnosticsSettings(
   env: NodeJS.ProcessEnv = process.env,
 ): DiagnosticsSettings {
-  const flag = env["ALEXANDRIA_DIAGNOSTICS"]?.trim().toLowerCase();
+  const flag = env.ALEXANDRIA_DIAGNOSTICS?.trim().toLowerCase();
   const enabled = !(flag === "0" || flag === "false" || flag === "off");
 
-  const rawSlow = env["ALEXANDRIA_DIAGNOSTICS_SLOW_MS"];
+  const rawSlow = env.ALEXANDRIA_DIAGNOSTICS_SLOW_MS;
   const raw = Number(rawSlow);
   const slowMs = Number.isFinite(raw) && raw >= 0 ? raw : DEFAULT_SLOW_MS;
 

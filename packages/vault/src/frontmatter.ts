@@ -76,7 +76,7 @@ export function parseFrontmatter(markdown: string): Result<ParsedFrontmatter> {
 function withoutCarrier(raw: unknown): unknown {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return raw;
   const rest: Record<string, unknown> = { ...(raw as Record<string, unknown>) };
-  delete rest["extraFrontmatter"];
+  delete rest.extraFrontmatter;
   return rest;
 }
 

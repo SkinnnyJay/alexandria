@@ -14,12 +14,10 @@ export interface AcquireOptions {
 }
 
 /** Injected network fetcher — implemented by adapter-fetch at the composition root. */
-export interface FetchTextPort {
-  (
-    uri: string,
-    options?: { timeoutMs?: number; maxBytes?: number },
-  ): Promise<Result<{ text: string; contentType: string; finalUrl: string }>>;
-}
+export type FetchTextPort = (
+  uri: string,
+  options?: { timeoutMs?: number; maxBytes?: number },
+) => Promise<Result<{ text: string; contentType: string; finalUrl: string }>>;
 
 export interface SourceAdapter {
   readonly kind: SourceKind;

@@ -3,11 +3,11 @@ import { newPageId } from "@alexandria/domain";
 import type { KnowledgePage, VaultClaim } from "@alexandria/contracts";
 import { ok } from "@alexandria/errors";
 import type { Result } from "@alexandria/errors";
+import type { ClaimStoreLike } from "./claim-store-sync.js";
 import {
   extractVaultClaimsFromPages,
   detectConflictsFromClaims,
   syncClaimsFromPages,
-  type ClaimStoreLike,
 } from "./claim-store-sync.js";
 
 const now = new Date().toISOString();

@@ -264,39 +264,37 @@ describe("recompiling an existing page", () => {
 });
 
 describe("a very large source", () => {
-  it(
-    "bounds the page and says it was truncated",
-    { timeout: 30_000 },
-    async () => {
-      const compiler = new OfflineCompiler();
-      const compile = async (chars: number) => {
-        const text = "word ".repeat(chars / 5);
-        const evidence = unwrap(
-          await compiler.extractEvidence(makeRevision(text)),
-        );
-        const claims = unwrap(await compiler.extractClaims(evidence));
-        return unwrap(
-          await compiler.generatePatch(claims, undefined, {
-            title: "huge",
-            sourceText: text,
-          }),
-        );
-      };
-
-      const oneMb = await compile(1_000_000);
-      const fourMb = await compile(4_000_000);
-
-      expect(oneMb.proposedContent).toContain("Source truncated at");
-      expect(oneMb.proposedContent).toContain("the full text is kept with");
-
-      expect(fourMb.proposedContent.length).toBeLessThan(
-        oneMb.proposedContent.length * 1.05,
+  it("bounds the page and says it was truncated", {
+    timeout: 30_000,
+  }, async () => {
+    const compiler = new OfflineCompiler();
+    const compile = async (chars: number) => {
+      const text = "word ".repeat(chars / 5);
+      const evidence = unwrap(
+        await compiler.extractEvidence(makeRevision(text)),
       );
-      expect(oneMb.proposedContent.length).toBeLessThan(60_000);
-      expect(oneMb.claimIds.length).toBeLessThanOrEqual(50);
-      expect(fourMb.claimIds.length).toBeLessThanOrEqual(50);
-    },
-  );
+      const claims = unwrap(await compiler.extractClaims(evidence));
+      return unwrap(
+        await compiler.generatePatch(claims, undefined, {
+          title: "huge",
+          sourceText: text,
+        }),
+      );
+    };
+
+    const oneMb = await compile(1_000_000);
+    const fourMb = await compile(4_000_000);
+
+    expect(oneMb.proposedContent).toContain("Source truncated at");
+    expect(oneMb.proposedContent).toContain("the full text is kept with");
+
+    expect(fourMb.proposedContent.length).toBeLessThan(
+      oneMb.proposedContent.length * 1.05,
+    );
+    expect(oneMb.proposedContent.length).toBeLessThan(60_000);
+    expect(oneMb.claimIds.length).toBeLessThanOrEqual(50);
+    expect(fourMb.claimIds.length).toBeLessThanOrEqual(50);
+  });
 
   it("leaves a source under the limit untouched", async () => {
     const text = "A short document about retrieval.";

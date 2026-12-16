@@ -8,7 +8,7 @@ pnpm run build
 pnpm run verify       # typecheck + lint + format + tests + dependency boundaries
 ```
 
-`pnpm run verify` is the local subset of CI: `typecheck`, `lint`, `lint:root`, `format:check`,
+`pnpm run verify` is the local subset of CI: `typecheck`, `lint` (Biome plus `scripts/check-strings.mjs`), `format:check`,
 `test`, `test:scripts`, `check-deps`. Green locally means the static gates will be green in CI.
 
 CI runs more on top of that, and those can still fail a PR that passes `verify`:

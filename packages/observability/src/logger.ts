@@ -12,11 +12,7 @@ let _root: pino.Logger | undefined;
 
 /** Initialize the root logger (call once at process startup) */
 export function initLogger(
-  options: {
-    level?: string;
-    name?: string;
-    pretty?: boolean;
-  } = {},
+  options: { level?: string; name?: string; pretty?: boolean } = {},
 ): pino.Logger {
   const { level = "info", name = "alexandria", pretty = false } = options;
 

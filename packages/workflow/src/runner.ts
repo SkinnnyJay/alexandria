@@ -91,7 +91,7 @@ export async function runStep<TCtx, TIn, TOut>(
         maxAttempts,
       });
 
-      await sleep(retryDelayMs * Math.pow(2, attempt - 1));
+      await sleep(retryDelayMs * 2 ** (attempt - 1));
       continue;
     }
 
@@ -178,7 +178,7 @@ export async function runStep<TCtx, TIn, TOut>(
       maxAttempts,
     });
 
-    await sleep(retryDelayMs * Math.pow(2, attempt - 1));
+    await sleep(retryDelayMs * 2 ** (attempt - 1));
   }
 
   return err(

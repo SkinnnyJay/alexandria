@@ -98,7 +98,7 @@ export async function handleMcpTool(
             content: [
               {
                 type: "text",
-                text: r.value.contextText + "\n\n" + r.value.citationFooter,
+                text: `${r.value.contextText}\n\n${r.value.citationFooter}`,
               },
             ],
           };

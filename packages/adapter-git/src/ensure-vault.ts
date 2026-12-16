@@ -19,7 +19,7 @@ const REQUIRED_GITIGNORE_ENTRIES = [
   ".alexandria/",
 ] as const;
 
-const DEFAULT_GITIGNORE = REQUIRED_GITIGNORE_ENTRIES.join("\n") + "\n";
+const DEFAULT_GITIGNORE = `${REQUIRED_GITIGNORE_ENTRIES.join("\n")}\n`;
 
 /**
  * Ensure required ignore entries exist. Returns true when the file was created or updated.

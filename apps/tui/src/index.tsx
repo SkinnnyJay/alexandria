@@ -1,10 +1,4 @@
 #!/usr/bin/env node
-/**
- * Alexandria TUI entrypoint.
- *
- * @packageDocumentation
- */
-import React from "react";
 import { render } from "ink";
 import { resolve } from "node:path";
 import { initLogger } from "@alexandria/observability";

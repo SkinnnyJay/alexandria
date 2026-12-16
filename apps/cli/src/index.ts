@@ -8,11 +8,11 @@ import { Command } from "commander";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { Probe } from "@alexandria/observability";
 import {
   initLogger,
   createLogger,
   beginProbe,
-  type Probe,
 } from "@alexandria/observability";
 import {
   tryLoadConfig,
@@ -297,7 +297,7 @@ program
           process.exit(1);
         }
         console.warn(result.value.contextText);
-        console.warn("\n" + result.value.citationFooter);
+        console.warn(`\n${result.value.citationFooter}`);
         return;
       }
 

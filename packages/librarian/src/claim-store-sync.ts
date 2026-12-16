@@ -8,11 +8,8 @@ import { VaultClaimSchema } from "@alexandria/contracts";
 import { newClaimId } from "@alexandria/domain";
 import type { Result } from "@alexandria/errors";
 import { ok } from "@alexandria/errors";
-import {
-  extractClaimSentences,
-  detectConflictPairs,
-  type ConflictPair,
-} from "./contradiction.js";
+import type { ConflictPair } from "./contradiction.js";
+import { extractClaimSentences, detectConflictPairs } from "./contradiction.js";
 
 export interface ClaimStoreLike {
   upsert(claim: VaultClaim): Promise<Result<VaultClaim>>;

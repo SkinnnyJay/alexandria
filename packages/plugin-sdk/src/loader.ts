@@ -172,9 +172,9 @@ async function discoverPlugins(dir: string): Promise<DiscoveredPlugin[]> {
       }
       const record = raw as Record<string, unknown>;
       const entryPath =
-        typeof record["entry"] === "string" ? record["entry"] : "./index.js";
+        typeof record.entry === "string" ? record.entry : "./index.js";
       const manifestRaw: Record<string, unknown> = { ...record };
-      delete manifestRaw["entry"];
+      delete manifestRaw.entry;
       discovered.push({ dir: pluginDir, entry: entryPath, manifestRaw });
       claimedDirs.add(pluginDir);
     } catch {
@@ -203,13 +203,13 @@ async function discoverPlugins(dir: string): Promise<DiscoveredPlugin[]> {
       const raw = await readJson(pkgPath);
       if (typeof raw !== "object" || raw === null) continue;
       const pkg = raw as Record<string, unknown>;
-      if (pkg["alexandriaPlugin"] !== true) continue;
+      if (pkg.alexandriaPlugin !== true) continue;
 
-      const alexandria = pkg["alexandria"];
+      const alexandria = pkg.alexandria;
       if (typeof alexandria !== "object" || alexandria === null) {
         discovered.push({
           dir: pluginDir,
-          entry: typeof pkg["main"] === "string" ? pkg["main"] : "./index.js",
+          entry: typeof pkg.main === "string" ? pkg.main : "./index.js",
           manifestRaw: {
             __invalid:
               "package.json has alexandriaPlugin:true but missing alexandria manifest object",
@@ -220,7 +220,7 @@ async function discoverPlugins(dir: string): Promise<DiscoveredPlugin[]> {
 
       discovered.push({
         dir: pluginDir,
-        entry: typeof pkg["main"] === "string" ? pkg["main"] : "./index.js",
+        entry: typeof pkg.main === "string" ? pkg.main : "./index.js",
         manifestRaw: alexandria,
       });
     } catch {
@@ -236,11 +236,11 @@ async function discoverPlugins(dir: string): Promise<DiscoveredPlugin[]> {
 }
 
 function extractPlugin(mod: Record<string, unknown>): Plugin | undefined {
-  const def = mod["default"];
+  const def = mod.default;
   if (typeof def === "object" && def !== null && "manifest" in def) {
     return def as Plugin;
   }
-  const named = mod["plugin"];
+  const named = mod.plugin;
   if (typeof named === "object" && named !== null && "manifest" in named) {
     return named as Plugin;
   }

@@ -1,6 +1,7 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "ui": "tui",
+  "globalPassThroughEnv": ["STRESS_DOCS", "STRESS_CONCURRENCY", "STRESS_KEEP"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],

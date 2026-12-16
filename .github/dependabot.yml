@@ -18,8 +18,7 @@ updates:
     groups:
       dev-tooling:
         patterns:
-          - "eslint*"
-          - "@typescript-eslint/*"
+          - "@biomejs/biome"
           - "prettier"
           - "typescript"
           - "vitest"
