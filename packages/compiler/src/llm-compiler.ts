@@ -6,125 +6,75 @@
  *
  * @packageDocumentation
  */
-import { newClaimId, newPatchId, newWorkflowRunId } from "@alexandria/domain";
 import type {
-  SourceRevision,
-  Evidence,
   Claim,
-  KnowledgePatch,
+  Evidence,
   KnowledgePage,
-  WorkflowRun,
+  KnowledgePatch,
+  SourceRevision,
 } from "@alexandria/contracts";
+import { PatchOp, WorkflowRunStatus } from "@alexandria/contracts";
+import {
+  GitLifecyclePhase,
+  KnowledgeState,
+  newPatchId,
+} from "@alexandria/domain";
 import type { Result } from "@alexandria/errors";
-import { err, ok, appError, ErrorCode } from "@alexandria/errors";
-import { runStep } from "@alexandria/workflow";
-import type { WorkflowContext } from "@alexandria/workflow";
-import { z } from "zod";
-import { parseFrontmatter, buildPage, serializePage } from "@alexandria/vault";
-import type { CompilerPort, PatchHints } from "./types.js";
+import { appError, ErrorCode, err, ok } from "@alexandria/errors";
+import { extractClaimItems } from "./llm/claim-parser.js";
+import { toClaims } from "./llm/claims.js";
+import type { ModelInvoke, WorkflowRunSink } from "./llm/model-run.js";
+import { finishRun, newWorkflowRun, runModelStep } from "./llm/model-run.js";
+import {
+  CLAIMS_SYSTEM_PROMPT,
+  claimsPrompt,
+  PAGE_SYSTEM_PROMPT,
+  pagePrompt,
+} from "./llm/prompts.js";
+import { stampProvenance } from "./llm/provenance.js";
 import { OfflineCompiler } from "./offline-compiler.js";
+import type { CompilerPort, PatchHints } from "./types.js";
 
-const MAX_SOURCE_PROMPT_CHARS = 12_000;
+export type { WorkflowRunSink } from "./llm/model-run.js";
 
-const workflowLogger = {
-  error(_obj: unknown, _msg?: string): void {},
-  warn(_obj: unknown, _msg?: string): void {},
-};
+const CLAIMS_MAX_TOKENS = 2_048;
+const CLAIMS_TEMPERATURE = 0.1;
+const PAGE_MAX_TOKENS = 4_096;
+const PAGE_TEMPERATURE = 0.2;
+/** Length of the `kp_` prefix on a patch id. */
+const PATCH_PREFIX_LENGTH = 3;
 
-function newWorkflowRun(
-  workflowName: string,
-  triggerInput: unknown,
-  budgetUsd: number,
-): WorkflowRun {
+interface PatchPlan {
+  claims: Claim[];
+  existingPage: KnowledgePage | undefined;
+  hints: PatchHints | undefined;
+  patchId: KnowledgePatch["id"];
+  targetPath: string;
+  now: string;
+}
+
+function toPatch(
+  plan: PatchPlan,
+  proposedContent: string,
+  workflowRunId: KnowledgePatch["workflowRunId"],
+): KnowledgePatch {
+  const { claims, existingPage, hints, patchId, targetPath, now } = plan;
   return {
-    id: newWorkflowRunId(),
-    schemaVersion: 1,
-    workflowName,
-    status: "running",
-    steps: [],
-    triggerInput,
-    totalTokensUsed: 0,
-    totalCostUsd: 0,
-    budgetUsd,
-    startedAt: new Date().toISOString(),
-  };
-}
-
-/** Called with each finished run so the composition root can persist it. */
-export type WorkflowRunSink = (run: WorkflowRun) => void | Promise<void>;
-
-type ModelInvoke = (req: {
-  model: string;
-  messages: Array<{ role: "system" | "user" | "assistant"; content: string }>;
-  maxTokens: number;
-  temperature: number;
-}) => Promise<
-  Result<{
-    content: string;
-    usage?: {
-      inputTokens: number;
-      outputTokens: number;
-      estimatedCostUsd: number;
-    };
-  }>
->;
-
-const ClaimItemSchema = z.object({
-  statement: z.string().min(1),
-  confidence: z.number().min(0).max(1).default(0.5),
-  status: z
-    .enum(["supported", "disputed", "unsupported", "retracted"])
-    .default("supported"),
-});
-
-function extractClaimItems(
-  text: string,
-): z.infer<typeof ClaimItemSchema>[] | null {
-  const fenceMatch = /```json\s*([\s\S]*?)```/.exec(text);
-  const fencedJson = fenceMatch?.[1];
-  const candidate = fencedJson !== undefined ? fencedJson.trim() : text;
-
-  const start = candidate.indexOf("[");
-  const end = candidate.lastIndexOf("]");
-  if (start === -1 || end === -1 || end <= start) return null;
-
-  try {
-    const parsed: unknown = JSON.parse(candidate.slice(start, end + 1));
-    const arr = z.array(z.unknown()).safeParse(parsed);
-    if (!arr.success) return null;
-
-    const items: z.infer<typeof ClaimItemSchema>[] = [];
-    for (const raw of arr.data) {
-      const item = ClaimItemSchema.safeParse(raw);
-      if (item.success) items.push(item.data);
-    }
-    return items.length > 0 ? items : null;
-  } catch {
-    return null;
-  }
-}
-
-// Never trust model-authored provenance: stamp the caller's values back over it.
-function stampProvenance(
-  content: string,
-  claims: Claim[],
-  hints: PatchHints | undefined,
-  existingPage: KnowledgePage | undefined,
-): string | null {
-  const parsed = parseFrontmatter(content);
-  if (!parsed.ok) return null;
-  const page = buildPage(parsed.value.frontmatter, parsed.value.body);
-  if (!page.ok) return null;
-  return serializePage({
-    ...page.value,
-    ...(hints?.title !== undefined ? { title: hints.title } : {}),
+    id: patchId,
+    schemaVersion: 1 as const,
+    op: existingPage ? PatchOp.enum.update : PatchOp.enum.create,
+    state: KnowledgeState.enum.staged,
+    phase: GitLifecyclePhase.enum.compile,
+    targetPath,
+    proposedContent,
+    rationale: `LLM synthesized ${claims.length} claim(s) into a knowledge page`,
     sourceIds: hints?.sourceIds ?? [],
     claimIds: claims.map((c) => c.id),
-    // The model never sees these keys, so re-attach them.
-    ...(existingPage?.extraFrontmatter !== undefined
-      ? { extraFrontmatter: existingPage.extraFrontmatter }
-      : {}),
-  });
+    workflowRunId,
+    createdAt: now,
+    updatedAt: now,
+    ...(existingPage ? { targetPageId: existingPage.id } : {}),
+  };
 }
 
 export class LlmCompiler implements CompilerPort {
@@ -141,22 +91,6 @@ export class LlmCompiler implements CompilerPort {
     }
   }
 
-  private async finishRun(
-    run: WorkflowRun,
-    status: WorkflowRun["status"],
-    error?: string,
-  ): Promise<void> {
-    if (this.onRunComplete === undefined) return;
-    try {
-      await this.onRunComplete({
-        ...run,
-        status,
-        finishedAt: new Date().toISOString(),
-        ...(error !== undefined ? { error } : {}),
-      });
-    } catch {}
-  }
-
   /**
    * Evidence extraction uses chunking (offline) — it's deterministic and cheap.
    * The LLM doesn't add much value here vs. simple sentence splitting.
@@ -165,96 +99,60 @@ export class LlmCompiler implements CompilerPort {
     return this.offline.extractEvidence(revision);
   }
 
+  private request(
+    system: string,
+    user: string,
+    maxTokens: number,
+    temperature: number,
+  ): Parameters<ModelInvoke>[0] {
+    return {
+      model: this.model,
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: user },
+      ],
+      maxTokens,
+      temperature,
+    };
+  }
+
   async extractClaims(evidence: Evidence[]): Promise<Result<Claim[]>> {
     if (evidence.length === 0) return ok([]);
-
-    const now = new Date().toISOString();
-    const excerpts = evidence
-      .slice(0, 20)
-      .map((e, i) => `[${i + 1}] ${e.excerpt}`)
-      .join("\n\n");
-
-    const systemPrompt = `You are a knowledge extraction specialist. Extract concise, factual claims from evidence passages.
-Return ONLY a JSON array. Each element must be an object with:
-- "statement": string — a single, standalone factual claim
-- "confidence": number 0.0-1.0 — how certain the claim is
-- "status": "supported" | "disputed" | "unsupported"
-
-No preamble, no explanation. Just the JSON array.`;
-
-    const userPrompt = `Extract factual claims from these evidence passages:\n\n${excerpts}`;
 
     const run = newWorkflowRun(
       "llm-extract-claims",
       { evidenceCount: evidence.length },
       this.budgetUsd,
     );
-    const ctx: WorkflowContext = {
-      budgetUsd: this.budgetUsd,
-      spentUsd: 0,
-      logger: workflowLogger,
-    };
-
-    const stepped = await runStep(
-      {
-        name: "llm-extract-claims",
-        maxAttempts: 3,
-        retryDelayMs: 200,
-        run: (_stepCtx, _input) =>
-          this.invoke({
-            model: this.model,
-            messages: [
-              { role: "system", content: systemPrompt },
-              { role: "user", content: userPrompt },
-            ],
-            maxTokens: 2048,
-            temperature: 0.1,
-          }),
-      },
-      ctx,
-      null,
+    const stepped = await runModelStep(
+      this.invoke,
+      this.request(
+        CLAIMS_SYSTEM_PROMPT,
+        claimsPrompt(evidence),
+        CLAIMS_MAX_TOKENS,
+        CLAIMS_TEMPERATURE,
+      ),
       run,
     );
+    const fail = (reason: string) =>
+      finishRun(this.onRunComplete, run, WorkflowRunStatus.enum.failed, reason);
 
     if (!stepped.ok) {
-      await this.finishRun(run, "failed", stepped.error.message);
+      await fail(stepped.error.message);
       return this.offline.extractClaims(evidence);
     }
-
     const items = extractClaimItems(stepped.value.output.content);
-
     if (!items || items.length === 0) {
-      await this.finishRun(run, "failed", "model returned no usable claims");
+      await fail("model returned no usable claims");
       return this.offline.extractClaims(evidence);
     }
-
-    const claims: Claim[] = [];
-    for (const [i, item] of items.entries()) {
-      const evd = evidence[i % evidence.length];
-      if (evd === undefined) {
-        await this.finishRun(run, "failed", "evidence selection failed");
-        return err(
-          appError(
-            ErrorCode.enum.LLM_INVALID_RESPONSE,
-            "Evidence selection failed",
-          ),
-        );
-      }
-      claims.push({
-        id: newClaimId(),
-        schemaVersion: 1 as const,
-        statement: item.statement.trim(),
-        status: item.status,
-        evidenceIds: [evd.id],
-        confidence: item.confidence,
-        tags: [],
-        extractedAt: now,
-        updatedAt: now,
-      });
+    const claims = toClaims(items, evidence);
+    if (!claims.ok) {
+      await fail("evidence selection failed");
+      return claims;
     }
-
-    await this.finishRun(run, "succeeded");
-    return ok(claims);
+    await finishRun(this.onRunComplete, run, WorkflowRunStatus.enum.succeeded);
+    return claims;
   }
 
   async generatePatch(
@@ -270,125 +168,57 @@ No preamble, no explanation. Just the JSON array.`;
         ),
       );
     }
-
-    const now = new Date().toISOString();
     const patchId = newPatchId();
-    const targetPath = existingPage?.vaultPath ?? `pages/${patchId}.md`;
+    const plan: PatchPlan = {
+      claims,
+      existingPage,
+      hints,
+      patchId,
+      targetPath: existingPage?.vaultPath ?? `pages/${patchId}.md`,
+      now: new Date().toISOString(),
+    };
+    return this.synthesize(plan);
+  }
 
-    const claimList = claims.map((c) => `- ${c.statement}`).join("\n");
-    const sourceContext =
-      hints?.sourceText !== undefined && hints.sourceText.trim().length > 0
-        ? `\n\nSource material:\n\`\`\`\n${hints.sourceText.slice(0, MAX_SOURCE_PROMPT_CHARS)}\n\`\`\``
-        : "";
-    const existingContext = existingPage
-      ? `\n\nThe page already exists with this content — update and improve it:\n\`\`\`\n${existingPage.body.slice(0, 3000)}\n\`\`\``
-      : "";
-
-    const systemPrompt = `You are a knowledge base author. Write concise, accurate knowledge pages in Markdown.
-The page MUST begin with valid YAML frontmatter containing: id, kind, status, title, tags, sourceIds, claimIds, createdAt, updatedAt, vaultPath, schemaVersion.
-
-Use this exact frontmatter structure:
----
-id: <page_id>
-kind: concept
-status: draft
-title: <descriptive title>
-tags: [<relevant, tags>]
-sourceIds: []
-claimIds: []
-createdAt: <iso_datetime>
-updatedAt: <iso_datetime>
-vaultPath: <path/to/page.md>
-schemaVersion: 1
----
-
-After the frontmatter, write well-organized Markdown content synthesizing the claims. Be concise and accurate.`;
-
-    const pageId = existingPage?.id ?? `pg_${patchId.slice(3)}`;
-    const userPrompt = `Create a knowledge page synthesizing these claims:
-
-${claimList}${sourceContext}${existingContext}
-
-Use:
-- id: ${pageId}
-- createdAt: ${now}
-- updatedAt: ${now}
-- vaultPath: ${targetPath}${hints?.title !== undefined ? `\n- title: ${hints.title}` : ""}`;
-
+  private async synthesize(plan: PatchPlan): Promise<Result<KnowledgePatch>> {
+    const { claims, existingPage, hints, patchId } = plan;
+    const pageId =
+      existingPage?.id ?? `pg_${patchId.slice(PATCH_PREFIX_LENGTH)}`;
     const run = newWorkflowRun(
       "llm-generate-patch",
       { claimCount: claims.length },
       this.budgetUsd,
     );
-    const ctx: WorkflowContext = {
-      budgetUsd: this.budgetUsd,
-      spentUsd: 0,
-      logger: workflowLogger,
-    };
-
-    const stepped = await runStep(
-      {
-        name: "llm-generate-patch",
-        maxAttempts: 3,
-        retryDelayMs: 200,
-        run: (_stepCtx, _input) =>
-          this.invoke({
-            model: this.model,
-            messages: [
-              { role: "system", content: systemPrompt },
-              { role: "user", content: userPrompt },
-            ],
-            maxTokens: 4096,
-            temperature: 0.2,
-          }),
-      },
-      ctx,
-      null,
+    const stepped = await runModelStep(
+      this.invoke,
+      this.request(
+        PAGE_SYSTEM_PROMPT,
+        pagePrompt({ ...plan, pageId }),
+        PAGE_MAX_TOKENS,
+        PAGE_TEMPERATURE,
+      ),
       run,
     );
-
-    if (!stepped.ok) {
-      await this.finishRun(run, "failed", stepped.error.message);
+    const fallBack = async (reason: string) => {
+      await finishRun(
+        this.onRunComplete,
+        run,
+        WorkflowRunStatus.enum.failed,
+        reason,
+      );
       return this.offline.generatePatch(claims, existingPage, hints);
-    }
-
-    const generated = stepped.value.output.content.trim();
-
-    if (!generated.startsWith("---")) {
-      await this.finishRun(run, "failed", "model returned no frontmatter");
-      return this.offline.generatePatch(claims, existingPage, hints);
-    }
-
-    const proposedContent = stampProvenance(
-      generated,
-      claims,
-      hints,
-      existingPage,
-    );
-    if (proposedContent === null) {
-      await this.finishRun(run, "failed", "model page failed validation");
-      return this.offline.generatePatch(claims, existingPage, hints);
-    }
-
-    const patch: KnowledgePatch = {
-      id: patchId,
-      schemaVersion: 1 as const,
-      op: existingPage ? "update" : "create",
-      state: "staged",
-      phase: "compile",
-      targetPath,
-      proposedContent,
-      rationale: `LLM synthesized ${claims.length} claim(s) into a knowledge page`,
-      sourceIds: hints?.sourceIds ?? [],
-      claimIds: claims.map((c) => c.id),
-      workflowRunId: run.id,
-      createdAt: now,
-      updatedAt: now,
-      ...(existingPage ? { targetPageId: existingPage.id } : {}),
     };
 
+    if (!stepped.ok) return fallBack(stepped.error.message);
+    const generated = stepped.value.output.content.trim();
+    if (!generated.startsWith("---")) {
+      return fallBack("model returned no frontmatter");
+    }
+    const content = stampProvenance(generated, claims, hints, existingPage);
+    if (content === null) return fallBack("model page failed validation");
+
     // The patch carries this run id, so record the run before returning.
-    await this.finishRun(run, "succeeded");
-    return ok(patch);
+    await finishRun(this.onRunComplete, run, WorkflowRunStatus.enum.succeeded);
+    return ok(toPatch(plan, content, run.id));
   }
 }

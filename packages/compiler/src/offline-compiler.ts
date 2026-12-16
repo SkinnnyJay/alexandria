@@ -11,7 +11,13 @@ import {
   newPageId,
   MAX_PAGE_SOURCE_CHARS,
   MAX_CLAIMS_PER_PAGE,
+  ClaimStatus,
+  GitLifecyclePhase,
+  KnowledgeState,
+  PageKind,
+  PageStatus,
 } from "@alexandria/domain";
+import { PatchOp } from "@alexandria/contracts";
 import type {
   SourceRevision,
   Evidence,
@@ -25,6 +31,9 @@ import { serializePage } from "@alexandria/vault";
 import type { CompilerPort, PatchHints } from "./types.js";
 
 const WORDS_PER_CHUNK = 500;
+/** Length of a claim taken from text with no sentence punctuation. */
+const UNPUNCTUATED_CLAIM_CHARS = 200;
+const OFFLINE_CLAIM_CONFIDENCE = 0.8;
 const DEFAULT_SYNTHESIZED_TITLE = "Synthesized Knowledge Page";
 
 function truncateSource(text: string | undefined): string | undefined {
@@ -61,7 +70,47 @@ function splitIntoChunks(
 function firstSentence(text: string): string {
   const match = /[^.!?]+[.!?]/.exec(text);
   if (match) return match[0].trim();
-  return text.slice(0, 200).trim();
+  return text.slice(0, UNPUNCTUATED_CLAIM_CHARS).trim();
+}
+
+function synthesizePage(
+  claims: Claim[],
+  existingPage: KnowledgePage | undefined,
+  hints: PatchHints | undefined,
+  defaults: { pageId: KnowledgePage["id"]; targetPath: string; now: string },
+): KnowledgePage {
+  const { pageId, targetPath, now } = defaults;
+  const title =
+    existingPage?.title ?? hints?.title ?? DEFAULT_SYNTHESIZED_TITLE;
+  const claimList = claims.map((c, i) => `${i + 1}. ${c.statement}`);
+  const source = truncateSource(hints?.sourceText);
+  const body = [
+    `# ${title}`,
+    "",
+    ...(source !== undefined && source.length > 0 ? [source, ""] : []),
+    "## Claims",
+    "",
+    ...claimList,
+  ].join("\n");
+
+  return {
+    id: pageId,
+    schemaVersion: 1,
+    kind: existingPage?.kind ?? PageKind.enum.synthesis,
+    status: existingPage?.status ?? PageStatus.enum.draft,
+    title,
+    tags: existingPage?.tags ?? [],
+    sourceIds: hints?.sourceIds ?? existingPage?.sourceIds ?? [],
+    claimIds: claims.map((c) => c.id),
+    createdAt: existingPage?.createdAt ?? now,
+    updatedAt: now,
+    vaultPath: targetPath,
+    ...(existingPage?.extraFrontmatter !== undefined
+      ? { extraFrontmatter: existingPage.extraFrontmatter }
+      : {}),
+    body,
+    wordCount: body.trim().split(/\s+/).filter(Boolean).length,
+  };
 }
 
 export class OfflineCompiler implements CompilerPort {
@@ -92,9 +141,9 @@ export class OfflineCompiler implements CompilerPort {
         id: newClaimId(),
         schemaVersion: 1 as const,
         statement: firstSentence(evd.excerpt),
-        status: "supported" as const,
+        status: ClaimStatus.enum.supported,
         evidenceIds: [evd.id],
-        confidence: 0.8,
+        confidence: OFFLINE_CLAIM_CONFIDENCE,
         tags: [],
         extractedAt: now,
         updatedAt: now,
@@ -110,56 +159,24 @@ export class OfflineCompiler implements CompilerPort {
   ): Promise<Result<KnowledgePatch>> {
     const now = new Date().toISOString();
     const patchId = newPatchId();
-    const pageId = existingPage?.id ?? newPageId();
-
-    const title =
-      existingPage?.title ?? hints?.title ?? DEFAULT_SYNTHESIZED_TITLE;
     const targetPath = existingPage?.vaultPath ?? `pages/${patchId}.md`;
-    const claimIds = claims.map((c) => c.id);
-
-    const claimList = claims.map((c, i) => `${i + 1}. ${c.statement}`);
-    const source = truncateSource(hints?.sourceText);
-    const body = [
-      `# ${title}`,
-      "",
-      ...(source !== undefined && source.length > 0 ? [source, ""] : []),
-      "## Claims",
-      "",
-      ...claimList,
-    ].join("\n");
-
-    const page: KnowledgePage = {
-      id: pageId,
-      schemaVersion: 1,
-      kind: existingPage?.kind ?? "synthesis",
-      status: existingPage?.status ?? "draft",
-      title,
-      tags: existingPage?.tags ?? [],
-      sourceIds: hints?.sourceIds ?? existingPage?.sourceIds ?? [],
-      claimIds,
-      createdAt: existingPage?.createdAt ?? now,
-      updatedAt: now,
-      vaultPath: targetPath,
-      ...(existingPage?.extraFrontmatter !== undefined
-        ? { extraFrontmatter: existingPage.extraFrontmatter }
-        : {}),
-      body,
-      wordCount: body.trim().split(/\s+/).filter(Boolean).length,
-    };
-
-    const proposedContent = serializePage(page);
+    const page = synthesizePage(claims, existingPage, hints, {
+      pageId: existingPage?.id ?? newPageId(),
+      targetPath,
+      now,
+    });
 
     const patch: KnowledgePatch = {
       id: patchId,
       schemaVersion: 1 as const,
-      op: existingPage ? "update" : "create",
-      state: "staged" as const,
-      phase: "compile" as const,
+      op: existingPage ? PatchOp.enum.update : PatchOp.enum.create,
+      state: KnowledgeState.enum.staged,
+      phase: GitLifecyclePhase.enum.compile,
       targetPath,
-      proposedContent,
+      proposedContent: serializePage(page),
       rationale: "Offline compiler synthesized patch from extracted claims",
       sourceIds: page.sourceIds,
-      claimIds,
+      claimIds: page.claimIds,
       createdAt: now,
       updatedAt: now,
       ...(existingPage ? { targetPageId: existingPage.id } : {}),
