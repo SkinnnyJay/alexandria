@@ -11,7 +11,7 @@ A Git-backed knowledge base that AI agents can read, and can change only through
 - Intake produces a patch. It becomes a Git commit after approval (human by default, or by policy).
 - Offline by default: no network, Docker, API keys or LLM spend unless you turn them on.
 - CLI, MCP, HTTP API, TUI and WebSocket share one set of use cases.
-- Early stage: build it from source. Nothing is published to npm, and plugins run unsandboxed.
+- Early stage: see [Limitations](#limitations).
 
 ## Setup
 
@@ -51,6 +51,13 @@ alex patch:approve <kp_id>
 alex search "Git-backed knowledge"
 ```
 
+## Limitations
+
+- Build it from source. Nothing is published to npm.
+- Plugins run in-process with full host privileges; see [SECURITY.md](SECURITY.md).
+- The TUI and WebSocket transports are read-oriented, and not every command is on every transport. The parity matrix in [ADR-010](docs/adr/README.md) lists the gaps.
+- There is no hosted service or web UI.
+
 ## Links
 
 - [CLI reference](docs/cli.md)
@@ -59,7 +66,6 @@ alex search "Git-backed knowledge"
 - [Plugins](docs/plugins.md)
 - [Decision records](docs/adr/README.md)
 - [Examples](examples/getting-started/README.md)
-- [Roadmap](ROADMAP.md)
 - [Contributing](CONTRIBUTING.md) and [Code of Conduct](CODE_OF_CONDUCT.md)
 - [Security](SECURITY.md)
 - [License (MIT)](LICENSE)
