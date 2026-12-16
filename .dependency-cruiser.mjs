@@ -95,7 +95,7 @@ export default {
     },
     tsPreCompilationDeps: true,
     moduleSystems: ["es6"],
-    prefix: "${workspaceRoot}/",
+    prefix: `\${workspaceRoot}/`,
     tsConfig: {
       fileName: "tsconfig.base.json",
     },

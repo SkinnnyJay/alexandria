@@ -29,9 +29,8 @@ if (failures.length > 0) {
   console.error(`Coverage gate failed:\n${failures.join("\n")}`);
   process.exitCode = 1;
 } else {
-  console.log(
-    `Coverage gate passed: ${Object.entries(thresholds)
-      .map(([metric]) => `${metric}=${summary[metric].pct}%`)
-      .join(", ")}`,
-  );
+  const passed = Object.entries(thresholds)
+    .map(([metric]) => `${metric}=${summary[metric].pct}%`)
+    .join(", ");
+  process.stdout.write(`Coverage gate passed: ${passed}\n`);
 }
