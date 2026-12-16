@@ -124,17 +124,19 @@ const DESIGNATION_RE = /\b(class|type|series|model|mark)\s+(\d+)\b/gi;
 
 // "Class 800" and "Class 801" are different subjects despite the shared words.
 function namesDifferentDesignation(a: string, b: string): boolean {
-  const numbers = (text: string) =>
-    new Map(
-      [...text.matchAll(DESIGNATION_RE)].map((m) => [
-        m[1]?.toLowerCase(),
-        m[2],
-      ]),
-    );
-  const right = numbers(b);
-  return [...numbers(a)].some(
-    ([kind, n]) => right.has(kind) && right.get(kind) !== n,
-  );
+  const designations = (text: string) => {
+    const found = new Map<string, Set<string>>();
+    for (const [, kind = "", id = ""] of text.matchAll(DESIGNATION_RE)) {
+      const key = kind.toLowerCase();
+      found.set(key, (found.get(key) ?? new Set()).add(id));
+    }
+    return found;
+  };
+  const right = designations(b);
+  return [...designations(a)].some(([kind, ids]) => {
+    const other = right.get(kind);
+    return other !== undefined && ![...ids].some((id) => other.has(id));
+  });
 }
 
 function sharesSubject(
@@ -145,7 +147,8 @@ function sharesSubject(
   const left = tokenizeWords(a.pageTitle);
   if (left.size === 0) return false;
   const right = tokenizeWords(b.pageTitle);
-  if (namesDifferentDesignation(a.text, b.text)) return false;
+  const named = (c: ClaimSentence) => `${c.pageTitle}\n${c.text}`;
+  if (namesDifferentDesignation(named(a), named(b))) return false;
   for (const token of left) {
     if (right.has(token) && isDistinctive(token)) return true;
   }

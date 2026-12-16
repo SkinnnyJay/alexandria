@@ -338,6 +338,26 @@ describe("measurement conflicts", () => {
     expect(detectConflictPairs([mk(0, a), mk(1, b)])).toEqual([]);
   });
 
+  it("reads the designation from the page title too", () => {
+    const a =
+      "The class bi-mode unit has a maximum service speed of 200 km/h on electrified track.";
+    const b =
+      "The class bi-mode unit has a maximum service speed of 225 km/h on electrified track.";
+    const pages = [
+      { ...mk(0, a), title: "Class 800" },
+      { ...mk(1, b), title: "Class 801" },
+    ];
+    expect(detectConflictPairs(pages)).toEqual([]);
+  });
+
+  it("ignores the order designations are listed in", () => {
+    const a =
+      "The Class 800 and Class 801 units have a maximum service speed of 200 km/h on track.";
+    const b =
+      "The Class 801 and Class 800 units have a maximum service speed of 225 km/h on track.";
+    expect(detectConflictPairs([mk(0, a), mk(1, b)])).toHaveLength(1);
+  });
+
   it("does not compare quantities in different units", () => {
     const a =
       "The locomotive had a maximum recorded service speed of 200 km/h in regular traffic.";
