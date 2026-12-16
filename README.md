@@ -15,8 +15,7 @@ A Git-backed knowledge base that AI agents can read, and can change only through
 
 ## Setup
 
-Needs Node 22.6 or newer, pnpm 10 and Git. `better-sqlite3` is a native module, so you may also need
-a C++ build toolchain.
+Needs Node 22.13 or newer, pnpm 10 and Git.
 
 ```bash
 git clone https://github.com/SkinnnyJay/alexandria.git
@@ -57,6 +56,7 @@ alex search "Git-backed knowledge"
 - [CLI reference](docs/cli.md)
 - [Transports: MCP, HTTP API, WebSocket, TUI, LLM providers](docs/transports.md)
 - [Architecture and policy levels](docs/architecture.md)
+- [Plugins](docs/plugins.md)
 - [Decision records](docs/adr/README.md)
 - [Examples](examples/getting-started/README.md)
 - [Roadmap](ROADMAP.md)

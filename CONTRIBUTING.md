@@ -3,7 +3,7 @@
 ## Setup
 
 ```bash
-pnpm install          # Node >= 22.6, pnpm 10
+pnpm install          # Node >= 22.13, pnpm 10
 pnpm run build
 pnpm run verify       # typecheck + lint + format + tests + dependency boundaries
 ```
@@ -25,10 +25,9 @@ SQLite schema, or a transport.
 
 ### Native dependencies
 
-`better-sqlite3` and `sqlite-vec` are native modules and are compiled during `pnpm install`. If that
-step fails you are usually missing a build toolchain: on macOS install the Xcode command line tools
-(`xcode-select --install`), on Debian/Ubuntu install `build-essential` and `python3`. Node must be
-22.6 or newer — check `node -v` against `.nvmrc` before filing an issue.
+`better-sqlite3` and `sqlite-vec` are native modules that ship prebuilt binaries for common macOS,
+Linux and Windows targets. If one fails to load, check `node -v` (22.13 or newer) before filing an
+issue. Windows CI runs but does not block.
 
 ## Submitting changes
 
@@ -61,12 +60,12 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
    fails `verify` until both the ADR table and that checker's `ROWS` map know about it.
 7. Optional config fields must respect `exactOptionalPropertyTypes` (spread patterns).
 8. `await createContainer(config)` — it is async.
-9. Plugin `tier: worker` is reserved and rejected by the loader until a worker runtime ships (ADR-005); use `tier: in-process`.
+9. Plugin `tier: worker` is reserved and rejected by the loader until a worker runtime ships (ADR-005); use `tier: in-process`. See [docs/plugins.md](docs/plugins.md).
 
 ## Config footguns
 
 - URL intake / Docker require `policyLevel: research|public`.
-- LlmCompiler requires `llm.enabled: true` **and** `llm.budgetUsd > 0` plus an API key.
+- LlmCompiler requires `llm.enabled: true`, `llm.budgetUsd > 0`, a `policyLevel` other than `offline`, and an API key (not needed for `ollama`).
 - When `budgetUsd > 0`, set `llm.fallbackCostPerMillionUsd` (unknown models never charge $0).
 - `search.enableVector: true` enables hybrid FTS5 + sqlite-vec via `embeddingProvider: hash|openai`. Rebuild after provider/dim change. FTS + vector upsert in one transaction when vector is on.
 - MCP/API/WS are fail-closed without a config file; CLI/TUI may use `createDefaultConfig`.

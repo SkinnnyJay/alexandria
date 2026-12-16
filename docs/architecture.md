@@ -37,13 +37,16 @@ you need it. See [ADR-0001](adr/0001-git-backed-markdown-as-the-canonical-source
 
 ## Policy matrix
 
-`policyLevel` in the config gates network, LLM and Docker use.
+`policyLevel` in the config gates URL intake, LLM and Docker use.
 
-| Level                 | Network | LLM        | Docker             |
-| --------------------- | ------- | ---------- | ------------------ |
-| `offline`             | no      | no         | no                 |
-| `local` (default)     | no      | if enabled | no                 |
-| `research` / `public` | yes     | if enabled | allowlisted images |
+| Level                 | URL intake | LLM        | Docker             |
+| --------------------- | ---------- | ---------- | ------------------ |
+| `offline`             | no         | no         | no                 |
+| `local` (default)     | no         | if enabled | no                 |
+| `research` / `public` | yes        | if enabled | allowlisted images |
+
+The level does not gate embeddings: with `search.enableVector: true` and
+`search.embeddingProvider: openai`, text is sent to OpenAI at any level.
 
 ## Layout
 
@@ -57,7 +60,7 @@ packages/runtime      Composition root (createContainer)
 packages/application  Ports + use cases
 packages/domain|contracts|errors|config
 packages/*            Domain services + adapters
-docs/adr/             Architecture decision records
+docs/                 CLI, transports, plugins, decision records (adr/)
 examples/             Runnable demos, including the stress suite
 ```
 

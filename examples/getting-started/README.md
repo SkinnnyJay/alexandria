@@ -1,12 +1,12 @@
 # Getting started: a complete local proof
 
-This example proves Alexandria's core claim using only local dependencies:
+The core flow, using only local dependencies:
 
 ```text
 source file -> staged patch -> explicit approval -> Git commit -> SQLite search
 ```
 
-Prerequisites: Node 22.6+, pnpm 10+, and Git.
+Prerequisites: Node 22.13+, pnpm 10 and Git.
 
 From the repository root, run:
 
@@ -32,5 +32,5 @@ node apps/cli/dist/index.js --vault /tmp/alex-vault search "Git-backed knowledge
 
 ## Next
 
-For a heavier proof — concurrent intakes, one commit per approval, and a rebuild
-of the SQLite read model from Git alone — see [../stress](../stress/README.md).
+For concurrent intakes, one commit per approval and a rebuild of the search index from
+Git alone, see [../stress](../stress/README.md).

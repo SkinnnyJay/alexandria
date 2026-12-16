@@ -5,7 +5,7 @@ full rules.
 
 ## Overview
 
-Alexandria is a pnpm + Turborepo TypeScript monorepo (Node >= 22.6).
+Alexandria is a pnpm + Turborepo TypeScript monorepo (Node >= 22.13).
 
 - Transports: `apps/cli`, `apps/mcp`, `apps/api`, `apps/tui`, `apps/ws` (no business logic)
 - Composition root: `packages/runtime`

@@ -1,7 +1,8 @@
 # Transports
 
-The MCP, HTTP and WebSocket servers need a config file; see [CLI reference](cli.md#config-file).
-Run `pnpm run build` first.
+Run `pnpm run build` first. The MCP, HTTP and WebSocket servers refuse to start without a config
+file in their working directory; see [CLI reference](cli.md#config-file). Start the commands below
+from the directory that holds it.
 
 ## MCP
 
@@ -10,8 +11,8 @@ Run `pnpm run build` first.
   "mcpServers": {
     "alexandria": {
       "command": "node",
-      "args": ["apps/mcp/dist/index.js"],
-      "cwd": "/absolute/path/to/alexandria"
+      "args": ["/absolute/path/to/alexandria/apps/mcp/dist/index.js"],
+      "cwd": "/directory/with/alexandria.yaml"
     }
   }
 }
@@ -21,7 +22,7 @@ Tools — all namespaced under `alexandria/`:
 
 | Tool                       | Purpose                                                                             |
 | -------------------------- | ----------------------------------------------------------------------------------- |
-| `alexandria/search`        | Hybrid search; `assembleContext: true` returns assembled context instead of hits    |
+| `alexandria/search`        | Search; `assembleContext: true` returns assembled context instead of hits           |
 | `alexandria/answer`        | Retrieval-augmented answer with citations                                           |
 | `alexandria/intake`        | Ingest a file or URL; stages a patch                                                |
 | `alexandria/review-status` | List patches awaiting review                                                        |
@@ -37,14 +38,23 @@ Tools — all namespaced under `alexandria/`:
 ```bash
 # Default: 127.0.0.1:8787 (override with HOST / PORT / ALEX_VAULT)
 node apps/api/dist/index.js
-# or: pnpm --filter @alexandria/app-api start
 ```
 
 `GET /health` · `POST /intake` · `GET /search?q=&tag=&kind=&topK=` · `POST /answer` ·
 `GET /patches?state=` · `GET /patches/:id` · `POST /patches/:id/approve|reject` ·
 `POST /librarian/run`
 
-Binds loopback only. A non-loopback `HOST` requires both `ALEX_ALLOW_REMOTE=1` and `ALEX_API_TOKEN`,
+| Route                      | JSON body                                                 |
+| -------------------------- | --------------------------------------------------------- |
+| `POST /intake`             | `{ "uri": "...", "trust"?: "standard", "title"?: "..." }` |
+| `POST /answer`             | `{ "question": "..." }`                                   |
+| `POST /patches/:id/reject` | `{ "reason"?: "..." }`                                    |
+| `POST /librarian/run`      | `{ "dryRun"?: true, "maxCandidates"?: 10 }`               |
+
+`tag` and `kind` may be repeated. Errors are `{ "error": { "code", "message" } }`. `POST /intake` is
+limited to 30 requests per minute.
+
+Binds loopback by default. A non-loopback `HOST` requires both `ALEX_ALLOW_REMOTE=1` and `ALEX_API_TOKEN`,
 and every route except `GET /health` then needs `Authorization: Bearer $ALEX_API_TOKEN`. There is no
 CORS layer — this is deliberate; put it behind a reverse proxy if you need browser access.
 
@@ -66,7 +76,7 @@ Protocol is one JSON object per message:
 
 // ← response
 { "ok": true, "result": { "hits": [] } }
-{ "ok": false, "error": "…" }
+{ "ok": false, "error": "…", "code": "…" } // no code for protocol errors
 ```
 
 Same auth rule as the HTTP API: non-loopback binds require `ALEX_ALLOW_REMOTE=1` +
@@ -77,18 +87,27 @@ Same auth rule as the HTTP API: non-loopback binds require `ALEX_ALLOW_REMOTE=1`
 
 ```bash
 node apps/tui/dist/index.js
-# or: pnpm --filter @alexandria/app-tui start
 ```
 
-Enter runs search; `a` answers the current query; Esc returns to edit; `q` quits.
+Enter runs search; `a` answers the current query; Esc returns to edit; `q` quits from the results.
+`ALEX_VAULT` overrides the vault path.
 
 ## LLM (optional)
 
 ```bash
 export ANTHROPIC_API_KEY=...   # or OPENAI_API_KEY / GOOGLE_GENERATIVE_AI_API_KEY
-# alexandria.yaml: llm.enabled: true, llm.budgetUsd: > 0
 ```
 
-Providers: `anthropic` | `openai` | `google` | `ollama`. Optional `llm.baseUrl` (Ollama defaults to
-`http://localhost:11434/v1`). With `llm.enabled: false` — the default — everything still works
-through the deterministic `OfflineCompiler`.
+```yaml
+# alexandria.yaml
+llm:
+  provider: anthropic # anthropic | openai | google | ollama
+  model: claude-sonnet-4-5
+  enabled: true
+  budgetUsd: 1
+  fallbackCostPerMillionUsd: 5 # required when budgetUsd > 0
+```
+
+`ollama` needs no key; `llm.baseUrl` defaults to `http://localhost:11434/v1`. The LLM is not used at
+`policyLevel: offline`. With `llm.enabled: false`, the default, the deterministic `OfflineCompiler`
+is used and answers are built without a model.
