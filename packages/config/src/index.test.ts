@@ -11,6 +11,9 @@ import {
   tryLoadConfig,
   requireConfig,
   DEFAULT_LLM_MODEL,
+  isDockerAllowed,
+  isLlmEnabled,
+  isNetworkAllowed,
 } from "./index.js";
 import { DEFAULT_OLLAMA_BASE_URL } from "@alexandria/domain";
 
@@ -241,5 +244,36 @@ describe("config loader precedence and failure modes", () => {
   it("requireConfig surfaces the parse error, not the missing-config hint", () => {
     const dir = withConfig({ "alexandria.yaml": "vault: [unclosed\n" });
     expect(() => requireConfig(dir)).toThrow(/Invalid YAML/);
+  });
+});
+
+describe("policy gates", () => {
+  const at = (policyLevel: AlexandriaConfig["policyLevel"]) => ({
+    ...createDefaultConfig("/tmp/vault"),
+    policyLevel,
+  });
+
+  it("opens the network and Docker only for online levels", () => {
+    for (const level of ["offline", "local"] as const) {
+      expect(isNetworkAllowed(at(level))).toBe(false);
+      expect(isDockerAllowed(at(level))).toBe(false);
+    }
+    for (const level of ["research", "public"] as const) {
+      expect(isNetworkAllowed(at(level))).toBe(true);
+      expect(isDockerAllowed(at(level))).toBe(true);
+    }
+  });
+
+  it("needs an online-capable level, the switch and a budget for the LLM", () => {
+    const base = at("local");
+    const on = { ...base, llm: { ...base.llm, enabled: true, budgetUsd: 1 } };
+    expect(isLlmEnabled(on)).toBe(true);
+    expect(isLlmEnabled({ ...on, policyLevel: "offline" })).toBe(false);
+    expect(isLlmEnabled({ ...on, llm: { ...on.llm, enabled: false } })).toBe(
+      false,
+    );
+    expect(isLlmEnabled({ ...on, llm: { ...on.llm, budgetUsd: 0 } })).toBe(
+      false,
+    );
   });
 });

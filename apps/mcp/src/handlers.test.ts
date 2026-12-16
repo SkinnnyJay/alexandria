@@ -143,3 +143,108 @@ describe("MCP handlers (behavioral)", () => {
     expect(r.isError).toBe(true);
   });
 });
+
+describe("MCP review tools", () => {
+  let vaultDir: string;
+  let container: AlexandriaContainer;
+
+  beforeAll(async () => {
+    vaultDir = await mkdtemp(join(tmpdir(), "alex-mcp-review-"));
+    container = await createContainer({
+      ...createDefaultConfig(vaultDir),
+      logLevel: "warn" as const,
+    });
+    const init = await initVault(vaultDir, { writer: container.writer });
+    expect(init.ok).toBe(true);
+  });
+
+  afterAll(async () => {
+    await container.close();
+    await rm(vaultDir, { recursive: true, force: true });
+  });
+
+  async function call(name: string, args: unknown) {
+    const result = await handleMcpTool(container, name, args);
+    return { isError: result.isError === true, text: result.content[0]?.text };
+  }
+
+  async function stage(file: string, body: string): Promise<string> {
+    const uri = join(vaultDir, file);
+    await writeFile(uri, body);
+    const staged = await call("alexandria/intake", { uri });
+    expect(staged.isError).toBe(false);
+    return (JSON.parse(staged.text ?? "") as { patchId: string }).patchId;
+  }
+
+  it("lists, shows, approves and audits a staged patch", async () => {
+    const patchId = await stage("a.txt", "Git is the source of truth.\n");
+
+    const listed = await call("alexandria/review-status", {});
+    expect(JSON.parse(listed.text ?? "")).toMatchObject({
+      state: "staged",
+      count: 1,
+      patches: [{ id: patchId }],
+    });
+
+    const shown = await call("alexandria/patch:show", {
+      patchId,
+      includeContent: true,
+    });
+    expect(JSON.parse(shown.text ?? "")).toMatchObject({ id: patchId });
+    expect(shown.text).toContain("proposedContent");
+
+    const approved = await call("alexandria/patch:approve", { patchId });
+    expect(JSON.parse(approved.text ?? "")).toMatchObject({
+      approved: true,
+      committed: true,
+      patchId,
+    });
+
+    const audit = await call("alexandria/audit", { patchId });
+    expect(JSON.parse(audit.text ?? "")).toMatchObject({ patchId });
+  });
+
+  it("rejects a staged patch", async () => {
+    const patchId = await stage("b.txt", "SQLite is the read model.\n");
+    const rejected = await call("alexandria/patch:reject", { patchId });
+    expect(JSON.parse(rejected.text ?? "")).toMatchObject({ rejected: true });
+  });
+
+  it("runs a librarian dry run", async () => {
+    const run = await call("alexandria/librarian", { dryRun: true });
+    expect(run.isError).toBe(false);
+    expect(JSON.parse(run.text ?? "")).toMatchObject({
+      dryRun: true,
+      patchesSaved: 0,
+    });
+  });
+
+  it("refuses bad patch ids, unknown tools and ambiguous audits", async () => {
+    for (const name of [
+      "alexandria/patch:show",
+      "alexandria/patch:approve",
+      "alexandria/patch:reject",
+      "alexandria/audit",
+    ]) {
+      const refused = await call(name, { patchId: "nope" });
+      expect(refused).toEqual({
+        isError: true,
+        text: "Invalid patch ID: nope",
+      });
+    }
+    expect((await call("alexandria/nope", {})).isError).toBe(true);
+    expect((await call("alexandria/audit", {})).text).toContain(
+      "Provide exactly one of sessionId or patchId",
+    );
+    const missing = await call("alexandria/audit", { sessionId: "missing" });
+    expect(missing.isError).toBe(true);
+  });
+
+  it("refuses research under the default local policy", async () => {
+    const run = await call("alexandria/research", {
+      image: "alpine:3.20",
+      name: "probe",
+    });
+    expect(run.isError).toBe(true);
+  });
+});

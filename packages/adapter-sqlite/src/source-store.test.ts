@@ -173,4 +173,24 @@ describe("SqliteSourceStore revisions", () => {
     expect(found).toMatchObject({ ok: true });
     if (found.ok) expect(found.value?.rawText).toBe(revision.rawText);
   });
+
+  it("reads sources back by id, URI and listing", async () => {
+    const source = makeSource("file:///tmp/readable.txt");
+    expect((await store.upsertSource(source)).ok).toBe(true);
+
+    expect(await store.getSource(source.id)).toEqual({
+      ok: true,
+      value: source,
+    });
+    expect(await store.findSourceByUri(source.uri)).toEqual({
+      ok: true,
+      value: source,
+    });
+    expect(await store.listSources()).toEqual({ ok: true, value: [source] });
+    expect(await store.findSourceByUri("file:///tmp/absent.txt")).toEqual({
+      ok: true,
+      value: undefined,
+    });
+    expect((await store.getSource(newSourceId())).ok).toBe(false);
+  });
 });
