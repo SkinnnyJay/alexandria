@@ -37,7 +37,7 @@ Tools — all namespaced under `alexandria/`:
 
 ```bash
 # Default: 127.0.0.1:8787 (override with HOST / PORT / ALEX_VAULT)
-node apps/api/dist/index.js
+node /absolute/path/to/alexandria/apps/api/dist/index.js
 ```
 
 `GET /health` · `POST /intake` · `GET /search?q=&tag=&kind=&topK=` · `POST /answer` ·
@@ -64,7 +64,7 @@ Read-oriented by design ([ADR-010](adr/0010-transport-layer-isolation.md)): sear
 
 ```bash
 # The API and WS share the PORT env var, so give WS its own when running both
-PORT=8788 node apps/ws/dist/index.js
+PORT=8788 node /absolute/path/to/alexandria/apps/ws/dist/index.js
 ```
 
 Protocol is one JSON object per message:
@@ -86,7 +86,7 @@ Same auth rule as the HTTP API: non-loopback binds require `ALEX_ALLOW_REMOTE=1`
 ## TUI
 
 ```bash
-node apps/tui/dist/index.js
+node /absolute/path/to/alexandria/apps/tui/dist/index.js
 ```
 
 Enter runs search; `a` answers the current query; Esc returns to edit; `q` quits from the results.

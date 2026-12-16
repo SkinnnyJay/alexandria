@@ -13,7 +13,8 @@ pluginConfig:
   "@example/note-source": {} # handed to onLoad as ctx.config, unvalidated
 ```
 
-A plugin that fails to load is logged and skipped unless `pluginsStrict` is on.
+A plugin that fails to load, or whose `onLoad` returns an error result, is logged and skipped unless
+`pluginsStrict` is on. An `onLoad` that throws or rejects stops startup whatever the setting.
 
 ## Manifest
 
