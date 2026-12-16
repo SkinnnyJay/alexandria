@@ -4,12 +4,19 @@
  * @packageDocumentation
  */
 import type { KnowledgePage, KnowledgePatch } from "@alexandria/contracts";
-import { KnowledgePatchSchema } from "@alexandria/contracts";
-import { newPatchId, STUB_WORD_THRESHOLD } from "@alexandria/domain";
+import { KnowledgePatchSchema, PatchOp } from "@alexandria/contracts";
+import {
+  GitLifecyclePhase,
+  KnowledgeState,
+  newPatchId,
+  STUB_WORD_THRESHOLD,
+} from "@alexandria/domain";
 import type { Result } from "@alexandria/errors";
 import { ok } from "@alexandria/errors";
 import { serializePage } from "@alexandria/vault";
 import type { MaintenanceCandidate } from "./candidate-selector.js";
+import { REASON } from "./reasons.js";
+import { expandStubBody } from "./stub-body.js";
 
 /** A maintenance workflow takes a candidate and optionally produces a patch */
 export interface MaintenanceWorkflow {
@@ -19,13 +26,16 @@ export interface MaintenanceWorkflow {
   run(candidate: MaintenanceCandidate): Promise<Result<KnowledgePatch | null>>;
 }
 
+const MAX_SHORT_WORD_LEN = 3;
+const MAX_INFERRED_TAGS = 5;
+
 function inferTagsFromTitle(title: string): string[] {
   // Keep Unicode letters and split (not delete) on punctuation.
   return title
     .toLowerCase()
     .split(/[^\p{L}\p{N}-]+/u)
-    .filter((w) => w.length > 3)
-    .slice(0, 5);
+    .filter((w) => w.length > MAX_SHORT_WORD_LEN)
+    .slice(0, MAX_INFERRED_TAGS);
 }
 
 function buildUpdatePatch(
@@ -45,9 +55,9 @@ function buildUpdatePatch(
   return KnowledgePatchSchema.parse({
     id: newPatchId(),
     schemaVersion: 1,
-    op: "update",
-    state: "staged",
-    phase: "librarian",
+    op: PatchOp.enum.update,
+    state: KnowledgeState.enum.staged,
+    phase: GitLifecyclePhase.enum.librarian,
     targetPageId: page.id,
     targetPath: page.vaultPath,
     proposedContent: serializePage(updated),
@@ -61,7 +71,7 @@ function buildUpdatePatch(
 
 export const tagNormalizerWorkflow: MaintenanceWorkflow = {
   name: "tag-normalizer",
-  handles: ["no-tags"],
+  handles: [REASON.noTags],
   async run(candidate): Promise<Result<KnowledgePatch | null>> {
     const page = candidate.page;
     if (page.tags.length > 0) return ok(null);
@@ -80,51 +90,9 @@ export const tagNormalizerWorkflow: MaintenanceWorkflow = {
   },
 };
 
-function expandStubBody(page: KnowledgePage): string {
-  const existing = page.body.trim();
-  const lead =
-    existing.length > 0
-      ? existing
-      : `${page.title} is a knowledge page that needs further development.`;
-
-  const tagLine =
-    page.tags.length > 0
-      ? page.tags.map((t) => `- Related: ${t}`).join("\n")
-      : "- Related: _(add tags)_";
-
-  const openQuestions = [
-    `- What are the core claims about ${page.title}?`,
-    "- Which primary sources support those claims?",
-    "- How does this relate to neighboring concepts in the vault?",
-  ].join("\n");
-
-  return [
-    lead,
-    "",
-    "## Overview",
-    "",
-    `**${page.title}** — expand this section with a concise definition and scope.`,
-    "",
-    "## Key points",
-    "",
-    `- Summary seed: ${lead.split(/[.!?]/)[0]?.trim() ?? page.title}`,
-    "- Evidence: _(link sources)_",
-    "- Status: draft stub pending curation",
-    "",
-    "## Open questions",
-    "",
-    openQuestions,
-    "",
-    "## See also",
-    "",
-    tagLine,
-    "",
-  ].join("\n");
-}
-
 export const stubExpanderWorkflow: MaintenanceWorkflow = {
   name: "stub-expander",
-  handles: ["too-short"],
+  handles: [REASON.tooShort],
   async run(candidate): Promise<Result<KnowledgePatch | null>> {
     const page = candidate.page;
     if (page.wordCount >= STUB_WORD_THRESHOLD) return ok(null);
@@ -143,13 +111,13 @@ export const stubExpanderWorkflow: MaintenanceWorkflow = {
 
 export const verifyPageWorkflow: MaintenanceWorkflow = {
   name: "librarian.verify-page",
-  handles: ["no-sources", "no-claims", "stale"],
+  handles: [REASON.noSources, REASON.noClaims, REASON.stale],
   async run(candidate): Promise<Result<KnowledgePatch | null>> {
     const page = candidate.page;
     const issues: string[] = [];
     if (page.sourceIds.length === 0) issues.push("no sources");
     if (page.claimIds.length === 0) issues.push("no claims");
-    if (candidate.reasons.includes("stale")) issues.push("stale");
+    if (candidate.reasons.includes(REASON.stale)) issues.push(REASON.stale);
 
     if (issues.length === 0) return ok(null);
 
@@ -168,10 +136,10 @@ export const verifyPageWorkflow: MaintenanceWorkflow = {
 
 export const mergeDuplicatesWorkflow: MaintenanceWorkflow = {
   name: "librarian.merge-duplicates",
-  handles: ["duplicate-title"],
+  handles: [REASON.duplicateTitle],
   async run(candidate): Promise<Result<KnowledgePatch | null>> {
     const page = candidate.page;
-    if (!candidate.reasons.includes("duplicate-title")) return ok(null);
+    if (!candidate.reasons.includes(REASON.duplicateTitle)) return ok(null);
     if (page.body.includes("possible duplicate")) return ok(null);
 
     const notice =
@@ -188,10 +156,10 @@ export const mergeDuplicatesWorkflow: MaintenanceWorkflow = {
 
 export const refreshSourceWorkflow: MaintenanceWorkflow = {
   name: "librarian.refresh-source",
-  handles: ["stale"],
+  handles: [REASON.stale],
   async run(candidate): Promise<Result<KnowledgePatch | null>> {
     const page = candidate.page;
-    if (!candidate.reasons.includes("stale")) return ok(null);
+    if (!candidate.reasons.includes(REASON.stale)) return ok(null);
     if (page.body.includes("source refresh recommended")) return ok(null);
 
     const notice =
@@ -208,10 +176,10 @@ export const refreshSourceWorkflow: MaintenanceWorkflow = {
 
 export const splitLongPageWorkflow: MaintenanceWorkflow = {
   name: "librarian.split-long-page",
-  handles: ["too-long"],
+  handles: [REASON.tooLong],
   async run(candidate): Promise<Result<KnowledgePatch | null>> {
     const page = candidate.page;
-    if (!candidate.reasons.includes("too-long")) return ok(null);
+    if (!candidate.reasons.includes(REASON.tooLong)) return ok(null);
     if (page.body.includes("consider splitting")) return ok(null);
 
     const notice =

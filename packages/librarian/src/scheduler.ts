@@ -51,6 +51,89 @@ export interface LibrarianRunResult {
   skipped: number;
 }
 
+type Candidate = ReturnType<typeof selectMaintenanceCandidates>[number];
+
+/** The page a workflow's patch would produce, or null (logged) if unusable. */
+function nextPage(
+  workflow: MaintenanceWorkflow,
+  page: KnowledgePage,
+  patch: KnowledgePatch,
+): KnowledgePage | null {
+  const next = pageFromPatch(patch);
+  if (next === null) {
+    logger.warn(
+      { workflow: workflow.name, page: page.vaultPath },
+      "workflow produced an unparseable page; skipping it",
+    );
+  }
+  return next;
+}
+
+// Workflows chain through the page: rival whole-file patches would revert each other.
+async function maintain(
+  candidate: Candidate,
+  workflows: MaintenanceWorkflow[],
+): Promise<{ patch: KnowledgePatch | null; skipped: number }> {
+  let page = candidate.page;
+  let latest: KnowledgePatch | null = null;
+  let skipped = 0;
+  const rationales: string[] = [];
+
+  for (const workflow of workflows) {
+    if (!candidate.reasons.some((r) => workflow.handles.includes(r))) continue;
+
+    const result = await workflow.run({ ...candidate, page });
+    if (!result.ok) {
+      const { message: error } = result.error;
+      logger.warn(
+        { workflow: workflow.name, page: page.vaultPath, error },
+        "workflow failed",
+      );
+      skipped++;
+      continue;
+    }
+    if (result.value === null) continue;
+
+    const next = nextPage(workflow, page, result.value);
+    if (next === null) {
+      skipped++;
+      continue;
+    }
+    page = next;
+    latest = result.value;
+    rationales.push(result.value.rationale);
+    logger.debug(
+      { workflow: workflow.name, page: page.vaultPath },
+      "workflow applied",
+    );
+  }
+
+  const patch =
+    latest === null ? null : { ...latest, rationale: rationales.join("; ") };
+  return { patch, skipped };
+}
+
+async function contradictionPatchFor(
+  pages: KnowledgePage[],
+  claimStore: ClaimStoreLike | undefined,
+  dryRun: boolean | undefined,
+): Promise<KnowledgePatch | null> {
+  if (claimStore === undefined) return buildContradictionReviewPatch(pages);
+  const claims = extractVaultClaimsFromPages(pages);
+  if (dryRun !== true) {
+    const synced = await syncClaimsFromPages(pages, claimStore);
+    if (!synced.ok) {
+      logger.warn({ error: synced.error }, "ClaimStore sync failed");
+    } else {
+      logger.info({ upserted: synced.value.upserted }, "ClaimStore synced");
+    }
+  }
+  return buildContradictionReviewPatchFromConflicts(
+    detectConflictsFromClaims(claims),
+    pages,
+  );
+}
+
 export async function runLibrarian(
   pages: KnowledgePage[],
   options: LibrarianRunOptions = {},
@@ -71,82 +154,17 @@ export async function runLibrarian(
 
   const patches: KnowledgePatch[] = [];
   let skipped = 0;
-
   for (const candidate of candidates) {
-    // Workflows chain through the page: rival whole-file patches would revert each other.
-    let page = candidate.page;
-    let latest: KnowledgePatch | null = null;
-    const rationales: string[] = [];
-
-    for (const workflow of allWorkflows) {
-      const handles = candidate.reasons.some((r) =>
-        workflow.handles.includes(r),
-      );
-      if (!handles) continue;
-
-      const result = await workflow.run({ ...candidate, page });
-      if (!result.ok) {
-        logger.warn(
-          {
-            workflow: workflow.name,
-            page: page.vaultPath,
-            error: result.error.message,
-          },
-          "workflow failed",
-        );
-        skipped++;
-        continue;
-      }
-      if (result.value === null) continue;
-
-      const next = pageFromPatch(result.value);
-      if (next === null) {
-        logger.warn(
-          { workflow: workflow.name, page: page.vaultPath },
-          "workflow produced an unparseable page; skipping it",
-        );
-        skipped++;
-        continue;
-      }
-
-      page = next;
-      latest = result.value;
-      rationales.push(result.value.rationale);
-      logger.debug(
-        { workflow: workflow.name, page: page.vaultPath },
-        "workflow applied",
-      );
-    }
-
-    if (latest !== null) {
-      patches.push({ ...latest, rationale: rationales.join("; ") });
-    }
+    const maintained = await maintain(candidate, allWorkflows);
+    skipped += maintained.skipped;
+    if (maintained.patch !== null) patches.push(maintained.patch);
   }
 
-  let contradictionPatch = null;
-  if (claimStore !== undefined) {
-    const claims = extractVaultClaimsFromPages(pages);
-    if (dryRun !== true) {
-      const synced = await syncClaimsFromPages(pages, claimStore);
-      if (!synced.ok) {
-        logger.warn({ error: synced.error }, "ClaimStore sync failed");
-      } else {
-        logger.info({ upserted: synced.value.upserted }, "ClaimStore synced");
-      }
-    }
-    const conflicts = detectConflictsFromClaims(claims);
-    contradictionPatch = buildContradictionReviewPatchFromConflicts(
-      conflicts,
-      pages,
-    );
-  } else {
-    contradictionPatch = buildContradictionReviewPatch(pages);
-  }
-
-  if (contradictionPatch) {
-    patches.push(contradictionPatch);
+  const review = await contradictionPatchFor(pages, claimStore, dryRun);
+  if (review) {
+    patches.push(review);
     logger.debug(
-      { path: contradictionPatch.targetPath },
+      { path: review.targetPath },
       "contradiction review patch generated",
     );
   }
