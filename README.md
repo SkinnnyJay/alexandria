@@ -15,7 +15,7 @@ A Git-backed knowledge base that AI agents can read, and can change only through
 
 ## Setup
 
-Needs Node 22.13 or newer, pnpm 10 and Git.
+Needs Node 22.14 or newer, pnpm 10 and Git.
 
 ```bash
 git clone https://github.com/SkinnnyJay/alexandria.git

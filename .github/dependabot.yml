@@ -7,7 +7,7 @@ updates:
       day: monday
     open-pull-requests-limit: 5
     ignore:
-      # @types/node tracks the runtime floor in `engines.node` (>=22.6), not
+      # @types/node tracks the runtime floor in `engines.node` (>=22.14), not
       # the latest release. Typing against a newer Node than we ship on lets
       # tsc accept APIs that are missing at runtime, which is precisely the
       # mistake the type checker exists to prevent. Raise this together with

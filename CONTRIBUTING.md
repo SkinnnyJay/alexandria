@@ -3,7 +3,7 @@
 ## Setup
 
 ```bash
-pnpm install          # Node >= 22.13, pnpm 10
+pnpm install          # Node >= 22.14, pnpm 10
 pnpm run build
 pnpm run verify       # typecheck + lint + format + tests + dependency boundaries
 ```
@@ -15,7 +15,7 @@ CI runs more on top of that, and those can still fail a PR that passes `verify`:
 
 | CI job              | What it adds                                                                               |
 | ------------------- | ------------------------------------------------------------------------------------------ |
-| `test`              | the same suite across Node 22 and 24, on Linux and macOS, plus `test:scripts`              |
+| `test`              | the same suite across Node 22 and 24, on Linux and macOS, and on 22.14, the floor          |
 | `e2e`               | `example:verify`, `pnpm run stress`, and the coverage gate in `scripts/check-coverage.mjs` |
 | `dependency-review` | blocks new dependencies with high-severity advisories                                      |
 | `codeql`            | static security analysis                                                                   |
@@ -26,7 +26,7 @@ SQLite schema, or a transport.
 ### Native dependencies
 
 `better-sqlite3` and `sqlite-vec` are native modules that ship prebuilt binaries for common macOS,
-Linux and Windows targets. If one fails to load, check `node -v` (22.13 or newer) before filing an
+Linux and Windows targets. If one fails to load, check `node -v` (22.14 or newer) before filing an
 issue. Windows CI runs but does not block.
 
 ## Submitting changes

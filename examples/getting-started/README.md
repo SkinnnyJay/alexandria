@@ -6,7 +6,7 @@ The core flow, using only local dependencies:
 source file -> staged patch -> explicit approval -> Git commit -> SQLite search
 ```
 
-Prerequisites: Node 22.13+, pnpm 10 and Git.
+Prerequisites: Node 22.14+, pnpm 10 and Git.
 
 From the repository root, run:
 
