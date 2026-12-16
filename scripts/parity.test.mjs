@@ -21,7 +21,7 @@ function readSources(dir) {
 
 const cliSource = readSources("apps/cli/src");
 const mcpSource = read("apps/mcp/src/index.ts");
-const apiSource = read("apps/api/src/server.ts");
+const apiSource = readSources("apps/api/src");
 const wsSource = read("apps/ws/src/index.ts");
 const tuiSource = read("apps/tui/src/index.tsx");
 
