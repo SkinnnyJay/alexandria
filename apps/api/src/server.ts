@@ -483,13 +483,15 @@ export function createApp(
   });
 
   app.post("/librarian/run", async (c) => {
-    let parsed: unknown = {};
+    // No body means defaults. A body that cannot be read must not mean a real run,
+    // and a dryRun of "true" or 1 would be half-honoured downstream.
+    const text = await c.req.text();
+    let parsed: unknown = null;
     try {
-      parsed = await c.req.json();
+      parsed = JSON.parse(text.trim() === "" ? "{}" : text);
     } catch {
-      // empty body ok
+      // refused below
     }
-    // A dryRun of "true" or 1 would be half-honoured downstream, so refuse it.
     if (
       typeof parsed !== "object" ||
       parsed === null ||

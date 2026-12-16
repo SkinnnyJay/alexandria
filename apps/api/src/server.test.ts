@@ -112,11 +112,17 @@ describe("HTTP API", () => {
   });
 
   it("rejects a librarian dryRun that is not a boolean", async () => {
-    for (const payload of [{ dryRun: "true" }, { dryRun: 1 }, null]) {
+    const bodies = [
+      JSON.stringify({ dryRun: "true" }),
+      JSON.stringify({ dryRun: 1 }),
+      "null",
+      '{"dryRun": true,}',
+    ];
+    for (const body of bodies) {
       const response = await app.request("/librarian/run", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(payload),
+        body,
       });
       expect(response.status).toBe(400);
     }
