@@ -3,7 +3,7 @@
  *
  * @packageDocumentation
  */
-import { readFile, lstat, realpath } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import { resolve, relative, sep, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { newSourceRevisionId } from "@alexandria/domain";
@@ -43,25 +43,30 @@ export class FileAdapter implements SourceAdapter {
     );
   }
 
-  private async assertAllowed(filePath: string): Promise<Result<string>> {
+  // `real` is what gets read; `path` is the caller's spelling, kept for metadata.
+  private async assertAllowed(
+    filePath: string,
+  ): Promise<Result<{ real: string; path: string }>> {
     const abs = isAbsolute(filePath)
       ? resolve(filePath)
       : resolve(process.cwd(), filePath);
 
+    // Resolve every component: a symlinked parent directory escapes as well as
+    // a symlinked file. Roots are resolved too, so both sides compare alike.
     let real: string;
     try {
-      const st = await lstat(abs);
-      real = st.isSymbolicLink() ? await realpath(abs) : abs;
+      real = await realpath(abs);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       return err(appError("SOURCE_FETCH_FAILED", `Cannot read file: ${msg}`));
     }
 
-    const allowed = this.allowedRoots.some((root) => {
+    const roots = await Promise.all(
+      this.allowedRoots.map((root) => realpath(root).catch(() => root)),
+    );
+    const allowed = roots.some((root) => {
       const rel = relative(root, real);
-      return (
-        rel === "" || (!rel.startsWith("..") && !rel.startsWith(`..${sep}`))
-      );
+      return rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
     });
 
     if (!allowed) {
@@ -73,7 +78,7 @@ export class FileAdapter implements SourceAdapter {
       );
     }
 
-    return ok(real);
+    return ok({ real, path: abs });
   }
 
   async acquire(
@@ -94,7 +99,7 @@ export class FileAdapter implements SourceAdapter {
 
     let raw: Buffer;
     try {
-      raw = await readFile(allowed.value);
+      raw = await readFile(allowed.value.real);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       return err(appError("SOURCE_FETCH_FAILED", `Cannot read file: ${msg}`));
@@ -122,7 +127,7 @@ export class FileAdapter implements SourceAdapter {
       contentHash,
       byteSize,
       fetchedAt: new Date().toISOString(),
-      metadata: { filePath: allowed.value },
+      metadata: { filePath: allowed.value.path },
     };
 
     return ok(revision);

@@ -47,6 +47,18 @@ describe("vault path policy", () => {
     if (!result.ok) expect(result.error.code).toBe("VAULT_PATH_VIOLATION");
   });
 
+  it("blocks a dangling symlink, which a write would follow out of the vault", async () => {
+    const vault = await mkdtemp(join(tmpdir(), "alex-vault-policy-"));
+    const outside = await mkdtemp(join(tmpdir(), "alex-outside-policy-"));
+    roots.push(vault, outside);
+    await symlink(join(outside, "not-yet.md"), join(vault, "dangling.md"));
+
+    const result = resolveContainedPath(vault, "dangling.md");
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe("VAULT_PATH_VIOLATION");
+  });
+
   it("blocks a regular file underneath a symlinked directory", async () => {
     const vault = await mkdtemp(join(tmpdir(), "alex-vault-policy-"));
     const outside = await mkdtemp(join(tmpdir(), "alex-outside-policy-"));

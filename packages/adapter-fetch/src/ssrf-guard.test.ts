@@ -33,6 +33,28 @@ describe("isSsrfBlocked", () => {
     expect(isSsrfBlocked("http://[::ffff:7f00:1]/")).toBe(true);
   });
 
+  it.each([
+    "fe90::1",
+    "febf::1",
+    "fec0::1",
+    "ff02::1",
+    "64:ff9b::7f00:1",
+    "2002:7f00:1::",
+    "::7f00:1",
+  ])("blocks the non-global IPv6 address %s", (address) => {
+    expect(isPrivateIp(address)).toBe(true);
+    expect(isSsrfBlocked(`http://[${address}]/`)).toBe(true);
+  });
+
+  it.each([
+    "2606:4700::1111",
+    "2001:4860:4860::8888",
+    "64:ff9b::808:808",
+    "::ffff:808:808",
+  ])("allows the public IPv6 address %s", (address) => {
+    expect(isPrivateIp(address)).toBe(false);
+  });
+
   it("blocks localhost", () => {
     expect(isSsrfBlocked("http://localhost:3000/")).toBe(true);
   });

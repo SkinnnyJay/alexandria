@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -190,5 +190,22 @@ describe("FileAdapter structure preservation", () => {
       "Body line two.",
     ]);
     await rm(root, { recursive: true });
+  });
+});
+
+describe("FileAdapter containment", () => {
+  it("refuses a file reached through a symlinked parent directory", async () => {
+    const root = await mkdtemp(join(tmpdir(), "alex-intake-root-"));
+    const outside = await mkdtemp(join(tmpdir(), "alex-intake-outside-"));
+    await writeFile(join(outside, "secret.txt"), "secret");
+    await symlink(outside, join(root, "linked"));
+
+    const result = await new FileAdapter({ allowedRoots: [root] }).acquire(
+      join(root, "linked", "secret.txt"),
+    );
+
+    await rm(root, { recursive: true });
+    await rm(outside, { recursive: true });
+    expect(result.ok).toBe(false);
   });
 });

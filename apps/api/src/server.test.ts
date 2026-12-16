@@ -111,6 +111,17 @@ describe("HTTP API", () => {
     expect(isBearerAuthorized(undefined, "test-token")).toBe(false);
   });
 
+  it("rejects a librarian dryRun that is not a boolean", async () => {
+    for (const payload of [{ dryRun: "true" }, { dryRun: 1 }, null]) {
+      const response = await app.request("/librarian/run", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      expect(response.status).toBe(400);
+    }
+  });
+
   it("answers from committed context, runs a dry librarian pass, and rejects a staged patch", async () => {
     const answer = await app.request("/answer", {
       method: "POST",

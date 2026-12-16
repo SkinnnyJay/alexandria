@@ -5,7 +5,7 @@
  *
  * @packageDocumentation
  */
-import { realpathSync } from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
 import { resolve, basename, dirname, sep } from "node:path";
 import { appError, err, ok } from "@alexandria/errors";
 import type { Result } from "@alexandria/errors";
@@ -44,6 +44,10 @@ function canonicalize(absPath: string): string {
       return resolve(realpathSync(current), ...missing);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      // A dangling symlink is not a missing file: writing to it follows the link.
+      if (lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) {
+        throw error;
+      }
       const parent = dirname(current);
       if (parent === current) return resolve(current, ...missing);
       missing.unshift(basename(current));

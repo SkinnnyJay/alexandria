@@ -483,12 +483,27 @@ export function createApp(
   });
 
   app.post("/librarian/run", async (c) => {
-    let body: { dryRun?: boolean; maxCandidates?: number } = {};
+    let parsed: unknown = {};
     try {
-      body = await c.req.json();
+      parsed = await c.req.json();
     } catch {
       // empty body ok
     }
+    // A dryRun of "true" or 1 would be half-honoured downstream, so refuse it.
+    if (
+      typeof parsed !== "object" ||
+      parsed === null ||
+      ("dryRun" in parsed && typeof parsed.dryRun !== "boolean")
+    ) {
+      return c.json(
+        errorBody({
+          code: "VALIDATION_FAILED",
+          message: "Body must be an object and dryRun a boolean",
+        }),
+        400,
+      );
+    }
+    const body = parsed as { dryRun?: boolean; maxCandidates?: number };
 
     const result = await withSession(
       container.sessions,

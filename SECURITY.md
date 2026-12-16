@@ -24,8 +24,9 @@ Alexandria executes untrusted input in several places. These are the areas most 
 ### Network — SSRF guard
 
 `packages/adapter-fetch/src/ssrf-guard.ts` gates all URL intake. It denies non-`http(s)` schemes,
-loopback, RFC1918, link-local, carrier-grade NAT, IPv4-mapped IPv6, `.local`/`.internal`, and cloud
-metadata hostnames, and it re-checks after DNS resolution and on every redirect hop. URL intake
+loopback, RFC1918, link-local, carrier-grade NAT, `.local`/`.internal`, and cloud metadata hostnames.
+IPv6 must be global unicast (IPv4-mapped and NAT64 forms are judged by the IPv4 address inside),
+and it re-checks after DNS resolution and on every redirect hop. URL intake
 additionally requires `policyLevel: research` or `public`, and honours the
 `fetchAllowedHostSuffixes` allowlist.
 

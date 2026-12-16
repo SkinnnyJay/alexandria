@@ -6,7 +6,7 @@
  * @packageDocumentation
  */
 import { lookup as defaultLookup } from "node:dns/promises";
-import { isIP } from "node:net";
+import { BlockList, isIP } from "node:net";
 import type { Result } from "@alexandria/errors";
 import { err, ok, appError } from "@alexandria/errors";
 
@@ -36,14 +36,20 @@ const PRIVATE_IP_PATTERNS: ReadonlyArray<RegExp> = [
   /^(22[4-9]|23\d|24\d|25[0-5])\./,
   /^::1$/,
   /^::$/,
-  /^fc[\da-f]{2}:/i,
-  /^fd[\da-f]{2}:/i,
-  /^fe80:/i,
-  /^::ffff:(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/i,
 ];
 
-function expandMappedIpv4(ip: string): string | undefined {
-  const m = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(ip);
+// IPv6 is allowed by range, not denied by prefix: global unicast, minus the
+// documentation and tunnelling blocks that can carry a private IPv4 address.
+const GLOBAL_IPV6 = new BlockList();
+GLOBAL_IPV6.addSubnet("2000::", 3, "ipv6");
+const SPECIAL_IPV6 = new BlockList();
+SPECIAL_IPV6.addSubnet("2001::", 32, "ipv6"); // Teredo
+SPECIAL_IPV6.addSubnet("2001:db8::", 32, "ipv6");
+SPECIAL_IPV6.addSubnet("2002::", 16, "ipv6"); // 6to4
+
+// IPv4 carried in an IPv4-mapped (::ffff:0:0/96) or NAT64 (64:ff9b::/96) address.
+function embeddedIpv4(ip: string): string | undefined {
+  const m = /^(?:::ffff:|64:ff9b::)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(ip);
   if (m) {
     const [, highHex, lowHex] = m;
     if (highHex === undefined || lowHex === undefined) return undefined;
@@ -51,7 +57,7 @@ function expandMappedIpv4(ip: string): string | undefined {
     const lo = parseInt(lowHex, 16);
     return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
   }
-  const dotted = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  const dotted = /^(?:::ffff:|64:ff9b::)(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
   return dotted?.[1];
 }
 
@@ -60,11 +66,13 @@ export function isPrivateIp(ip: string): boolean {
   if (PRIVATE_IP_PATTERNS.some((pattern) => pattern.test(normalized))) {
     return true;
   }
-  const mapped = expandMappedIpv4(normalized);
-  if (mapped !== undefined && PRIVATE_IP_PATTERNS.some((p) => p.test(mapped))) {
-    return true;
-  }
-  return false;
+  if (isIP(normalized) !== 6) return false;
+  const embedded = embeddedIpv4(normalized);
+  if (embedded !== undefined) return isPrivateIp(embedded);
+  return (
+    !GLOBAL_IPV6.check(normalized, "ipv6") ||
+    SPECIAL_IPV6.check(normalized, "ipv6")
+  );
 }
 
 /**
