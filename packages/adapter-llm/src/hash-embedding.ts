@@ -12,11 +12,14 @@ import type { EmbeddingBatch } from "@alexandria/application";
 import type { EmbeddingPort } from "@alexandria/application";
 import { DEFAULT_HASH_EMBEDDING_DIMENSIONS } from "@alexandria/domain";
 
+const FNV_OFFSET_BASIS = 0x811c9dc5;
+const FNV_PRIME = 0x01000193;
+
 function fnv1a(token: string): number {
-  let h = 0x811c9dc5;
+  let h = FNV_OFFSET_BASIS;
   for (let i = 0; i < token.length; i++) {
     h ^= token.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
+    h = Math.imul(h, FNV_PRIME);
   }
   return h >>> 0;
 }

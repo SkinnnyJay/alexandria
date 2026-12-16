@@ -11,7 +11,7 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { google } from "@ai-sdk/google";
 import type { LanguageModel } from "ai";
 import type { LlmProviderConfig } from "@alexandria/config";
-import { resolveLlmBaseUrl } from "@alexandria/config";
+import { LlmProvider, resolveLlmBaseUrl } from "@alexandria/config";
 import { VercelAiAdapter } from "./vercel-adapter.js";
 import { BudgetGuard } from "./budget-guard.js";
 import type { SpendLedger } from "./spend-ledger.js";
@@ -43,20 +43,20 @@ export function createLlmPort(
 
 function createLanguageModel(config: LlmProviderConfig): LanguageModel {
   switch (config.provider) {
-    case "anthropic":
+    case LlmProvider.enum.anthropic:
       return anthropic(config.model);
 
-    case "openai": {
+    case LlmProvider.enum.openai: {
       const baseURL = resolveLlmBaseUrl(config);
       return createOpenAI(baseURL !== undefined ? { baseURL } : {})(
         config.model,
       );
     }
 
-    case "google":
+    case LlmProvider.enum.google:
       return google(config.model);
 
-    case "ollama": {
+    case LlmProvider.enum.ollama: {
       const baseURL = resolveLlmBaseUrl(config);
       if (baseURL === undefined) {
         throw new Error("Ollama requires a configured base URL");

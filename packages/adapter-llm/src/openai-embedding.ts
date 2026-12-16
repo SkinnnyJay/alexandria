@@ -6,6 +6,7 @@
  * @packageDocumentation
  */
 import { createOpenAI } from "@ai-sdk/openai";
+import { EmbeddingProvider } from "@alexandria/config";
 import { embedMany } from "ai";
 import { ok, err, appError, ErrorCode } from "@alexandria/errors";
 import type { Result } from "@alexandria/errors";
@@ -33,7 +34,7 @@ export function createOpenAiEmbedding(
   return {
     dimensions,
     model,
-    algorithm: "openai",
+    algorithm: EmbeddingProvider.enum.openai,
     async embed(texts: string[]): Promise<Result<EmbeddingBatch>> {
       if (texts.length === 0) return ok({ vectors: [] });
       try {

@@ -22,6 +22,8 @@ import type { Result } from "@alexandria/errors";
 import { err, appError, ErrorCode } from "@alexandria/errors";
 import { SpendLedger } from "./spend-ledger.js";
 
+const USD_DECIMALS = 4;
+
 export class BudgetGuard implements LlmPort {
   private readonly ledger: SpendLedger;
 
@@ -50,8 +52,8 @@ export class BudgetGuard implements LlmPort {
       return err(
         appError(
           ErrorCode.enum.LLM_BUDGET_EXCEEDED,
-          `Budget of $${this.ledger.cap.toFixed(4)} USD exhausted ` +
-            `(spent $${this.ledger.spent.toFixed(4)})`,
+          `Budget of $${this.ledger.cap.toFixed(USD_DECIMALS)} USD exhausted ` +
+            `(spent $${this.ledger.spent.toFixed(USD_DECIMALS)})`,
         ),
       );
     }

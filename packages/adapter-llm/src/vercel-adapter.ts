@@ -33,6 +33,7 @@ const MODEL_COSTS_PER_M: Record<string, { input: number; output: number }> = {
   "gemini-1.5-pro": { input: 3.5, output: 10.5 },
 };
 
+const TOKENS_PER_MILLION = 1_000_000;
 const MODEL_ID_SUFFIX = /-(?:latest|\d{8}|\d{4}-\d{2}-\d{2})$/;
 
 /**
@@ -66,7 +67,7 @@ export function estimateCost(
 ): number | undefined {
   const p = lookupPrice(modelId, fallbackCostPerMillionUsd);
   if (p === undefined) return undefined;
-  return (inputTokens * p.input + outputTokens * p.output) / 1_000_000;
+  return (inputTokens * p.input + outputTokens * p.output) / TOKENS_PER_MILLION;
 }
 
 export class VercelAiAdapter implements LlmPort {
@@ -78,50 +79,7 @@ export class VercelAiAdapter implements LlmPort {
 
   async complete(request: ModelRequest): Promise<Result<ModelResponse>> {
     try {
-      const messages = request.messages.map((m) => ({
-        role: m.role as "system" | "user" | "assistant",
-        content: m.content,
-      }));
-
-      const result = await generateText({
-        model: this.model,
-        messages,
-        maxOutputTokens: request.maxTokens,
-        temperature: request.temperature,
-        ...(request.stop !== undefined ? { stopSequences: request.stop } : {}),
-      });
-
-      const inputTokens = result.usage?.inputTokens ?? 0;
-      const outputTokens = result.usage?.outputTokens ?? 0;
-      const estimatedCostUsd = estimateCost(
-        this.modelId,
-        inputTokens,
-        outputTokens,
-        this.fallbackCostPerMillionUsd,
-      );
-      // Fail closed: never report $0 for an unknown model.
-      if (estimatedCostUsd === undefined) {
-        return err(
-          appError(
-            ErrorCode.enum.LLM_GENERATION_FAILED,
-            `Unknown model pricing for "${this.modelId}". ` +
-              `Set llm.fallbackCostPerMillionUsd when using budgetUsd > 0.`,
-          ),
-        );
-      }
-
-      const response: ModelResponse = {
-        content: result.text,
-        usage: {
-          inputTokens,
-          outputTokens,
-          estimatedCostUsd,
-        },
-        model: this.modelId,
-        truncated: result.finishReason === "length",
-      };
-
-      return ok(response);
+      return this.toResponse(await this.generate(request));
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
       return err(
@@ -131,5 +89,49 @@ export class VercelAiAdapter implements LlmPort {
         ),
       );
     }
+  }
+
+  private generate(request: ModelRequest) {
+    const messages = request.messages.map((m) => ({
+      role: m.role as "system" | "user" | "assistant",
+      content: m.content,
+    }));
+    return generateText({
+      model: this.model,
+      messages,
+      maxOutputTokens: request.maxTokens,
+      temperature: request.temperature,
+      ...(request.stop !== undefined ? { stopSequences: request.stop } : {}),
+    });
+  }
+
+  private toResponse(
+    result: Awaited<ReturnType<typeof generateText>>,
+  ): Result<ModelResponse> {
+    const inputTokens = result.usage?.inputTokens ?? 0;
+    const outputTokens = result.usage?.outputTokens ?? 0;
+    const estimatedCostUsd = estimateCost(
+      this.modelId,
+      inputTokens,
+      outputTokens,
+      this.fallbackCostPerMillionUsd,
+    );
+    // Fail closed: never report $0 for an unknown model.
+    if (estimatedCostUsd === undefined) {
+      return err(
+        appError(
+          ErrorCode.enum.LLM_GENERATION_FAILED,
+          `Unknown model pricing for "${this.modelId}". ` +
+            `Set llm.fallbackCostPerMillionUsd when using budgetUsd > 0.`,
+        ),
+      );
+    }
+
+    return ok({
+      content: result.text,
+      usage: { inputTokens, outputTokens, estimatedCostUsd },
+      model: this.modelId,
+      truncated: result.finishReason === "length",
+    });
   }
 }

@@ -8,11 +8,11 @@ import { z } from "zod";
 import type { ResearchMetric } from "@alexandria/contracts";
 
 const JSON_METRIC_RE =
-  /\{"metric"\s*:\s*"([^"]+)"\s*,\s*"value"\s*:\s*([0-9.eE+\-]+)(?:\s*,\s*"step"\s*:\s*([0-9]+))?/g;
+  /\{"metric"\s*:\s*"([^"]+)"\s*,\s*"value"\s*:\s*([0-9.eE+-]+)(?:\s*,\s*"step"\s*:\s*([0-9]+))?/g;
 const KV_METRIC_RE =
-  /\b([A-Za-z_][A-Za-z0-9_]*(?:\/[A-Za-z_][A-Za-z0-9_]*)*)\s*=\s*([0-9]+\.?[0-9]*(?:[eE][+\-]?[0-9]+)?)\b/g;
+  /\b([A-Za-z_][A-Za-z0-9_]*(?:\/[A-Za-z_][A-Za-z0-9_]*)*)\s*=\s*([0-9]+\.?[0-9]*(?:[eE][+-]?[0-9]+)?)\b/g;
 const COLON_METRIC_RE =
-  /\b([A-Za-z_][A-Za-z0-9_]*(?:\/[A-Za-z_][A-Za-z0-9_]*)*)\s*:\s*([0-9]+\.?[0-9]*(?:[eE][+\-]?[0-9]+)?)\b/g;
+  /\b([A-Za-z_][A-Za-z0-9_]*(?:\/[A-Za-z_][A-Za-z0-9_]*)*)\s*:\s*([0-9]+\.?[0-9]*(?:[eE][+-]?[0-9]+)?)\b/g;
 
 const JsonMetricLine = z.object({
   metric: z.string(),

@@ -7,9 +7,12 @@
 import { open, unlink, mkdir, readFile, stat } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
+import { ENCODING } from "./encoding.js";
 
 const LOCK_NAME = "vault.lock";
 const POLL_MS = 40;
+const STALE_TIMEOUT_MULTIPLIER = 2;
+const MIN_STALE_MS = 60_000;
 
 function formatLockFile(token: string): string {
   return `${process.pid}\n${new Date().toISOString()}\n${token}\n`;
@@ -30,7 +33,12 @@ function sleep(ms: number): Promise<void> {
 }
 
 // "vanished" (retry now) is distinct from "stale" (reclaim) and "fresh" (wait).
-type LockState = "fresh" | "stale" | "vanished";
+const LOCK = {
+  fresh: "fresh",
+  stale: "stale",
+  vanished: "vanished",
+} as const;
+type LockState = (typeof LOCK)[keyof typeof LOCK];
 
 async function inspectLock(
   lockPath: string,
@@ -38,11 +46,51 @@ async function inspectLock(
 ): Promise<LockState> {
   try {
     const info = await stat(lockPath);
-    return Date.now() - info.mtimeMs > staleMs ? "stale" : "fresh";
+    return Date.now() - info.mtimeMs > staleMs ? LOCK.stale : LOCK.fresh;
   } catch (e) {
-    if (errorCode(e) === "ENOENT") return "vanished";
+    if (errorCode(e) === "ENOENT") return LOCK.vanished;
     // Unreadable: assume a live holder, never steal.
-    return "fresh";
+    return LOCK.fresh;
+  }
+}
+
+async function timeoutError(lockPath: string): Promise<Error> {
+  let holder = "unknown";
+  try {
+    holder =
+      (await readFile(lockPath, ENCODING)).trim().split("\n")[0] ?? holder;
+  } catch {
+    // ignore
+  }
+  return new Error(`VAULT_LOCK_TIMEOUT (held by pid ${holder})`);
+}
+
+/** Returns false when somebody else holds the lock. */
+async function tryCreate(lockPath: string, token: string): Promise<boolean> {
+  try {
+    const handle = await open(lockPath, "wx");
+    try {
+      await handle.writeFile(formatLockFile(token), ENCODING);
+    } finally {
+      await handle.close();
+    }
+    return true;
+  } catch (e: unknown) {
+    if (errorCode(e) !== "EEXIST") throw e;
+    return false;
+  }
+}
+
+/** Returns true when the caller should retry without waiting. */
+async function reclaim(lockPath: string, staleMs: number): Promise<boolean> {
+  const state = await inspectLock(lockPath, staleMs);
+  if (state === LOCK.vanished) return true;
+  if (state === LOCK.fresh) return false;
+  try {
+    await unlink(lockPath);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -56,37 +104,9 @@ async function acquire(
 
   for (;;) {
     // Deadline first, so no branch below can loop past it.
-    if (Date.now() >= deadline) {
-      let holder = "unknown";
-      try {
-        holder =
-          (await readFile(lockPath, "utf-8")).trim().split("\n")[0] ?? holder;
-      } catch {
-        // ignore
-      }
-      throw new Error(`VAULT_LOCK_TIMEOUT (held by pid ${holder})`);
-    }
-
-    try {
-      const handle = await open(lockPath, "wx");
-      try {
-        await handle.writeFile(formatLockFile(token), "utf-8");
-      } finally {
-        await handle.close();
-      }
-      return token;
-    } catch (e: unknown) {
-      if (errorCode(e) !== "EEXIST") throw e;
-    }
-
-    const state = await inspectLock(lockPath, staleMs);
-    if (state === "vanished") continue;
-    if (state === "stale") {
-      try {
-        await unlink(lockPath);
-        continue;
-      } catch {}
-    }
+    if (Date.now() >= deadline) throw await timeoutError(lockPath);
+    if (await tryCreate(lockPath, token)) return token;
+    if (await reclaim(lockPath, staleMs)) continue;
     await sleep(POLL_MS);
   }
 }
@@ -96,7 +116,7 @@ async function acquire(
 async function release(lockPath: string, token: string): Promise<void> {
   let contents: string;
   try {
-    contents = await readFile(lockPath, "utf-8");
+    contents = await readFile(lockPath, ENCODING);
   } catch {
     return; // Already gone.
   }
@@ -120,7 +140,7 @@ export async function withVaultFileLock<T>(
   const lockDir = join(vaultPath, ".alexandria");
   await mkdir(lockDir, { recursive: true });
   const lockPath = join(lockDir, LOCK_NAME);
-  const staleMs = Math.max(timeoutMs * 2, 60_000);
+  const staleMs = Math.max(timeoutMs * STALE_TIMEOUT_MULTIPLIER, MIN_STALE_MS);
 
   const token = await acquire(lockPath, timeoutMs, staleMs);
   try {
