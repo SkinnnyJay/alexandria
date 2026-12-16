@@ -37,7 +37,7 @@ export interface DockerRunOptions {
 /**
  * What actually happened to the child process.
  *
- * A `Result` error from {@link dockerRun} now means only "the adapter could not
+ * A `Result` error from {@link dockerRun} means only "the adapter could not
  * produce an outcome at all"; every observable ending — including a container
  * that never started — is a value, so callers can record partial work instead
  * of discarding it.

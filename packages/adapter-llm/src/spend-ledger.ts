@@ -1,10 +1,8 @@
 /**
  * One USD cap shared by every paid call in a container.
  *
- * `BudgetGuard` used to own a private counter that only completions touched,
- * so `search.embeddingProvider: openai` spent outside the cap entirely — an
- * `index:rebuild` over a large vault could bill far past `llm.budgetUsd`
- * without the guard moving. Everything that costs money charges here instead.
+ * Completions and embeddings both charge here. Without a shared ledger, an
+ * `index:rebuild` over a large vault could bill far past `llm.budgetUsd`.
  *
  * @packageDocumentation
  */

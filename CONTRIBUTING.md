@@ -28,7 +28,7 @@ SQLite schema, or a transport.
 `better-sqlite3` and `sqlite-vec` are native modules and are compiled during `pnpm install`. If that
 step fails you are usually missing a build toolchain: on macOS install the Xcode command line tools
 (`xcode-select --install`), on Debian/Ubuntu install `build-essential` and `python3`. Node must be
-22 or newer — check `node -v` against `.nvmrc` before filing an issue.
+22.6 or newer — check `node -v` against `.nvmrc` before filing an issue.
 
 ## Submitting changes
 
@@ -38,7 +38,7 @@ step fails you are usually missing a build toolchain: on macOS install the Xcode
 4. Open a PR and fill in the template. CI must be green before review.
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/)
-(`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`) — the existing history already does.
+(`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`).
 
 ## Layout
 
@@ -71,7 +71,6 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 - `search.enableVector: true` enables hybrid FTS5 + sqlite-vec via `embeddingProvider: hash|openai`. Rebuild after provider/dim change. FTS + vector upsert in one transaction when vector is on.
 - MCP/API/WS are fail-closed without a config file; CLI/TUI may use `createDefaultConfig`.
 - Non-loopback API bind requires `ALEX_ALLOW_REMOTE=1` and `ALEX_API_TOKEN`.
-
 - `search.embeddingProvider: openai` requires `OPENAI_API_KEY` independently of `llm.enabled`.
 
 See [`alexandria.example.yaml`](alexandria.example.yaml), [`docs/`](docs/README.md), and

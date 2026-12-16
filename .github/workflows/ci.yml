@@ -93,11 +93,8 @@ jobs:
           files: ./coverage/coverage-final.json
           fail_ci_if_error: false
 
-  # Blocks a PR that introduces a dependency with a known vulnerability or a
-  # disallowed licence. The weekly full audit lives in audit.yml.
-  # Requires a public repository, or GitHub Advanced Security on a private one.
-  # On a private repo without GHAS this job fails on every PR — delete it or
-  # enable GHAS rather than leaving it red.
+  # Blocks a PR that introduces a dependency with a known vulnerability.
+  # The weekly full audit lives in audit.yml.
   dependency-review:
     name: dependency review
     runs-on: ubuntu-latest

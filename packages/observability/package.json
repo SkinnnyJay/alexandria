@@ -2,7 +2,7 @@
   "name": "@alexandria/observability",
   "version": "0.1.0",
   "private": true,
-  "description": "Structured logging (pino), audit events, operational metrics, and request tracing.",
+  "description": "Structured logging (pino) and slow-operation diagnostics.",
   "license": "MIT",
   "author": "Jonathan (https://github.com/SkinnnyJay)",
   "repository": {

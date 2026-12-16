@@ -2,7 +2,7 @@
   "name": "@alexandria/adapter-git",
   "version": "0.1.0",
   "private": true,
-  "description": "simple-git implementation of KnowledgeVault port: commits, diffs, branches, mutex, path policy.",
+  "description": "Git-backed vault adapters: reads, commits and write locking.",
   "license": "MIT",
   "author": "Jonathan (https://github.com/SkinnnyJay)",
   "repository": {

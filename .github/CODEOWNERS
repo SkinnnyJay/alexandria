@@ -1,10 +1,2 @@
 # Default owner for everything.
 *                       @SkinnnyJay
-
-# Security-sensitive surfaces — always review these directly.
-/packages/adapter-fetch/ @SkinnnyJay
-/packages/adapter-docker/ @SkinnnyJay
-/packages/plugin-sdk/    @SkinnnyJay
-/packages/vault/         @SkinnnyJay
-/SECURITY.md             @SkinnnyJay
-/.github/                @SkinnnyJay

@@ -2,6 +2,10 @@
 
 An ADR records one architectural decision — its context, the choice made, and the consequences the project accepted along with it. Records are immutable once accepted; a decision that changes is superseded by a new record rather than edited in place.
 
+Alexandria consolidates two earlier projects, [wiki-llm](https://github.com/SkinnnyJay/wiki-llm) and
+[alexander-llm](https://github.com/SkinnnyJay/alexander-llm). Where a record says "predecessors" or
+"prototypes", it means these two.
+
 New decisions take the next number in sequence and follow the existing file naming: `NNNN-kebab-title.md`.
 
 | ADR                                                                     | Title                                                | Status                          | Date       |

@@ -2,7 +2,7 @@
   "name": "@alexandria/intake",
   "version": "0.1.0",
   "private": true,
-  "description": "Acquisition, normalization, adapter registry, dedup, tagging, and security scanning.",
+  "description": "Source acquisition: file and URL adapters, registry and content-hash dedup.",
   "license": "MIT",
   "author": "Jonathan (https://github.com/SkinnnyJay)",
   "repository": {

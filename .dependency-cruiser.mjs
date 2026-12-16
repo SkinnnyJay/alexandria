@@ -59,20 +59,6 @@ export default {
     },
 
     {
-      name: "plugins-restricted",
-      comment:
-        "Plugins may only import from plugin-sdk and contracts. " +
-        "No direct access to application, capabilities, adapters, or other plugins.",
-      severity: "error",
-      from: {
-        path: "^plugins/",
-      },
-      to: {
-        path: "^packages/(application|workflow|policy|vault|intake|compiler|librarian|research|retrieval|adapter-|evaluation)/",
-      },
-    },
-
-    {
       name: "no-circular",
       comment: "Circular dependencies are forbidden in all rings.",
       severity: "error",

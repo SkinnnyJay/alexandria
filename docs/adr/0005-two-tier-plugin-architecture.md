@@ -35,7 +35,7 @@ The loader **rejects** `tier: worker` with a clear error until a future worker r
 - Per-plugin timeout and memory cap
 - No shared mutable process state
 
-The plugin contract is `onLoad` / `onUnload` / `getSourceAdapter` / `getWorkflows`. Broader lifecycle hooks (`onSourceAcquired`, `onPageCommitted`, …) were declared in the manifest but never dispatched, so they were removed rather than shipped as a promise the host does not keep — a plugin that needs one should open an issue.
+The plugin contract is `onLoad` / `onUnload` / `getSourceAdapter` / `getWorkflows`. There are no broader lifecycle hooks (`onSourceAcquired`, `onPageCommitted`, …): the host does not dispatch them, so the manifest does not declare them. A plugin that needs one should open an issue.
 
 Per-plugin config comes from `pluginConfig.<id>` in `alexandria.yaml` and reaches `onLoad` as `ctx.config`. Alexandria passes it through unvalidated: `manifest.configSchema` documents the shape for humans and tooling, and the plugin validates its own input, because the host ships no JSON Schema validator. `minAlexandriaVersion` is enforced at load time.
 

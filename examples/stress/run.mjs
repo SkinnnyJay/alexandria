@@ -7,12 +7,11 @@
  *
  *   1. Concurrent writers serialise safely      — the vault mutex + lock file
  *   2. Every approved patch becomes a commit    — no silent drops
- *   3. SQLite is genuinely derived from Git     — delete it, rebuild, same answers
- *   4. Search stays correct while writes happen — no torn reads
+ *   3. Search stays correct while writes happen — no torn reads
+ *   4. SQLite is derived from Git               — delete it, rebuild, same answers
  *
- * Phase 3 is the important one. ADR-001 says Git is the source of truth and
- * SQLite is a rebuildable read model. This demo deletes the database and proves
- * it, rather than taking the ADR's word for it.
+ * ADR-001 says Git is the source of truth and SQLite is a rebuildable read
+ * model; this demo deletes the database to prove it.
  *
  * Usage:
  *   pnpm run stress

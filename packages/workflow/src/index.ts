@@ -1,5 +1,5 @@
 /**
- * Typed step engine: schema-validated I/O, budgets, checkpoints, retries, audit events.
+ * Step runner with retries, budget enforcement and run tracking.
  *
  * @packageDocumentation
  */

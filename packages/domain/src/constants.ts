@@ -46,11 +46,10 @@ export const MAX_WS_PAYLOAD_BYTES = 64 * 1024;
 /**
  * Requests one WebSocket client may have in flight at once.
  *
- * `maxPayload` bounds how large a single message is, but nothing bounded how
- * many were being handled concurrently: each arriving message started work
- * immediately, so a client that wrote faster than the server answered grew the
- * server's memory without limit. Excess requests are refused rather than
- * queued, because queueing is the same leak with an extra step.
+ * `maxPayload` bounds how large a single message is, not how many are
+ * handled concurrently, so without this a client writing faster than the
+ * server answers grows its memory without limit. Excess requests are refused
+ * rather than queued, because queueing is the same leak with an extra step.
  */
 export const MAX_WS_INFLIGHT_PER_SOCKET = 32;
 

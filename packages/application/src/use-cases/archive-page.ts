@@ -1,9 +1,7 @@
 /**
  * archivePage: stage a delete patch for an existing page.
  *
- * `PatchOp.delete` and `SearchPort.removeFromIndex` both existed with nothing
- * able to reach them — there was no way to retire a page. This routes deletion
- * through the same staged → approved → committed path as every other change,
+ * Deletion goes through the same staged → approved → committed path as every other change,
  * so removals are reviewable and land in the audit trail.
  *
  * @packageDocumentation

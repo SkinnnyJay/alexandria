@@ -31,4 +31,4 @@ as context (capped, to bound spend).
 
 - All compiler logic is fully testable without an LLM
 - The same fixture produces valid output in both modes
-- LLM cost is never incurred during `npm test`
+- LLM cost is never incurred during `pnpm test`

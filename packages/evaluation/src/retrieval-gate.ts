@@ -2,7 +2,7 @@
  * The retrieval CI gate: fixture → suite → run → pass/fail.
  *
  * The thresholds, the default `k`, and the gate decision are evaluation policy.
- * They lived in `apps/cli`, which ADR-0010 forbids — a transport parses input,
+ * They do not belong in `apps/cli`: ADR-0010 says a transport parses input,
  * calls a use case, and formats output. Keeping them here means changing the
  * MRR floor is a one-line change in one place, and adding `eval` to another
  * transport does not duplicate the policy.

@@ -62,11 +62,6 @@ const AnswerMsg = z.object({
 
 const ClientMsg = z.discriminatedUnion("op", [SearchMsg, AnswerMsg]);
 
-/** Every op this socket accepts — read by the transport-parity check. */
-export const WS_OPS: readonly string[] = ClientMsg.options.map(
-  (o) => o.shape.op.value,
-);
-
 export async function handleWsMessage(
   container: AlexandriaContainer,
   raw: unknown,

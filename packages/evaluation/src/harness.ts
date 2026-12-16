@@ -36,7 +36,7 @@ export type JudgeFn<TInput, TOutput> = (
 ) => Promise<Record<string, number>>;
 
 /**
- * A CI threshold for one metric. A bare number means "at-least" (the historical
+ * A CI threshold for one metric. A bare number means "at-least" (the default
  * meaning); use the object form for lower-is-better metrics such as latency,
  * cost, or hallucination rate.
  */

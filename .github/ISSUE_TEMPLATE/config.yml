@@ -3,6 +3,3 @@ contact_links:
   - name: Security vulnerability
     url: https://github.com/SkinnnyJay/alexandria/security/advisories/new
     about: Report privately. Never open a public issue for a security problem.
-  - name: Question or idea
-    url: https://github.com/SkinnnyJay/alexandria/discussions
-    about: Ask a question or float an idea before opening an issue.

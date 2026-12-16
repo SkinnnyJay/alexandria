@@ -6,7 +6,7 @@ This example proves Alexandria's core claim using only local dependencies:
 source file -> staged patch -> explicit approval -> Git commit -> SQLite search
 ```
 
-Prerequisites: Node 22+, pnpm 10+, and Git.
+Prerequisites: Node 22.6+, pnpm 10+, and Git.
 
 From the repository root, run:
 

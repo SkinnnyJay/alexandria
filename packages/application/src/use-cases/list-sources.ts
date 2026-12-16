@@ -1,9 +1,7 @@
 /**
  * listSources: what has been ingested into this vault.
  *
- * `sources` and `source_revisions` were written on every intake and read by
- * nothing, so "what have I ingested?" could only be answered by opening
- * SQLite by hand.
+ * Answers "what have I ingested?" without opening SQLite by hand.
  *
  * @packageDocumentation
  */

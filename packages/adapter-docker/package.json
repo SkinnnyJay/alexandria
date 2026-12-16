@@ -2,7 +2,7 @@
   "name": "@alexandria/adapter-docker",
   "version": "0.1.0",
   "private": true,
-  "description": "Docker implementation of ResearchRunner port: isolated execution, volume mounts, result parsing.",
+  "description": "Docker research runner: network-isolated, allowlisted container runs.",
   "license": "MIT",
   "author": "Jonathan (https://github.com/SkinnnyJay)",
   "repository": {

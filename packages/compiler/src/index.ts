@@ -1,5 +1,5 @@
 /**
- * Evidence extraction, claim analysis, conflict detection, and patch generation.
+ * Evidence extraction, claim analysis, and patch generation.
  *
  * @packageDocumentation
  */

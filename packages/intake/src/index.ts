@@ -1,5 +1,5 @@
 /**
- * Acquisition, normalization, adapter registry, dedup, tagging, and security scanning.
+ * Source acquisition: file and URL adapters, registry and content-hash dedup.
  *
  * @packageDocumentation
  */

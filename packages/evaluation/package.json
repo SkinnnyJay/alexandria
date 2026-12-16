@@ -2,7 +2,7 @@
   "name": "@alexandria/evaluation",
   "version": "0.1.0",
   "private": true,
-  "description": "Eval datasets, scorer registry, regression gate runner, and Braintrust-compatible eval harness.",
+  "description": "Evaluation harness, retrieval eval suite and CI quality gate.",
   "license": "MIT",
   "author": "Jonathan (https://github.com/SkinnnyJay)",
   "repository": {

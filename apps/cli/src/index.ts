@@ -1051,16 +1051,6 @@ program
     process.exit(gate.value.passed ? 0 : 1);
   });
 
-export { program };
-
-/**
- * Every command this CLI registers. Exported so the transport-parity check can
- * read the real set instead of trusting ADR-0010's table to stay current.
- */
-export function commandNames(): string[] {
-  return program.commands.map((c) => c.name());
-}
-
 if (isMainModule(import.meta.url)) {
   program
     .parseAsync(process.argv)
