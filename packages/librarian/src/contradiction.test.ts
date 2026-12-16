@@ -330,6 +330,14 @@ describe("measurement conflicts", () => {
     expect(found[0]?.disagreement).toBe("year: 2019 vs 2020");
   });
 
+  it("treats differently numbered subjects as different", () => {
+    const a =
+      "The Class 800 bi-mode unit has a maximum service speed of 200 km/h on electrified track.";
+    const b =
+      "The Class 801 bi-mode unit has a maximum service speed of 225 km/h on electrified track.";
+    expect(detectConflictPairs([mk(0, a), mk(1, b)])).toEqual([]);
+  });
+
   it("does not compare quantities in different units", () => {
     const a =
       "The locomotive had a maximum recorded service speed of 200 km/h in regular traffic.";

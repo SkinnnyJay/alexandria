@@ -95,7 +95,8 @@ export function detectConflictsFromClaims(
       schemaVersion: 1,
       kind: "concept",
       status: "published",
-      title: c.vaultPath,
+      // The file name, not the path: a shared folder is not a shared subject.
+      title: c.vaultPath.replace(/^.*\//, "").replace(/\.md$/, ""),
       tags: [],
       sourceIds: [],
       claimIds: [],

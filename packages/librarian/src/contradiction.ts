@@ -120,6 +120,23 @@ function measurementsOf(text: string): Map<string, Set<number>> {
   return found;
 }
 
+const DESIGNATION_RE = /\b(class|type|series|model|mark)\s+(\d+)\b/gi;
+
+// "Class 800" and "Class 801" are different subjects despite the shared words.
+function namesDifferentDesignation(a: string, b: string): boolean {
+  const numbers = (text: string) =>
+    new Map(
+      [...text.matchAll(DESIGNATION_RE)].map((m) => [
+        m[1]?.toLowerCase(),
+        m[2],
+      ]),
+    );
+  const right = numbers(b);
+  return [...numbers(a)].some(
+    ([kind, n]) => right.has(kind) && right.get(kind) !== n,
+  );
+}
+
 function sharesSubject(
   a: ClaimSentence,
   b: ClaimSentence,
@@ -128,6 +145,7 @@ function sharesSubject(
   const left = tokenizeWords(a.pageTitle);
   if (left.size === 0) return false;
   const right = tokenizeWords(b.pageTitle);
+  if (namesDifferentDesignation(a.text, b.text)) return false;
   for (const token of left) {
     if (right.has(token) && isDistinctive(token)) return true;
   }

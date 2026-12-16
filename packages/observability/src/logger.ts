@@ -30,10 +30,15 @@ export function initLogger(
   if (pretty) {
     opts.transport = {
       target: "pino-pretty",
-      options: { colorize: true, translateTime: "SYS:HH:MM:ss.l" },
+      options: {
+        colorize: true,
+        translateTime: "SYS:HH:MM:ss.l",
+        destination: 2,
+      },
     };
   }
-  _root = pino(opts);
+  // Logs go to stderr: stdout carries command output and the MCP protocol.
+  _root = opts.transport ? pino(opts) : pino(opts, pino.destination(2));
 
   return _root;
 }
