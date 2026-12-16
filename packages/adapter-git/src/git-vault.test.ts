@@ -6,6 +6,7 @@ import {
   afterAll,
   beforeEach,
   afterEach,
+  vi,
 } from "vitest";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -294,6 +295,31 @@ describe("GitVaultAdapter commit atomicity", () => {
       expect((await g.getConfig("user.name")).value).toBe("Someone Else");
     } finally {
       await rm(foreign, { recursive: true, force: true });
+    }
+  });
+
+  it("honours a git config selected through GIT_CONFIG_GLOBAL", async () => {
+    const hooks = join(tmpDir, ".alexandria", "operator-hooks");
+    await mkdir(hooks, { recursive: true });
+    const hook = join(hooks, "pre-commit");
+    await writeFile(hook, "#!/bin/sh\nexit 1\n", "utf-8");
+    await chmod(hook, 0o755);
+    const operatorConfig = join(tmpDir, ".alexandria", "operator.gitconfig");
+    await writeFile(
+      operatorConfig,
+      `[core]\n\thooksPath = ${hooks}\n`,
+      "utf-8",
+    );
+
+    vi.stubEnv("GIT_CONFIG_GLOBAL", operatorConfig);
+    try {
+      const path = "concepts/operator-config.md";
+      const result = await new GitVaultAdapter(makeConfig(tmpDir)).commitPatch(
+        makePatch(path, makeContent(newPageId(), path)),
+      );
+      expect(result.ok).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 

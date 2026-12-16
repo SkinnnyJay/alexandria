@@ -35,6 +35,6 @@
     "@alexandria/domain": "workspace:*",
     "@alexandria/errors": "workspace:*",
     "@alexandria/vault": "workspace:*",
-    "zod": "^4.4.3"
+    "zod": "^4.6.6"
   }
 }

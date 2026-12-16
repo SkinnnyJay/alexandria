@@ -6,7 +6,6 @@
  */
 import { readFile, writeFile, mkdir, rm } from "node:fs/promises";
 import { dirname } from "node:path";
-import { simpleGit } from "simple-git";
 import type { SimpleGit } from "simple-git";
 import { Mutex, withTimeout, E_TIMEOUT } from "async-mutex";
 import type { MutexInterface } from "async-mutex";
@@ -28,6 +27,7 @@ import {
 import type { VaultConfig } from "@alexandria/config";
 import { createLogger } from "@alexandria/observability";
 import { ensureVault } from "./ensure-vault.js";
+import { openGit } from "./open-git.js";
 import { withVaultFileLock } from "./vault-lock.js";
 
 const log = createLogger("adapter-git");
@@ -54,7 +54,7 @@ export class GitVaultAdapter
   private readonly lockTimeoutMs: number;
 
   constructor(private readonly config: VaultConfig) {
-    this.git = simpleGit(config.path);
+    this.git = openGit(config.path);
     this.lockTimeoutMs =
       (config.lockTimeoutSec ?? DEFAULT_LOCK_TIMEOUT_SEC) * 1000;
     this.mutex = withTimeout(

@@ -7,10 +7,10 @@
  */
 import { mkdir, writeFile, readFile, access } from "node:fs/promises";
 import { join } from "node:path";
-import { simpleGit } from "simple-git";
 import { appError, err, ok } from "@alexandria/errors";
 import type { Result } from "@alexandria/errors";
 import type { VaultConfig } from "@alexandria/config";
+import { openGit } from "./open-git.js";
 
 const REQUIRED_GITIGNORE_ENTRIES = [
   ".tmp/",
@@ -59,7 +59,7 @@ export async function ensureVault(config: VaultConfig): Promise<Result<void>> {
   try {
     await mkdir(config.path, { recursive: true });
 
-    const git = simpleGit(config.path);
+    const git = openGit(config.path);
     await git.init();
     const branches = await git.branchLocal();
     if (branches.current !== config.branch) {

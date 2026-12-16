@@ -39,7 +39,7 @@
     "@alexandria/observability": "workspace:*",
     "@alexandria/vault": "workspace:*",
     "async-mutex": "^0.5.0",
-    "simple-git": "^3.36.0"
+    "simple-git": "^4.3.0"
   },
   "devDependencies": {
     "@types/node": "^22.15.3"
