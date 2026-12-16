@@ -21,6 +21,7 @@ export {
   SourceId,
   VaultPath,
   KnowledgeState,
+  TrustLevel,
   PageKind,
   newPatchId,
   newPageId,

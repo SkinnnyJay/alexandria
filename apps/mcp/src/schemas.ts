@@ -6,6 +6,8 @@
 import { z } from "zod";
 import {
   DEFAULT_LIBRARIAN_MAX_CANDIDATES,
+  DEFAULT_SEARCH_TOP_K,
+  TrustLevel,
   MAX_SEARCH_FILTER_VALUES,
   MAX_SEARCH_QUERY_CHARS,
   MAX_SEARCH_TAG_CHARS,
@@ -16,7 +18,12 @@ import {
 
 export const SearchInput = z.object({
   query: z.string().min(1).max(MAX_SEARCH_QUERY_CHARS),
-  topK: z.number().int().positive().max(MAX_SEARCH_TOP_K).default(8),
+  topK: z
+    .number()
+    .int()
+    .positive()
+    .max(MAX_SEARCH_TOP_K)
+    .default(DEFAULT_SEARCH_TOP_K),
   tags: z
     .array(z.string().min(1).max(MAX_SEARCH_TAG_CHARS))
     .max(MAX_SEARCH_FILTER_VALUES)
@@ -28,7 +35,7 @@ export type SearchInput = z.infer<typeof SearchInput>;
 
 export const IntakeInput = z.object({
   uri: z.string().min(1),
-  trust: z.enum(["untrusted", "standard", "trusted"]).default("standard"),
+  trust: TrustLevel.default(TrustLevel.enum.standard),
   title: z.string().optional(),
 });
 export type IntakeInput = z.infer<typeof IntakeInput>;
@@ -50,7 +57,7 @@ export const ApprovePatchInput = z.object({
 
 /** Which patches to list; defaults to the review queue. */
 export const ReviewStatusInput = z.object({
-  state: KnowledgeState.default("staged"),
+  state: KnowledgeState.default(KnowledgeState.enum.staged),
 });
 
 /** Read one patch for review — diff by default, full content on request. */
@@ -90,3 +97,9 @@ export const ResearchInput = z.object({
   /** Kill the container after this many milliseconds. */
   timeoutMs: z.number().int().positive().optional(),
 });
+
+export type LibrarianInput = z.infer<typeof LibrarianInput>;
+
+export type ApprovePatchInput = z.infer<typeof ApprovePatchInput>;
+
+export type AuditInput = z.infer<typeof AuditInput>;
