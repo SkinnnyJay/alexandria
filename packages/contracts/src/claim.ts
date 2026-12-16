@@ -7,6 +7,8 @@ import { z } from "zod";
 import { ClaimId, EvidenceId, PageId } from "@alexandria/domain";
 import { ClaimStatus } from "@alexandria/domain";
 
+export const DEFAULT_CLAIM_CONFIDENCE = 0.5;
+
 export const ClaimSchema = z.object({
   id: ClaimId,
   schemaVersion: z.literal(1),

@@ -5,12 +5,12 @@
  */
 import { z } from "zod";
 import { WorkflowRunId, SessionId } from "@alexandria/domain";
+import { RunState } from "./run-state.js";
+
+const DEFAULT_STEP_MAX_ATTEMPTS = 3;
 
 export const StepStatus = z.enum([
-  "pending",
-  "running",
-  "succeeded",
-  "failed",
+  ...RunState.exclude(["cancelled"]).options,
   "skipped",
   "retrying",
 ]);
@@ -32,16 +32,12 @@ export const WorkflowStepSchema = z.object({
   finishedAt: z.string().datetime().optional(),
   /** Number of attempts (starts at 1) */
   attempt: z.number().int().min(1).default(1),
-  maxAttempts: z.number().int().min(1).default(3),
+  maxAttempts: z.number().int().min(1).default(DEFAULT_STEP_MAX_ATTEMPTS),
 });
 export type WorkflowStep = z.infer<typeof WorkflowStepSchema>;
 
 export const WorkflowRunStatus = z.enum([
-  "pending",
-  "running",
-  "succeeded",
-  "failed",
-  "cancelled",
+  ...RunState.options,
   "waiting-approval",
 ]);
 export type WorkflowRunStatus = z.infer<typeof WorkflowRunStatus>;

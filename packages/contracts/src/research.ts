@@ -4,6 +4,7 @@
  * @packageDocumentation
  */
 import { z } from "zod";
+import { RunState } from "./run-state.js";
 import { ResearchRunId, PageId } from "@alexandria/domain";
 
 export const ResearchMetric = z.object({
@@ -21,7 +22,7 @@ export const ResearchRunSchema = z.object({
   name: z.string().min(1),
   /** Experiment description / hypothesis */
   description: z.string().min(1),
-  status: z.enum(["pending", "running", "succeeded", "failed", "cancelled"]),
+  status: RunState,
   /** Docker image or script used */
   runner: z.string().min(1),
   /** Input configuration for the run */

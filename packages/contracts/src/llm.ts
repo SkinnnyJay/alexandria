@@ -5,6 +5,9 @@
  */
 import { z } from "zod";
 
+export const DEFAULT_LLM_MAX_TOKENS = 4096;
+export const DEFAULT_LLM_TEMPERATURE = 0.2;
+
 export const ModelRole = z.enum(["system", "user", "assistant"]);
 export type ModelRole = z.infer<typeof ModelRole>;
 
@@ -19,9 +22,9 @@ export const ModelRequest = z.object({
   model: z.string().min(1),
   messages: z.array(ModelMessage).min(1),
   /** Maximum tokens to generate */
-  maxTokens: z.number().int().positive().default(4096),
+  maxTokens: z.number().int().positive().default(DEFAULT_LLM_MAX_TOKENS),
   /** Sampling temperature 0-1 */
-  temperature: z.number().min(0).max(1).default(0.2),
+  temperature: z.number().min(0).max(1).default(DEFAULT_LLM_TEMPERATURE),
   /** Optional JSON schema to constrain output */
   outputSchema: z.record(z.string(), z.unknown()).optional(),
   /** Stop sequences */

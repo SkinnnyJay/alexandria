@@ -5,6 +5,7 @@
  * @packageDocumentation
  */
 import { z } from "zod";
+import { ApprovalActor } from "./decision.js";
 import { SessionId, PatchId, SourceId } from "@alexandria/domain";
 
 export const SessionEventKind = z.discriminatedUnion("kind", [
@@ -21,7 +22,7 @@ export const SessionEventKind = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("patch-approved"),
     patchId: PatchId,
-    approver: z.enum(["human", "policy"]),
+    approver: ApprovalActor,
   }),
   z.object({
     kind: z.literal("patch-rejected"),

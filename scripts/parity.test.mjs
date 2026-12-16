@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -11,7 +11,15 @@ function extract(source, re) {
   return [...new Set([...source.matchAll(re)].map((m) => m[1]))].sort();
 }
 
-const cliSource = read("apps/cli/src/index.ts");
+function readSources(dir) {
+  return readdirSync(join(ROOT, dir), { recursive: true })
+    .filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f))
+    .sort()
+    .map((f) => read(join(dir, f)))
+    .join("\n");
+}
+
+const cliSource = readSources("apps/cli/src");
 const mcpSource = read("apps/mcp/src/index.ts");
 const apiSource = read("apps/api/src/server.ts");
 const wsSource = read("apps/ws/src/index.ts");
