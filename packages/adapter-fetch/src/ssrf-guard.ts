@@ -6,9 +6,16 @@
  * @packageDocumentation
  */
 import { lookup as defaultLookup } from "node:dns/promises";
-import { BlockList, isIP } from "node:net";
+import { isIP } from "node:net";
 import type { Result } from "@alexandria/errors";
-import { err, ok, appError, ErrorCode } from "@alexandria/errors";
+import { appError, ErrorCode, err, ok } from "@alexandria/errors";
+import {
+  embeddedIpv4,
+  IP_VERSION_4,
+  IP_VERSION_6,
+  isGlobalIpv6,
+} from "./ip-ranges.js";
+import { HTTPS_PROTOCOL } from "./protocols.js";
 
 export type DnsLookup = (
   hostname: string,
@@ -38,41 +45,15 @@ const PRIVATE_IP_PATTERNS: ReadonlyArray<RegExp> = [
   /^::$/,
 ];
 
-// IPv6 is allowed by range, not denied by prefix: global unicast, minus the
-// documentation and tunnelling blocks that can carry a private IPv4 address.
-const GLOBAL_IPV6 = new BlockList();
-GLOBAL_IPV6.addSubnet("2000::", 3, "ipv6");
-const SPECIAL_IPV6 = new BlockList();
-SPECIAL_IPV6.addSubnet("2001::", 32, "ipv6"); // Teredo
-SPECIAL_IPV6.addSubnet("2001:db8::", 32, "ipv6");
-SPECIAL_IPV6.addSubnet("2002::", 16, "ipv6"); // 6to4
-
-// IPv4 carried in an IPv4-mapped (::ffff:0:0/96) or NAT64 (64:ff9b::/96) address.
-function embeddedIpv4(ip: string): string | undefined {
-  const m = /^(?:::ffff:|64:ff9b::)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(ip);
-  if (m) {
-    const [, highHex, lowHex] = m;
-    if (highHex === undefined || lowHex === undefined) return undefined;
-    const hi = parseInt(highHex, 16);
-    const lo = parseInt(lowHex, 16);
-    return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
-  }
-  const dotted = /^(?:::ffff:|64:ff9b::)(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
-  return dotted?.[1];
-}
-
 export function isPrivateIp(ip: string): boolean {
   const normalized = ip.toLowerCase().replace(/^\[|\]$/g, "");
   if (PRIVATE_IP_PATTERNS.some((pattern) => pattern.test(normalized))) {
     return true;
   }
-  if (isIP(normalized) !== 6) return false;
+  if (isIP(normalized) !== IP_VERSION_6) return false;
   const embedded = embeddedIpv4(normalized);
   if (embedded !== undefined) return isPrivateIp(embedded);
-  return (
-    !GLOBAL_IPV6.check(normalized, "ipv6") ||
-    SPECIAL_IPV6.check(normalized, "ipv6")
-  );
+  return !isGlobalIpv6(normalized);
 }
 
 /**
@@ -88,7 +69,7 @@ export function isSsrfBlocked(url: string): boolean {
 
   const { protocol, hostname } = parsed;
 
-  if (protocol !== "http:" && protocol !== "https:") {
+  if (protocol !== "http:" && protocol !== HTTPS_PROTOCOL) {
     return true;
   }
 
@@ -133,6 +114,88 @@ function hostAllowedBySuffix(
   );
 }
 
+function blocked(message: string, reason: string): Result<never> {
+  return err(
+    appError(ErrorCode.enum.NETWORK_SSRF_BLOCKED, message, { reason }),
+  );
+}
+
+const systemLookup: DnsLookup = async (hostname, options) => {
+  const records = await defaultLookup(hostname, options);
+  return Array.isArray(records) ? records : [records];
+};
+
+/** Scheme, hostname and allowlist checks that need no DNS. */
+function checkHostname(
+  url: string,
+  allowedHostSuffixes: string[] | undefined,
+): Result<string> {
+  if (isSsrfBlocked(url)) {
+    return blocked(
+      `URL blocked by SSRF guard: ${url}`,
+      "hostname_or_scheme_denied",
+    );
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return blocked(`Invalid URL: ${url}`, "invalid_url");
+  }
+  const hostname = parsed.hostname.replace(/^\[|\]$/g, "");
+  if (!hostAllowedBySuffix(hostname, allowedHostSuffixes)) {
+    return blocked(
+      `Hostname ${hostname} not in fetch.allowedHostSuffixes`,
+      "allowlist_miss",
+    );
+  }
+  return ok(hostname);
+}
+
+function pinLiteral(url: string, hostname: string): Result<ResolvedTarget> {
+  if (isPrivateIp(hostname)) {
+    return blocked(
+      `Private IP literal blocked: ${hostname}`,
+      "private_ip_literal",
+    );
+  }
+  return ok({
+    url,
+    hostname,
+    pinnedIp: hostname,
+    publicAddresses: [hostname],
+  });
+}
+
+function pinRecords(
+  url: string,
+  hostname: string,
+  records: Awaited<ReturnType<DnsLookup>>,
+): Result<ResolvedTarget> {
+  if (records.length === 0) {
+    return blocked(`DNS returned no addresses for ${hostname}`, "dns_empty");
+  }
+  const publicAddresses: string[] = [];
+  for (const record of records) {
+    if (isPrivateIp(record.address)) {
+      return blocked(
+        `DNS for ${hostname} resolved to private address ${record.address}`,
+        "dns_private",
+      );
+    }
+    publicAddresses.push(record.address);
+  }
+  const pinnedIp =
+    publicAddresses.find((a) => isIP(a) === IP_VERSION_4) ?? publicAddresses[0];
+  if (pinnedIp === undefined) {
+    return blocked(
+      `DNS returned no public addresses for ${hostname}`,
+      "dns_no_public_addresses",
+    );
+  }
+  return ok({ url, hostname, pinnedIp, publicAddresses });
+}
+
 /**
  * Resolve hostname to public IPs only. Fails closed if any private address appears
  * (or DNS fails / empty). Prefer IPv4 for the pinned connect address.
@@ -141,122 +204,18 @@ export async function resolvePublicAddresses(
   url: string,
   deps: { lookup?: DnsLookup; allowedHostSuffixes?: string[] } = {},
 ): Promise<Result<ResolvedTarget>> {
-  const lookupFn: DnsLookup =
-    deps.lookup ??
-    (async (hostname, options) => {
-      const records = await defaultLookup(hostname, options);
-      return Array.isArray(records) ? records : [records];
-    });
-
-  if (isSsrfBlocked(url)) {
-    return err(
-      appError(
-        ErrorCode.enum.NETWORK_SSRF_BLOCKED,
-        `URL blocked by SSRF guard: ${url}`,
-        {
-          reason: "hostname_or_scheme_denied",
-        },
-      ),
-    );
-  }
-
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return err(
-      appError(ErrorCode.enum.NETWORK_SSRF_BLOCKED, `Invalid URL: ${url}`, {
-        reason: "invalid_url",
-      }),
-    );
-  }
-
-  const hostname = parsed.hostname.replace(/^\[|\]$/g, "");
-
-  if (!hostAllowedBySuffix(hostname, deps.allowedHostSuffixes)) {
-    return err(
-      appError(
-        ErrorCode.enum.NETWORK_SSRF_BLOCKED,
-        `Hostname ${hostname} not in fetch.allowedHostSuffixes`,
-        { reason: "allowlist_miss" },
-      ),
-    );
-  }
-
-  if (isIP(hostname)) {
-    if (isPrivateIp(hostname)) {
-      return err(
-        appError(
-          ErrorCode.enum.NETWORK_SSRF_BLOCKED,
-          `Private IP literal blocked: ${hostname}`,
-          {
-            reason: "private_ip_literal",
-          },
-        ),
-      );
-    }
-    return ok({
-      url,
-      hostname,
-      pinnedIp: hostname,
-      publicAddresses: [hostname],
-    });
-  }
+  const lookupFn = deps.lookup ?? systemLookup;
+  const checked = checkHostname(url, deps.allowedHostSuffixes);
+  if (!checked.ok) return checked;
+  const hostname = checked.value;
+  if (isIP(hostname)) return pinLiteral(url, hostname);
 
   try {
     const records = await lookupFn(hostname, { all: true, verbatim: true });
-    if (records.length === 0) {
-      return err(
-        appError(
-          ErrorCode.enum.NETWORK_SSRF_BLOCKED,
-          `DNS returned no addresses for ${hostname}`,
-          {
-            reason: "dns_empty",
-          },
-        ),
-      );
-    }
-
-    const publicAddresses: string[] = [];
-    for (const record of records) {
-      if (isPrivateIp(record.address)) {
-        return err(
-          appError(
-            ErrorCode.enum.NETWORK_SSRF_BLOCKED,
-            `DNS for ${hostname} resolved to private address ${record.address}`,
-            { reason: "dns_private" },
-          ),
-        );
-      }
-      publicAddresses.push(record.address);
-    }
-
-    const pinnedIp =
-      publicAddresses.find((a) => isIP(a) === 4) ?? publicAddresses[0];
-    if (pinnedIp === undefined) {
-      return err(
-        appError(
-          ErrorCode.enum.NETWORK_SSRF_BLOCKED,
-          `DNS returned no public addresses for ${hostname}`,
-          {
-            reason: "dns_no_public_addresses",
-          },
-        ),
-      );
-    }
-
-    return ok({ url, hostname, pinnedIp, publicAddresses });
+    return pinRecords(url, hostname, records);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    return err(
-      appError(
-        ErrorCode.enum.NETWORK_SSRF_BLOCKED,
-        `DNS lookup failed for ${hostname}: ${msg}`,
-        {
-          reason: "dns_error",
-        },
-      ),
-    );
+    return blocked(`DNS lookup failed for ${hostname}: ${msg}`, "dns_error");
   }
 }
 
