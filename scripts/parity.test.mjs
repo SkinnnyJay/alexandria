@@ -22,8 +22,8 @@ function readSources(dir) {
 const cliSource = readSources("apps/cli/src");
 const mcpSource = readSources("apps/mcp/src");
 const apiSource = readSources("apps/api/src");
-const wsSource = read("apps/ws/src/index.ts");
-const tuiSource = read("apps/tui/src/index.tsx");
+const wsSource = readSources("apps/ws/src");
+const tuiSource = readSources("apps/tui/src");
 
 const actual = {
   cli: extract(cliSource, /\.command\("([a-z:]+)/g),

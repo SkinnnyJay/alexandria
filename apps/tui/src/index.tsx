@@ -9,18 +9,9 @@ import {
   assertLlmKeysPresent,
 } from "@alexandria/config";
 import type { AlexandriaConfig } from "@alexandria/config";
-import { searchKnowledge, answerQuestion } from "@alexandria/application";
-import {
-  createContainer,
-  withSession,
-  isMainModule,
-} from "@alexandria/runtime";
-import type { AppError } from "@alexandria/errors";
+import { createContainer, isMainModule } from "@alexandria/runtime";
+import { createActions } from "./actions.js";
 import { App } from "./app.js";
-
-function appErrorToThrown(error: AppError): Error {
-  return new Error(`[${error.code}] ${error.message}`);
-}
 
 export { App } from "./app.js";
 
@@ -44,56 +35,7 @@ async function main(): Promise<void> {
   initLogger({ level: config.logLevel });
   const container = await createContainer(config);
 
-  const search = async (query: string) => {
-    const result = await withSession(
-      container.sessions,
-      "tui",
-      "search",
-      { query },
-      () =>
-        searchKnowledge(
-          {
-            query,
-            topK: config.search.defaultTopK,
-            vectorWeight: config.search.defaultVectorWeight,
-            minScore: 0,
-          },
-          { search: container.search },
-        ),
-    );
-    if (!result.ok) throw appErrorToThrown(result.error);
-    return result.value.hits;
-  };
-
-  const answer = async (question: string) => {
-    const result = await withSession(
-      container.sessions,
-      "tui",
-      "answer",
-      { question },
-      () =>
-        answerQuestion(
-          question,
-          {
-            search: container.search,
-            ...(container.llm !== undefined ? { llm: container.llm } : {}),
-          },
-          {
-            topK: config.search.defaultTopK,
-            vectorWeight: config.search.defaultVectorWeight,
-          },
-          { model: config.llm.model },
-        ),
-    );
-    if (!result.ok) throw appErrorToThrown(result.error);
-    return {
-      answer: result.value.answer,
-      citations: result.value.citations,
-      mode: result.value.mode,
-    };
-  };
-
-  const tui = render(<App search={search} answer={answer} />);
+  const tui = render(<App {...createActions(container, config)} />);
   try {
     await tui.waitUntilExit();
   } finally {
