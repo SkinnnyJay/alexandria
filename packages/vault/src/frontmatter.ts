@@ -5,7 +5,7 @@
  * @packageDocumentation
  */
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
-import { appError, err, ok } from "@alexandria/errors";
+import { appError, err, ok, ErrorCode } from "@alexandria/errors";
 import type { Result } from "@alexandria/errors";
 import {
   PageFrontmatter,
@@ -30,7 +30,7 @@ export function parseFrontmatter(markdown: string): Result<ParsedFrontmatter> {
   if (match === null) {
     return err(
       appError(
-        "PAGE_VALIDATION_FAILED",
+        ErrorCode.enum.PAGE_VALIDATION_FAILED,
         "Markdown file is missing YAML frontmatter delimited by ---",
       ),
     );
@@ -45,7 +45,10 @@ export function parseFrontmatter(markdown: string): Result<ParsedFrontmatter> {
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     return err(
-      appError("PAGE_VALIDATION_FAILED", `Invalid YAML frontmatter: ${msg}`),
+      appError(
+        ErrorCode.enum.PAGE_VALIDATION_FAILED,
+        `Invalid YAML frontmatter: ${msg}`,
+      ),
     );
   }
 
@@ -55,7 +58,7 @@ export function parseFrontmatter(markdown: string): Result<ParsedFrontmatter> {
     const issues = parsed.error.issues.map((i) => i.message).join("; ");
     return err(
       appError(
-        "PAGE_VALIDATION_FAILED",
+        ErrorCode.enum.PAGE_VALIDATION_FAILED,
         `Frontmatter schema validation failed: ${issues}`,
       ),
     );
@@ -125,7 +128,10 @@ export function buildPage(
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => i.message).join("; ");
     return err(
-      appError("PAGE_VALIDATION_FAILED", `Page validation failed: ${issues}`),
+      appError(
+        ErrorCode.enum.PAGE_VALIDATION_FAILED,
+        `Page validation failed: ${issues}`,
+      ),
     );
   }
   return ok(parsed.data);

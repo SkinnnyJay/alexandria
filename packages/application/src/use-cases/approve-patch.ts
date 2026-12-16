@@ -4,7 +4,7 @@
  * @packageDocumentation
  */
 import type { Result } from "@alexandria/errors";
-import { ok, err, appError } from "@alexandria/errors";
+import { ok, err, appError, ErrorCode } from "@alexandria/errors";
 import type { Decision } from "@alexandria/contracts";
 import { DecisionSchema } from "@alexandria/contracts";
 import type { PatchId, SessionId } from "@alexandria/domain";
@@ -32,7 +32,10 @@ function requireReason(reason: string): Result<string> {
   const trimmed = reason.trim();
   if (trimmed.length === 0) {
     return err(
-      appError("VALIDATION_FAILED", "A decision reason must not be empty"),
+      appError(
+        ErrorCode.enum.VALIDATION_FAILED,
+        "A decision reason must not be empty",
+      ),
     );
   }
   return ok(trimmed);
@@ -56,7 +59,7 @@ export async function approvePatch(
   if (patch.state === "committed" || patch.state === "rejected") {
     return err(
       appError(
-        "PATCH_INVALID",
+        ErrorCode.enum.PATCH_INVALID,
         `Patch ${id} is already in terminal state '${patch.state}'`,
       ),
     );
@@ -108,7 +111,7 @@ export async function rejectPatch(
   ) {
     return err(
       appError(
-        "PATCH_INVALID",
+        ErrorCode.enum.PATCH_INVALID,
         `Patch ${id} is already in terminal state '${patchResult.value.state}'`,
       ),
     );

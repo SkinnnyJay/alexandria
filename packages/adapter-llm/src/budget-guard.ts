@@ -19,7 +19,7 @@
 import type { LlmPort } from "./port.js";
 import type { ModelRequest, ModelResponse } from "@alexandria/contracts";
 import type { Result } from "@alexandria/errors";
-import { err, appError } from "@alexandria/errors";
+import { err, appError, ErrorCode } from "@alexandria/errors";
 import { SpendLedger } from "./spend-ledger.js";
 
 export class BudgetGuard implements LlmPort {
@@ -49,7 +49,7 @@ export class BudgetGuard implements LlmPort {
     if (this.ledger.exhausted()) {
       return err(
         appError(
-          "LLM_BUDGET_EXCEEDED",
+          ErrorCode.enum.LLM_BUDGET_EXCEEDED,
           `Budget of $${this.ledger.cap.toFixed(4)} USD exhausted ` +
             `(spent $${this.ledger.spent.toFixed(4)})`,
         ),

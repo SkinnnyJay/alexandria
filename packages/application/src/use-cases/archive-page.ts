@@ -7,7 +7,7 @@
  * @packageDocumentation
  */
 import type { Result } from "@alexandria/errors";
-import { err, appError } from "@alexandria/errors";
+import { err, appError, ErrorCode } from "@alexandria/errors";
 import type { KnowledgePatch } from "@alexandria/contracts";
 import { KnowledgePatchSchema } from "@alexandria/contracts";
 import { newPatchId, VaultPath, hashContent } from "@alexandria/domain";
@@ -25,7 +25,12 @@ export async function archivePage(
 ): Promise<Result<KnowledgePatch>> {
   const parsedPath = VaultPath.safeParse(path);
   if (!parsedPath.success) {
-    return err(appError("VAULT_PATH_VIOLATION", `Invalid vault path: ${path}`));
+    return err(
+      appError(
+        ErrorCode.enum.VAULT_PATH_VIOLATION,
+        `Invalid vault path: ${path}`,
+      ),
+    );
   }
 
   const page = await ports.vault.getPage(parsedPath.data);

@@ -3,7 +3,7 @@
  *
  * @packageDocumentation
  */
-import { appError, err, ok } from "@alexandria/errors";
+import { appError, err, ok, ErrorCode } from "@alexandria/errors";
 import type { Result } from "@alexandria/errors";
 import type { PatchId, KnowledgeState } from "@alexandria/domain";
 import type { KnowledgePatch } from "@alexandria/contracts";
@@ -104,7 +104,9 @@ export class SqlitePatchStore implements PatchStorePort {
       return this.getPatch(patch.id);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("PATCH_INVALID", `savePatch failed: ${msg}`));
+      return err(
+        appError(ErrorCode.enum.PATCH_INVALID, `savePatch failed: ${msg}`),
+      );
     }
   }
 
@@ -115,12 +117,16 @@ export class SqlitePatchStore implements PatchStorePort {
         .get(id) as PatchRow | undefined;
 
       if (row === undefined) {
-        return err(appError("PATCH_INVALID", `Patch ${id} not found`));
+        return err(
+          appError(ErrorCode.enum.PATCH_INVALID, `Patch ${id} not found`),
+        );
       }
       return ok(rowToPatch(row));
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("PATCH_INVALID", `getPatch failed: ${msg}`));
+      return err(
+        appError(ErrorCode.enum.PATCH_INVALID, `getPatch failed: ${msg}`),
+      );
     }
   }
 
@@ -138,7 +144,10 @@ export class SqlitePatchStore implements PatchStorePort {
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       return err(
-        appError("PATCH_INVALID", `listPatchesByState failed: ${msg}`),
+        appError(
+          ErrorCode.enum.PATCH_INVALID,
+          `listPatchesByState failed: ${msg}`,
+        ),
       );
     }
   }
@@ -154,7 +163,9 @@ export class SqlitePatchStore implements PatchStorePort {
         .get(id) as { id: string } | undefined;
 
       if (existing === undefined) {
-        return err(appError("PATCH_INVALID", `Patch ${id} not found`));
+        return err(
+          appError(ErrorCode.enum.PATCH_INVALID, `Patch ${id} not found`),
+        );
       }
 
       const now = new Date().toISOString();
@@ -184,7 +195,12 @@ export class SqlitePatchStore implements PatchStorePort {
       return this.getPatch(id);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("PATCH_INVALID", `updatePatchState failed: ${msg}`));
+      return err(
+        appError(
+          ErrorCode.enum.PATCH_INVALID,
+          `updatePatchState failed: ${msg}`,
+        ),
+      );
     }
   }
 }

@@ -16,7 +16,7 @@ import type {
   WorkflowRun,
 } from "@alexandria/contracts";
 import type { Result } from "@alexandria/errors";
-import { err, ok, appError } from "@alexandria/errors";
+import { err, ok, appError, ErrorCode } from "@alexandria/errors";
 import { runStep } from "@alexandria/workflow";
 import type { WorkflowContext } from "@alexandria/workflow";
 import { z } from "zod";
@@ -234,7 +234,10 @@ No preamble, no explanation. Just the JSON array.`;
       if (evd === undefined) {
         await this.finishRun(run, "failed", "evidence selection failed");
         return err(
-          appError("LLM_INVALID_RESPONSE", "Evidence selection failed"),
+          appError(
+            ErrorCode.enum.LLM_INVALID_RESPONSE,
+            "Evidence selection failed",
+          ),
         );
       }
       claims.push({
@@ -262,7 +265,7 @@ No preamble, no explanation. Just the JSON array.`;
     if (claims.length === 0) {
       return err(
         appError(
-          "LLM_INVALID_RESPONSE",
+          ErrorCode.enum.LLM_INVALID_RESPONSE,
           "No claims to synthesize into a patch",
         ),
       );

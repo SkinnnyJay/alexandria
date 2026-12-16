@@ -10,7 +10,7 @@ import type { WorkflowRun } from "@alexandria/contracts";
 import { WorkflowRunSchema } from "@alexandria/contracts";
 import type { WorkflowRunId } from "@alexandria/domain";
 import type { Result } from "@alexandria/errors";
-import { ok, err, appError } from "@alexandria/errors";
+import { ok, err, appError, ErrorCode } from "@alexandria/errors";
 import type { DB } from "./db.js";
 
 interface WorkflowRunRow {
@@ -93,7 +93,10 @@ export class SqliteWorkflowRunStore {
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       return err(
-        appError("WORKFLOW_STEP_FAILED", `Failed to save workflow run: ${msg}`),
+        appError(
+          ErrorCode.enum.WORKFLOW_STEP_FAILED,
+          `Failed to save workflow run: ${msg}`,
+        ),
       );
     }
   }
@@ -105,14 +108,20 @@ export class SqliteWorkflowRunStore {
         .get(id) as WorkflowRunRow | undefined;
       if (row === undefined) {
         return err(
-          appError("WORKFLOW_RUN_NOT_FOUND", `Workflow run ${id} not found`),
+          appError(
+            ErrorCode.enum.WORKFLOW_RUN_NOT_FOUND,
+            `Workflow run ${id} not found`,
+          ),
         );
       }
       return ok(rowToRun(row));
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       return err(
-        appError("WORKFLOW_STEP_FAILED", `Failed to read workflow run: ${msg}`),
+        appError(
+          ErrorCode.enum.WORKFLOW_STEP_FAILED,
+          `Failed to read workflow run: ${msg}`,
+        ),
       );
     }
   }

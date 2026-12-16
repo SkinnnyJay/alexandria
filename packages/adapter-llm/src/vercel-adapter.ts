@@ -8,7 +8,7 @@ import type { LanguageModel } from "ai";
 import type { LlmPort } from "./port.js";
 import type { ModelRequest, ModelResponse } from "@alexandria/contracts";
 import type { Result } from "@alexandria/errors";
-import { ok, err, appError } from "@alexandria/errors";
+import { ok, err, appError, ErrorCode } from "@alexandria/errors";
 
 const MODEL_COSTS_PER_M: Record<string, { input: number; output: number }> = {
   // Anthropic prices verified 2026-08-22.
@@ -103,7 +103,7 @@ export class VercelAiAdapter implements LlmPort {
       if (estimatedCostUsd === undefined) {
         return err(
           appError(
-            "LLM_GENERATION_FAILED",
+            ErrorCode.enum.LLM_GENERATION_FAILED,
             `Unknown model pricing for "${this.modelId}". ` +
               `Set llm.fallbackCostPerMillionUsd when using budgetUsd > 0.`,
           ),
@@ -124,7 +124,12 @@ export class VercelAiAdapter implements LlmPort {
       return ok(response);
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("LLM_GENERATION_FAILED", `LLM call failed: ${msg}`));
+      return err(
+        appError(
+          ErrorCode.enum.LLM_GENERATION_FAILED,
+          `LLM call failed: ${msg}`,
+        ),
+      );
     }
   }
 }

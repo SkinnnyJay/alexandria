@@ -7,7 +7,7 @@
  */
 import { lstatSync, realpathSync } from "node:fs";
 import { resolve, basename, dirname, sep } from "node:path";
-import { appError, err, ok } from "@alexandria/errors";
+import { appError, err, ok, ErrorCode } from "@alexandria/errors";
 import type { Result } from "@alexandria/errors";
 import { VaultPath } from "@alexandria/domain";
 
@@ -19,7 +19,7 @@ export function validateVaultPath(path: string): Result<VaultPath> {
   const result = VaultPath.safeParse(path);
   if (!result.success) {
     const msg = result.error.issues.map((i) => i.message).join("; ");
-    return err(appError("VAULT_PATH_VIOLATION", msg));
+    return err(appError(ErrorCode.enum.VAULT_PATH_VIOLATION, msg));
   }
   return ok(result.data);
 }
@@ -85,14 +85,17 @@ export function resolveContainedPath(
     canonical = canonicalize(absPath);
   } catch {
     return err(
-      appError("VAULT_PATH_VIOLATION", `Cannot inspect path: ${relativePath}`),
+      appError(
+        ErrorCode.enum.VAULT_PATH_VIOLATION,
+        `Cannot inspect path: ${relativePath}`,
+      ),
     );
   }
 
   if (canonical !== rootReal && !canonical.startsWith(rootReal + sep)) {
     return err(
       appError(
-        "VAULT_PATH_VIOLATION",
+        ErrorCode.enum.VAULT_PATH_VIOLATION,
         `Path escapes vault root: ${relativePath}`,
       ),
     );

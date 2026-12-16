@@ -23,7 +23,7 @@ import {
 } from "@alexandria/application";
 import type { ApproveAndCommitResult } from "@alexandria/application";
 import { SourceDescriptor, PatchId } from "@alexandria/contracts";
-import { ok, appError } from "@alexandria/errors";
+import { ok, appError, ErrorCode } from "@alexandria/errors";
 import type { AppError } from "@alexandria/errors";
 import type { Result } from "@alexandria/errors";
 import { withSession } from "@alexandria/runtime";
@@ -611,7 +611,7 @@ export async function handleMcpTool(
 
       default:
         return errorContent(
-          appError("NOT_IMPLEMENTED", `Unknown tool: ${name}`),
+          appError(ErrorCode.enum.NOT_IMPLEMENTED, `Unknown tool: ${name}`),
         );
     }
   } catch (e: unknown) {
@@ -619,7 +619,7 @@ export async function handleMcpTool(
       logger.warn({ tool: name, issues: e.issues }, "tool input rejected");
       return errorContent(
         appError(
-          "VALIDATION_FAILED",
+          ErrorCode.enum.VALIDATION_FAILED,
           `Invalid arguments for ${name}: ${e.issues
             .map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`)
             .join("; ")}`,
@@ -628,6 +628,6 @@ export async function handleMcpTool(
     }
     const msg = e instanceof Error ? e.message : String(e);
     logger.error({ tool: name, error: msg }, "tool execution error");
-    return errorContent(appError("INTERNAL_ERROR", msg));
+    return errorContent(appError(ErrorCode.enum.INTERNAL_ERROR, msg));
   }
 }

@@ -9,7 +9,7 @@ import { pathToFileURL } from "node:url";
 import { PluginManifest } from "@alexandria/contracts";
 import type { Capability } from "@alexandria/domain";
 import type { Result } from "@alexandria/errors";
-import { ok, err, appError } from "@alexandria/errors";
+import { ok, err, appError, ErrorCode } from "@alexandria/errors";
 import { duplicatePluginError } from "./registry.js";
 import type { Plugin } from "./registry.js";
 import type { PluginRegistry } from "./registry.js";
@@ -76,7 +76,7 @@ function checkManifestCapabilities(
     if (!isCapabilityAllowed(cap, policyLevel)) {
       return err(
         appError(
-          "PLUGIN_CAPABILITY_DENIED",
+          ErrorCode.enum.PLUGIN_CAPABILITY_DENIED,
           `Plugin '${manifest.id}' requires '${cap}' which is denied by policyLevel=${policyLevel}`,
         ),
       );
@@ -103,7 +103,7 @@ async function resolveContainedEntry(
   if (entry.includes("\0") || isAbsolute(entry)) {
     return err(
       appError(
-        "PLUGIN_INVALID_MANIFEST",
+        ErrorCode.enum.PLUGIN_INVALID_MANIFEST,
         `Plugin entry must be a relative path inside the plugin directory (got ${entry})`,
       ),
     );
@@ -131,7 +131,7 @@ async function resolveContainedEntry(
   ) {
     return err(
       appError(
-        "PLUGIN_INVALID_MANIFEST",
+        ErrorCode.enum.PLUGIN_INVALID_MANIFEST,
         `Plugin entry escapes plugin directory: ${entry}`,
       ),
     );
@@ -259,7 +259,7 @@ async function loadOne(
   ) {
     return err(
       appError(
-        "PLUGIN_INVALID_MANIFEST",
+        ErrorCode.enum.PLUGIN_INVALID_MANIFEST,
         String((discovered.manifestRaw as { __invalid: string }).__invalid),
       ),
     );
@@ -269,7 +269,7 @@ async function loadOne(
   if (!parsed.success) {
     return err(
       appError(
-        "PLUGIN_INVALID_MANIFEST",
+        ErrorCode.enum.PLUGIN_INVALID_MANIFEST,
         `Invalid manifest in ${discovered.dir}: ${parsed.error.message}`,
       ),
     );
@@ -283,7 +283,7 @@ async function loadOne(
   if (parsed.data.tier === "worker") {
     return err(
       appError(
-        "PLUGIN_INVALID_MANIFEST",
+        ErrorCode.enum.PLUGIN_INVALID_MANIFEST,
         `Plugin '${parsed.data.id}' declares tier=worker, which is not implemented yet. ` +
           `Use tier=in-process, or see docs/adr/0005-two-tier-plugin-architecture.md.`,
       ),
@@ -298,7 +298,7 @@ async function loadOne(
   ) {
     return err(
       appError(
-        "PLUGIN_VERSION_MISMATCH",
+        ErrorCode.enum.PLUGIN_VERSION_MISMATCH,
         `Plugin '${parsed.data.id}' requires Alexandria >= ${minVersion} ` +
           `(running ${options.hostVersion})`,
       ),
@@ -325,7 +325,7 @@ async function loadOne(
     const msg = e instanceof Error ? e.message : String(e);
     return err(
       appError(
-        "PLUGIN_EXECUTION_FAILED",
+        ErrorCode.enum.PLUGIN_EXECUTION_FAILED,
         `Failed to import ${entryAbs}: ${msg}`,
       ),
     );
@@ -335,7 +335,7 @@ async function loadOne(
   if (rawPlugin === undefined) {
     return err(
       appError(
-        "PLUGIN_EXECUTION_FAILED",
+        ErrorCode.enum.PLUGIN_EXECUTION_FAILED,
         `Plugin module ${entryAbs} must export { default: Plugin } or { plugin: Plugin }`,
       ),
     );
@@ -371,7 +371,7 @@ async function loadOne(
     if (!loadResult.ok) {
       return err(
         appError(
-          "PLUGIN_EXECUTION_FAILED",
+          ErrorCode.enum.PLUGIN_EXECUTION_FAILED,
           `onLoad failed for ${parsed.data.id}: ${loadResult.error.message}`,
         ),
       );
@@ -399,7 +399,7 @@ export async function loadPluginsFromDir(
     const msg = e instanceof Error ? e.message : String(e);
     return err(
       appError(
-        "PLUGIN_EXECUTION_FAILED",
+        ErrorCode.enum.PLUGIN_EXECUTION_FAILED,
         `Failed to scan pluginsDir ${dir}: ${msg}`,
       ),
     );

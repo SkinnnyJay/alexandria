@@ -11,7 +11,7 @@
  * @packageDocumentation
  */
 import type { Result } from "@alexandria/errors";
-import { err, appError, ok } from "@alexandria/errors";
+import { err, appError, ok, ErrorCode } from "@alexandria/errors";
 import { StagedPatchSchema } from "@alexandria/contracts";
 import type { PageId, PatchId } from "@alexandria/domain";
 import { VaultPath } from "@alexandria/domain";
@@ -41,7 +41,7 @@ export async function commitPatch(
   if (patch.state !== "approved") {
     return err(
       appError(
-        "PATCH_APPROVAL_REQUIRED",
+        ErrorCode.enum.PATCH_APPROVAL_REQUIRED,
         `Patch ${id} must be approved before it can be committed (got '${patch.state}')`,
       ),
     );
@@ -52,7 +52,7 @@ export async function commitPatch(
   if (!stagedParsed.success) {
     return err(
       appError(
-        "PATCH_INVALID",
+        ErrorCode.enum.PATCH_INVALID,
         `StagedPatch validation failed: ${stagedParsed.error.message}`,
       ),
     );
@@ -108,7 +108,10 @@ async function updateIndexAfterCommit(
   const pathParsed = VaultPath.safeParse(targetPath);
   if (!pathParsed.success) {
     return err(
-      appError("VAULT_PATH_VIOLATION", `Invalid target path: ${targetPath}`),
+      appError(
+        ErrorCode.enum.VAULT_PATH_VIOLATION,
+        `Invalid target path: ${targetPath}`,
+      ),
     );
   }
 

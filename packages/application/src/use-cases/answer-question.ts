@@ -7,7 +7,7 @@
  * @packageDocumentation
  */
 import type { Result } from "@alexandria/errors";
-import { ok, err, appError } from "@alexandria/errors";
+import { ok, err, appError, ErrorCode } from "@alexandria/errors";
 import type { AssembledContext, RetrievalQuery } from "@alexandria/contracts";
 import {
   DEFAULT_SEARCH_TOP_K,
@@ -54,7 +54,9 @@ export async function answerQuestion(
 ): Promise<Result<AnswerBundle>> {
   const trimmed = question.trim();
   if (trimmed.length === 0) {
-    return err(appError("INTERNAL_ERROR", "Question must not be empty"));
+    return err(
+      appError(ErrorCode.enum.INTERNAL_ERROR, "Question must not be empty"),
+    );
   }
 
   const assembled = await ports.search.searchAndAssemble({
@@ -85,7 +87,7 @@ export async function answerQuestion(
     if (options.model === undefined || options.model.trim().length === 0) {
       return err(
         appError(
-          "INTERNAL_ERROR",
+          ErrorCode.enum.INTERNAL_ERROR,
           "LLM answer requires options.model from config (no hardcoded default)",
         ),
       );

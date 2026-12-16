@@ -13,7 +13,7 @@ import type {
 } from "@alexandria/contracts";
 import type { KnowledgeVaultPort, SearchPort } from "@alexandria/application";
 import type { Result } from "@alexandria/errors";
-import { ok, err, appError } from "@alexandria/errors";
+import { ok, err, appError, ErrorCode } from "@alexandria/errors";
 import { VaultPath as VaultPathZod } from "@alexandria/domain";
 import type { VaultPath } from "@alexandria/domain";
 import { createLogger } from "@alexandria/observability";
@@ -62,7 +62,7 @@ export function createSearchPort(options: CreateSearchPortOptions): SearchPort {
       if (hits.length > 0 && pageMap.size === 0) {
         return err(
           appError(
-            "PAGE_NOT_FOUND",
+            ErrorCode.enum.PAGE_NOT_FOUND,
             `Search returned ${hits.length} hit(s) but none could be loaded from the vault`,
             { loadErrors },
           ),

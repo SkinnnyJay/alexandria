@@ -5,7 +5,7 @@
  */
 import type Database from "better-sqlite3";
 import * as sqliteVec from "sqlite-vec";
-import { ok, err, appError } from "@alexandria/errors";
+import { ok, err, appError, ErrorCode } from "@alexandria/errors";
 import type { Result } from "@alexandria/errors";
 import { createLogger } from "@alexandria/observability";
 
@@ -39,7 +39,7 @@ export function loadSqliteVec(db: Database.Database): Result<void> {
     logger.error({ err: e }, "Failed to load sqlite-vec");
     return err(
       appError(
-        "RETRIEVAL_INDEX_UNAVAILABLE",
+        ErrorCode.enum.RETRIEVAL_INDEX_UNAVAILABLE,
         `Failed to load sqlite-vec: ${String(e)}`,
       ),
     );
@@ -134,7 +134,7 @@ export function createPageEmbeddingIndex(
     logger.error({ err: e, dimensions }, "Failed to create page_embeddings");
     return err(
       appError(
-        "RETRIEVAL_INDEX_UNAVAILABLE",
+        ErrorCode.enum.RETRIEVAL_INDEX_UNAVAILABLE,
         `Failed to create page_embeddings vec0 table: ${String(e)}`,
       ),
     );
@@ -147,7 +147,7 @@ export function createPageEmbeddingIndex(
         if (embedding.length !== dimensions) {
           return err(
             appError(
-              "INVARIANT_VIOLATION",
+              ErrorCode.enum.INVARIANT_VIOLATION,
               `Embedding length ${embedding.length} !== index dimensions ${dimensions}`,
             ),
           );
@@ -160,7 +160,9 @@ export function createPageEmbeddingIndex(
         return ok(undefined);
       } catch (e) {
         logger.error({ err: e, pageId }, "Failed to upsert embedding");
-        return err(appError("RETRIEVAL_INDEX_UNAVAILABLE", String(e)));
+        return err(
+          appError(ErrorCode.enum.RETRIEVAL_INDEX_UNAVAILABLE, String(e)),
+        );
       }
     },
 
@@ -170,7 +172,9 @@ export function createPageEmbeddingIndex(
         return ok(undefined);
       } catch (e) {
         logger.error({ err: e, pageId }, "Failed to delete embedding");
-        return err(appError("RETRIEVAL_INDEX_UNAVAILABLE", String(e)));
+        return err(
+          appError(ErrorCode.enum.RETRIEVAL_INDEX_UNAVAILABLE, String(e)),
+        );
       }
     },
 
@@ -182,7 +186,7 @@ export function createPageEmbeddingIndex(
         if (queryEmbedding.length !== dimensions) {
           return err(
             appError(
-              "INVARIANT_VIOLATION",
+              ErrorCode.enum.INVARIANT_VIOLATION,
               `Query embedding length ${queryEmbedding.length} !== index dimensions ${dimensions}`,
             ),
           );
@@ -205,7 +209,9 @@ export function createPageEmbeddingIndex(
         );
       } catch (e) {
         logger.error({ err: e }, "Vector KNN search failed");
-        return err(appError("RETRIEVAL_INDEX_UNAVAILABLE", String(e)));
+        return err(
+          appError(ErrorCode.enum.RETRIEVAL_INDEX_UNAVAILABLE, String(e)),
+        );
       }
     },
 
@@ -217,7 +223,7 @@ export function createPageEmbeddingIndex(
       if (queryEmbedding.length !== dimensions) {
         return err(
           appError(
-            "INVARIANT_VIOLATION",
+            ErrorCode.enum.INVARIANT_VIOLATION,
             `Query embedding length ${queryEmbedding.length} !== index dimensions ${dimensions}`,
           ),
         );
@@ -278,7 +284,9 @@ export function createPageEmbeddingIndex(
         return ok(best);
       } catch (e) {
         logger.error({ err: e }, "Filtered vector search failed");
-        return err(appError("RETRIEVAL_INDEX_UNAVAILABLE", String(e)));
+        return err(
+          appError(ErrorCode.enum.RETRIEVAL_INDEX_UNAVAILABLE, String(e)),
+        );
       }
     },
 
@@ -288,7 +296,9 @@ export function createPageEmbeddingIndex(
         return ok(undefined);
       } catch (e) {
         logger.error({ err: e }, "Failed to clear page_embeddings");
-        return err(appError("RETRIEVAL_REBUILD_FAILED", String(e)));
+        return err(
+          appError(ErrorCode.enum.RETRIEVAL_REBUILD_FAILED, String(e)),
+        );
       }
     },
   });

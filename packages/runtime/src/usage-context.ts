@@ -10,7 +10,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { LlmPort } from "@alexandria/adapter-llm";
 import type { SpendLedger } from "@alexandria/adapter-llm";
 import type { EmbeddingPort } from "@alexandria/application";
-import { err, appError } from "@alexandria/errors";
+import { err, appError, ErrorCode } from "@alexandria/errors";
 
 export interface UsageTotals {
   tokens: number;
@@ -76,7 +76,7 @@ export function meterEmbedding(
       if (priced && ledger?.exhausted() === true) {
         return err(
           appError(
-            "LLM_BUDGET_EXCEEDED",
+            ErrorCode.enum.LLM_BUDGET_EXCEEDED,
             `Budget of $${ledger.cap.toFixed(4)} USD exhausted ` +
               `(spent $${ledger.spent.toFixed(4)}); embeddings are billed against it`,
           ),

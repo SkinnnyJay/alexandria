@@ -8,7 +8,7 @@ import * as http from "node:http";
 import * as https from "node:https";
 import type { IncomingMessage } from "node:http";
 import type { Result } from "@alexandria/errors";
-import { err, ok, appError } from "@alexandria/errors";
+import { err, ok, appError, ErrorCode } from "@alexandria/errors";
 import { resolvePublicAddresses } from "./ssrf-guard.js";
 import {
   DEFAULT_FETCH_TIMEOUT_MS,
@@ -162,7 +162,7 @@ export async function fetchText(
         if (name === "SourceTooLargeError") {
           return err(
             appError(
-              "SOURCE_TOO_LARGE",
+              ErrorCode.enum.SOURCE_TOO_LARGE,
               `Response body exceeds ${maxBytes} bytes`,
             ),
           );
@@ -170,14 +170,16 @@ export async function fetchText(
         if (name === "AbortError") {
           return err(
             appError(
-              "NETWORK_TIMEOUT",
+              ErrorCode.enum.NETWORK_TIMEOUT,
               `Request timed out after ${timeoutMs}ms`,
             ),
           );
         }
         const msg =
           fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
-        return err(appError("NETWORK_FETCH_FAILED", `Fetch error: ${msg}`));
+        return err(
+          appError(ErrorCode.enum.NETWORK_FETCH_FAILED, `Fetch error: ${msg}`),
+        );
       }
 
       if (resp.status >= 300 && resp.status < 400) {
@@ -186,7 +188,7 @@ export async function fetchText(
         if (!locationStr) {
           return err(
             appError(
-              "NETWORK_FETCH_FAILED",
+              ErrorCode.enum.NETWORK_FETCH_FAILED,
               "Redirect with no Location header",
             ),
           );
@@ -197,7 +199,7 @@ export async function fetchText(
         } catch {
           return err(
             appError(
-              "NETWORK_FETCH_FAILED",
+              ErrorCode.enum.NETWORK_FETCH_FAILED,
               `Invalid redirect URL: ${locationStr}`,
             ),
           );
@@ -209,7 +211,7 @@ export async function fetchText(
       if (resp.status < 200 || resp.status >= 300) {
         return err(
           appError(
-            "NETWORK_FETCH_FAILED",
+            ErrorCode.enum.NETWORK_FETCH_FAILED,
             `HTTP ${resp.status} from ${currentUrl}`,
           ),
         );
@@ -218,7 +220,7 @@ export async function fetchText(
       if (resp.body.byteLength > maxBytes) {
         return err(
           appError(
-            "SOURCE_TOO_LARGE",
+            ErrorCode.enum.SOURCE_TOO_LARGE,
             `Response body exceeds ${maxBytes} bytes`,
           ),
         );
@@ -236,15 +238,20 @@ export async function fetchText(
       });
     }
 
-    return err(appError("NETWORK_FETCH_FAILED", "Too many redirects"));
+    return err(
+      appError(ErrorCode.enum.NETWORK_FETCH_FAILED, "Too many redirects"),
+    );
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") {
       return err(
-        appError("NETWORK_TIMEOUT", `Request timed out after ${timeoutMs}ms`),
+        appError(
+          ErrorCode.enum.NETWORK_TIMEOUT,
+          `Request timed out after ${timeoutMs}ms`,
+        ),
       );
     }
     const msg = error instanceof Error ? error.message : String(error);
-    return err(appError("NETWORK_FETCH_FAILED", msg));
+    return err(appError(ErrorCode.enum.NETWORK_FETCH_FAILED, msg));
   } finally {
     clearTimeout(timer);
   }

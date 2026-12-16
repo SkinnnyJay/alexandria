@@ -8,7 +8,7 @@ import { newSourceRevisionId } from "@alexandria/domain";
 import type { SourceId } from "@alexandria/domain";
 import type { SourceRevision } from "@alexandria/contracts";
 import type { Result } from "@alexandria/errors";
-import { err, ok, appError } from "@alexandria/errors";
+import { err, ok, appError, ErrorCode } from "@alexandria/errors";
 import { computeContentHash } from "../dedup.js";
 import type { SourceAdapter, AcquireOptions, FetchTextPort } from "../types.js";
 
@@ -78,7 +78,7 @@ export class UrlAdapter implements SourceAdapter {
     if (!isTextualContentType(contentType)) {
       return err(
         appError(
-          "SOURCE_UNSUPPORTED_TYPE",
+          ErrorCode.enum.SOURCE_UNSUPPORTED_TYPE,
           `${finalUrl} returned ${contentType}, which Alexandria cannot read as text. ` +
             `Convert it to Markdown or plain text and ingest the file.`,
           { contentType, uri: finalUrl },

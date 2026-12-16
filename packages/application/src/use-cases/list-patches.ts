@@ -6,7 +6,7 @@
 import type { Result } from "@alexandria/errors";
 import type { KnowledgePatch } from "@alexandria/contracts";
 import type { KnowledgeState } from "@alexandria/domain";
-import { err, ok, appError } from "@alexandria/errors";
+import { err, ok, appError, ErrorCode } from "@alexandria/errors";
 import type { PatchId } from "@alexandria/domain";
 import { VaultPath, unifiedDiff } from "@alexandria/domain";
 import type { PatchStorePort, KnowledgeVaultPort } from "../ports.js";
@@ -58,7 +58,7 @@ export async function reviewPatch(
   if (!path.success) {
     return err(
       appError(
-        "VAULT_PATH_VIOLATION",
+        ErrorCode.enum.VAULT_PATH_VIOLATION,
         `Patch ${id} targets an invalid path: ${patch.value.targetPath}`,
       ),
     );

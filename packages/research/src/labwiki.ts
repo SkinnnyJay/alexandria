@@ -7,7 +7,7 @@
  * @packageDocumentation
  */
 import type { Result } from "@alexandria/errors";
-import { ok, err, appError } from "@alexandria/errors";
+import { ok, err, appError, ErrorCode } from "@alexandria/errors";
 import type { ResearchRun, KnowledgePatch } from "@alexandria/contracts";
 import { KnowledgePatchSchema } from "@alexandria/contracts";
 import { newResearchRunId, newPatchId, newPageId } from "@alexandria/domain";
@@ -70,7 +70,10 @@ export async function labWikiRun(
   const available = await runner.isAvailable();
   if (!available) {
     return err(
-      appError("DOCKER_NOT_AVAILABLE", "Docker is not available in PATH"),
+      appError(
+        ErrorCode.enum.DOCKER_NOT_AVAILABLE,
+        "Docker is not available in PATH",
+      ),
     );
   }
 
@@ -97,7 +100,9 @@ export async function labWikiRun(
   switch (outcome.kind) {
     case "startFailed":
       return err(
-        appError("DOCKER_RUN_FAILED", outcome.reason, { image: options.image }),
+        appError(ErrorCode.enum.DOCKER_RUN_FAILED, outcome.reason, {
+          image: options.image,
+        }),
       );
     case "exited":
       status = outcome.exitCode === 0 ? "succeeded" : "failed";

@@ -15,7 +15,7 @@ import type {
   SourceKind,
 } from "@alexandria/contracts";
 import type { Result } from "@alexandria/errors";
-import { err, ok, appError } from "@alexandria/errors";
+import { err, ok, appError, ErrorCode } from "@alexandria/errors";
 import type { SourceAdapter, AcquireOptions } from "./types.js";
 
 export interface SourceStore {
@@ -37,7 +37,10 @@ export class AdapterRegistry {
       if (adapter.canHandle(uri)) return ok(adapter);
     }
     return err(
-      appError("SOURCE_UNSUPPORTED_TYPE", `No adapter found for URI: ${uri}`),
+      appError(
+        ErrorCode.enum.SOURCE_UNSUPPORTED_TYPE,
+        `No adapter found for URI: ${uri}`,
+      ),
     );
   }
 

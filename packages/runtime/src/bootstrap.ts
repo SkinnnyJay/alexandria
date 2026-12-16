@@ -27,7 +27,7 @@ import type {
   ResearchPort,
   LlmPort,
 } from "@alexandria/application";
-import { err, appError, ok } from "@alexandria/errors";
+import { err, appError, ok, ErrorCode } from "@alexandria/errors";
 import { KnowledgePatchSchema } from "@alexandria/contracts";
 import { GitVaultAdapter } from "@alexandria/adapter-git";
 import {
@@ -223,7 +223,7 @@ export async function createContainer(
             ? ok(patch.data)
             : err(
                 appError(
-                  "PATCH_INVALID",
+                  ErrorCode.enum.PATCH_INVALID,
                   `Plugin workflow '${workflow.name}' returned an invalid patch: ${patch.error.message}`,
                 ),
               );
@@ -246,7 +246,7 @@ export async function createContainer(
       if (descriptor.kind === "url" && !isNetworkAllowed(config)) {
         return err(
           appError(
-            "POLICY_CAPABILITY_DENIED",
+            ErrorCode.enum.POLICY_CAPABILITY_DENIED,
             `Network intake blocked by policyLevel=${config.policyLevel}`,
           ),
         );
@@ -260,7 +260,7 @@ export async function createContainer(
       if (!isDockerAllowed(config)) {
         return err(
           appError(
-            "POLICY_CAPABILITY_DENIED",
+            ErrorCode.enum.POLICY_CAPABILITY_DENIED,
             `Docker research blocked by policyLevel=${config.policyLevel}`,
           ),
         );

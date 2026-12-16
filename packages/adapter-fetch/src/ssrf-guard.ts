@@ -8,7 +8,7 @@
 import { lookup as defaultLookup } from "node:dns/promises";
 import { BlockList, isIP } from "node:net";
 import type { Result } from "@alexandria/errors";
-import { err, ok, appError } from "@alexandria/errors";
+import { err, ok, appError, ErrorCode } from "@alexandria/errors";
 
 export type DnsLookup = (
   hostname: string,
@@ -150,9 +150,13 @@ export async function resolvePublicAddresses(
 
   if (isSsrfBlocked(url)) {
     return err(
-      appError("NETWORK_SSRF_BLOCKED", `URL blocked by SSRF guard: ${url}`, {
-        reason: "hostname_or_scheme_denied",
-      }),
+      appError(
+        ErrorCode.enum.NETWORK_SSRF_BLOCKED,
+        `URL blocked by SSRF guard: ${url}`,
+        {
+          reason: "hostname_or_scheme_denied",
+        },
+      ),
     );
   }
 
@@ -161,7 +165,7 @@ export async function resolvePublicAddresses(
     parsed = new URL(url);
   } catch {
     return err(
-      appError("NETWORK_SSRF_BLOCKED", `Invalid URL: ${url}`, {
+      appError(ErrorCode.enum.NETWORK_SSRF_BLOCKED, `Invalid URL: ${url}`, {
         reason: "invalid_url",
       }),
     );
@@ -172,7 +176,7 @@ export async function resolvePublicAddresses(
   if (!hostAllowedBySuffix(hostname, deps.allowedHostSuffixes)) {
     return err(
       appError(
-        "NETWORK_SSRF_BLOCKED",
+        ErrorCode.enum.NETWORK_SSRF_BLOCKED,
         `Hostname ${hostname} not in fetch.allowedHostSuffixes`,
         { reason: "allowlist_miss" },
       ),
@@ -183,7 +187,7 @@ export async function resolvePublicAddresses(
     if (isPrivateIp(hostname)) {
       return err(
         appError(
-          "NETWORK_SSRF_BLOCKED",
+          ErrorCode.enum.NETWORK_SSRF_BLOCKED,
           `Private IP literal blocked: ${hostname}`,
           {
             reason: "private_ip_literal",
@@ -204,7 +208,7 @@ export async function resolvePublicAddresses(
     if (records.length === 0) {
       return err(
         appError(
-          "NETWORK_SSRF_BLOCKED",
+          ErrorCode.enum.NETWORK_SSRF_BLOCKED,
           `DNS returned no addresses for ${hostname}`,
           {
             reason: "dns_empty",
@@ -218,7 +222,7 @@ export async function resolvePublicAddresses(
       if (isPrivateIp(record.address)) {
         return err(
           appError(
-            "NETWORK_SSRF_BLOCKED",
+            ErrorCode.enum.NETWORK_SSRF_BLOCKED,
             `DNS for ${hostname} resolved to private address ${record.address}`,
             { reason: "dns_private" },
           ),
@@ -232,7 +236,7 @@ export async function resolvePublicAddresses(
     if (pinnedIp === undefined) {
       return err(
         appError(
-          "NETWORK_SSRF_BLOCKED",
+          ErrorCode.enum.NETWORK_SSRF_BLOCKED,
           `DNS returned no public addresses for ${hostname}`,
           {
             reason: "dns_no_public_addresses",
@@ -246,7 +250,7 @@ export async function resolvePublicAddresses(
     const msg = e instanceof Error ? e.message : String(e);
     return err(
       appError(
-        "NETWORK_SSRF_BLOCKED",
+        ErrorCode.enum.NETWORK_SSRF_BLOCKED,
         `DNS lookup failed for ${hostname}: ${msg}`,
         {
           reason: "dns_error",

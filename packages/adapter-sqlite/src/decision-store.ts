@@ -3,7 +3,7 @@
  *
  * @packageDocumentation
  */
-import { appError, err, ok } from "@alexandria/errors";
+import { appError, err, ok, ErrorCode } from "@alexandria/errors";
 import type { Result } from "@alexandria/errors";
 import type { Decision } from "@alexandria/contracts";
 import { DecisionSchema } from "@alexandria/contracts";
@@ -62,7 +62,12 @@ export class SqliteDecisionStore implements DecisionStorePort {
       return ok(decision);
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("INTERNAL_ERROR", `Failed to save decision: ${msg}`));
+      return err(
+        appError(
+          ErrorCode.enum.INTERNAL_ERROR,
+          `Failed to save decision: ${msg}`,
+        ),
+      );
     }
   }
 
@@ -72,12 +77,19 @@ export class SqliteDecisionStore implements DecisionStorePort {
         .prepare("SELECT * FROM decisions WHERE id = ?")
         .get(id) as DecisionRow | undefined;
       if (!row) {
-        return err(appError("INTERNAL_ERROR", `Decision not found: ${id}`));
+        return err(
+          appError(ErrorCode.enum.INTERNAL_ERROR, `Decision not found: ${id}`),
+        );
       }
       return ok(rowToDecision(row));
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("INTERNAL_ERROR", `Failed to get decision: ${msg}`));
+      return err(
+        appError(
+          ErrorCode.enum.INTERNAL_ERROR,
+          `Failed to get decision: ${msg}`,
+        ),
+      );
     }
   }
 
@@ -92,7 +104,10 @@ export class SqliteDecisionStore implements DecisionStorePort {
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
       return err(
-        appError("INTERNAL_ERROR", `Failed to list decisions: ${msg}`),
+        appError(
+          ErrorCode.enum.INTERNAL_ERROR,
+          `Failed to list decisions: ${msg}`,
+        ),
       );
     }
   }

@@ -7,7 +7,7 @@
  * @packageDocumentation
  */
 import Database from "better-sqlite3";
-import { ok, err, appError } from "@alexandria/errors";
+import { ok, err, appError, ErrorCode } from "@alexandria/errors";
 import type { Result, AppError } from "@alexandria/errors";
 import type { PageId } from "@alexandria/domain";
 import {
@@ -295,7 +295,9 @@ export class Fts5SearchIndex implements SearchIndexPort {
       return ok(undefined);
     } catch (e) {
       logger.error({ err: e }, "Failed to index page");
-      return err(appError("RETRIEVAL_INDEX_UNAVAILABLE", String(e)));
+      return err(
+        appError(ErrorCode.enum.RETRIEVAL_INDEX_UNAVAILABLE, String(e)),
+      );
     }
   }
 
@@ -342,7 +344,9 @@ export class Fts5SearchIndex implements SearchIndexPort {
       return ok(undefined);
     } catch (e) {
       logger.error({ err: e, pageId }, "Failed to remove page from index");
-      return err(appError("RETRIEVAL_INDEX_UNAVAILABLE", String(e)));
+      return err(
+        appError(ErrorCode.enum.RETRIEVAL_INDEX_UNAVAILABLE, String(e)),
+      );
     }
   }
 
@@ -482,7 +486,9 @@ export class Fts5SearchIndex implements SearchIndexPort {
       );
     } catch (e) {
       logger.error({ err: e }, "FTS5 search failed");
-      return err(appError("RETRIEVAL_INDEX_UNAVAILABLE", String(e)));
+      return err(
+        appError(ErrorCode.enum.RETRIEVAL_INDEX_UNAVAILABLE, String(e)),
+      );
     }
   }
 
@@ -692,7 +698,7 @@ export class Fts5SearchIndex implements SearchIndexPort {
       clear();
     } catch (e) {
       logger.error({ err: e }, "Failed to clear search index");
-      return err(appError("RETRIEVAL_REBUILD_FAILED", String(e)));
+      return err(appError(ErrorCode.enum.RETRIEVAL_REBUILD_FAILED, String(e)));
     }
 
     if (this.vectorIndex !== undefined) {
@@ -741,7 +747,7 @@ export class Fts5SearchIndex implements SearchIndexPort {
       return ok({ indexed: countRow.count });
     } catch (e) {
       logger.error({ err: e }, "FTS5 rebuild failed");
-      return err(appError("RETRIEVAL_REBUILD_FAILED", String(e)));
+      return err(appError(ErrorCode.enum.RETRIEVAL_REBUILD_FAILED, String(e)));
     }
   }
 

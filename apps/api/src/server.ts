@@ -3,6 +3,7 @@
  *
  * @packageDocumentation
  */
+import { ErrorCode } from "@alexandria/errors";
 import { Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { AlexandriaConfig } from "@alexandria/config";
@@ -11,7 +12,7 @@ import {
   isBearerAuthorized as sharedIsBearerAuthorized,
 } from "@alexandria/runtime";
 import type { AlexandriaContainer } from "@alexandria/runtime";
-import type { AppError, ErrorCode } from "@alexandria/errors";
+import type { AppError } from "@alexandria/errors";
 import {
   intakeSource,
   searchKnowledge,
@@ -35,36 +36,36 @@ import {
 
 function httpStatus(code: ErrorCode): ContentfulStatusCode {
   switch (code) {
-    case "PAGE_NOT_FOUND":
-    case "SOURCE_NOT_FOUND":
-    case "SESSION_NOT_FOUND":
-    case "CLAIM_NOT_FOUND":
+    case ErrorCode.enum.PAGE_NOT_FOUND:
+    case ErrorCode.enum.SOURCE_NOT_FOUND:
+    case ErrorCode.enum.SESSION_NOT_FOUND:
+    case ErrorCode.enum.CLAIM_NOT_FOUND:
       return 404;
-    case "NOT_IMPLEMENTED":
+    case ErrorCode.enum.NOT_IMPLEMENTED:
       return 501;
-    case "POLICY_CAPABILITY_DENIED":
-    case "PLUGIN_CAPABILITY_DENIED":
-    case "NETWORK_SSRF_BLOCKED":
+    case ErrorCode.enum.POLICY_CAPABILITY_DENIED:
+    case ErrorCode.enum.PLUGIN_CAPABILITY_DENIED:
+    case ErrorCode.enum.NETWORK_SSRF_BLOCKED:
       return 403;
-    case "PATCH_INVALID":
-    case "PAGE_VALIDATION_FAILED":
-    case "SOURCE_UNSUPPORTED_TYPE":
-    case "SOURCE_TOO_LARGE":
-    case "VAULT_PATH_VIOLATION":
-    case "VALIDATION_FAILED":
+    case ErrorCode.enum.PATCH_INVALID:
+    case ErrorCode.enum.PAGE_VALIDATION_FAILED:
+    case ErrorCode.enum.SOURCE_UNSUPPORTED_TYPE:
+    case ErrorCode.enum.SOURCE_TOO_LARGE:
+    case ErrorCode.enum.VAULT_PATH_VIOLATION:
+    case ErrorCode.enum.VALIDATION_FAILED:
       return 400;
-    case "PATCH_APPROVAL_REQUIRED":
-    case "PATCH_CONFLICT":
-    case "VAULT_COMMIT_CONFLICT":
-    case "VAULT_LOCK_TIMEOUT":
+    case ErrorCode.enum.PATCH_APPROVAL_REQUIRED:
+    case ErrorCode.enum.PATCH_CONFLICT:
+    case ErrorCode.enum.VAULT_COMMIT_CONFLICT:
+    case ErrorCode.enum.VAULT_LOCK_TIMEOUT:
       return 409;
-    case "SOURCE_FETCH_FAILED":
-    case "NETWORK_FETCH_FAILED":
-    case "NETWORK_TIMEOUT":
+    case ErrorCode.enum.SOURCE_FETCH_FAILED:
+    case ErrorCode.enum.NETWORK_FETCH_FAILED:
+    case ErrorCode.enum.NETWORK_TIMEOUT:
       return 502;
-    case "LLM_BUDGET_EXCEEDED":
-    case "WORKFLOW_BUDGET_EXCEEDED":
-    case "RATE_LIMITED":
+    case ErrorCode.enum.LLM_BUDGET_EXCEEDED:
+    case ErrorCode.enum.WORKFLOW_BUDGET_EXCEEDED:
+    case ErrorCode.enum.RATE_LIMITED:
       return 429;
     default:
       return 500;
@@ -126,7 +127,7 @@ export function createApp(
       if (!isBearerAuthorized(c.req.header("authorization"), apiToken)) {
         return c.json(
           errorBody({
-            code: "POLICY_CAPABILITY_DENIED",
+            code: ErrorCode.enum.POLICY_CAPABILITY_DENIED,
             message: "Unauthorized",
           }),
           401,
@@ -142,7 +143,7 @@ export function createApp(
     if (!allowIntake()) {
       return c.json(
         errorBody({
-          code: "RATE_LIMITED",
+          code: ErrorCode.enum.RATE_LIMITED,
           message: "Intake rate limit exceeded",
         }),
         429,
@@ -154,13 +155,19 @@ export function createApp(
       body = await c.req.json();
     } catch {
       return c.json(
-        errorBody({ code: "VALIDATION_FAILED", message: "Invalid JSON body" }),
+        errorBody({
+          code: ErrorCode.enum.VALIDATION_FAILED,
+          message: "Invalid JSON body",
+        }),
         400,
       );
     }
     if (!body.uri || typeof body.uri !== "string") {
       return c.json(
-        errorBody({ code: "VALIDATION_FAILED", message: "uri is required" }),
+        errorBody({
+          code: ErrorCode.enum.VALIDATION_FAILED,
+          message: "uri is required",
+        }),
         400,
       );
     }
@@ -174,7 +181,7 @@ export function createApp(
     if (!parsed.success) {
       return c.json(
         errorBody({
-          code: "SOURCE_UNSUPPORTED_TYPE",
+          code: ErrorCode.enum.SOURCE_UNSUPPORTED_TYPE,
           message:
             parsed.error.issues[0]?.message ?? "Invalid source descriptor",
         }),
@@ -214,7 +221,7 @@ export function createApp(
     if (q.trim().length === 0 || q.length > MAX_SEARCH_QUERY_CHARS) {
       return c.json(
         errorBody({
-          code: "VALIDATION_FAILED",
+          code: ErrorCode.enum.VALIDATION_FAILED,
           message: `q must contain 1-${MAX_SEARCH_QUERY_CHARS} characters`,
         }),
         400,
@@ -223,7 +230,7 @@ export function createApp(
     if (!Number.isInteger(topK) || topK < 1 || topK > MAX_SEARCH_TOP_K) {
       return c.json(
         errorBody({
-          code: "VALIDATION_FAILED",
+          code: ErrorCode.enum.VALIDATION_FAILED,
           message: `topK must be an integer from 1 to ${MAX_SEARCH_TOP_K}`,
         }),
         400,
@@ -236,7 +243,7 @@ export function createApp(
     if (parsedKinds.some((k) => !k.success)) {
       return c.json(
         errorBody({
-          code: "VALIDATION_FAILED",
+          code: ErrorCode.enum.VALIDATION_FAILED,
           message: `kind must be one of: ${PageKind.options.join(", ")}`,
         }),
         400,
@@ -275,14 +282,17 @@ export function createApp(
       body = await c.req.json();
     } catch {
       return c.json(
-        errorBody({ code: "VALIDATION_FAILED", message: "Invalid JSON body" }),
+        errorBody({
+          code: ErrorCode.enum.VALIDATION_FAILED,
+          message: "Invalid JSON body",
+        }),
         400,
       );
     }
     if (!body.question || typeof body.question !== "string") {
       return c.json(
         errorBody({
-          code: "VALIDATION_FAILED",
+          code: ErrorCode.enum.VALIDATION_FAILED,
           message: "question is required",
         }),
         400,
@@ -322,7 +332,7 @@ export function createApp(
     if (!state.success) {
       return c.json(
         errorBody({
-          code: "PATCH_INVALID",
+          code: ErrorCode.enum.PATCH_INVALID,
           message: `Invalid state ${stateParam}. Expected one of: ${KnowledgeState.options.join(", ")}`,
         }),
         400,
@@ -343,7 +353,10 @@ export function createApp(
     const idParsed = PatchId.safeParse(c.req.param("id"));
     if (!idParsed.success) {
       return c.json(
-        errorBody({ code: "PATCH_INVALID", message: "Invalid patch ID" }),
+        errorBody({
+          code: ErrorCode.enum.PATCH_INVALID,
+          message: "Invalid patch ID",
+        }),
         400,
       );
     }
@@ -363,7 +376,10 @@ export function createApp(
     const idParsed = PatchId.safeParse(c.req.param("id"));
     if (!idParsed.success) {
       return c.json(
-        errorBody({ code: "PATCH_INVALID", message: "Invalid patch ID" }),
+        errorBody({
+          code: ErrorCode.enum.PATCH_INVALID,
+          message: "Invalid patch ID",
+        }),
         400,
       );
     }
@@ -440,7 +456,10 @@ export function createApp(
     const idParsed = PatchId.safeParse(c.req.param("id"));
     if (!idParsed.success) {
       return c.json(
-        errorBody({ code: "PATCH_INVALID", message: "Invalid patch ID" }),
+        errorBody({
+          code: ErrorCode.enum.PATCH_INVALID,
+          message: "Invalid patch ID",
+        }),
         400,
       );
     }
@@ -500,7 +519,7 @@ export function createApp(
     ) {
       return c.json(
         errorBody({
-          code: "VALIDATION_FAILED",
+          code: ErrorCode.enum.VALIDATION_FAILED,
           message: "Body must be an object and dryRun a boolean",
         }),
         400,

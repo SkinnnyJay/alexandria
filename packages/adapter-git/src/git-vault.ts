@@ -9,7 +9,7 @@ import { dirname } from "node:path";
 import type { SimpleGit } from "simple-git";
 import { Mutex, withTimeout, E_TIMEOUT } from "async-mutex";
 import type { MutexInterface } from "async-mutex";
-import { appError, err, ok } from "@alexandria/errors";
+import { appError, err, ok, ErrorCode } from "@alexandria/errors";
 import type { AppError } from "@alexandria/errors";
 import type { Result } from "@alexandria/errors";
 import type { VaultPath, PageKind } from "@alexandria/domain";
@@ -60,7 +60,7 @@ export class GitVaultAdapter
     this.mutex = withTimeout(
       new Mutex(),
       this.lockTimeoutMs,
-      new Error("VAULT_LOCK_TIMEOUT"),
+      new Error(ErrorCode.enum.VAULT_LOCK_TIMEOUT),
     );
   }
 
@@ -77,18 +77,19 @@ export class GitVaultAdapter
     } catch (e) {
       if (
         e === E_TIMEOUT ||
-        (e instanceof Error && e.message.startsWith("VAULT_LOCK_TIMEOUT"))
+        (e instanceof Error &&
+          e.message.startsWith(ErrorCode.enum.VAULT_LOCK_TIMEOUT))
       ) {
         return err(
           appError(
-            "VAULT_LOCK_TIMEOUT",
+            ErrorCode.enum.VAULT_LOCK_TIMEOUT,
             `Vault lock not acquired within ${this.config.lockTimeoutSec}s`,
           ),
         );
       }
       if (isAppError(e)) return err(e);
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("VAULT_COMMIT_CONFLICT", msg));
+      return err(appError(ErrorCode.enum.VAULT_COMMIT_CONFLICT, msg));
     }
   }
 
@@ -101,7 +102,7 @@ export class GitVaultAdapter
 
     if (onDisk === null) {
       return appError(
-        "PATCH_CONFLICT",
+        ErrorCode.enum.PATCH_CONFLICT,
         `Patch ${patch.id} targets ${patch.targetPath}, which no longer exists. ` +
           `Re-stage it against the current vault.`,
       );
@@ -111,7 +112,7 @@ export class GitVaultAdapter
     if (actual === patch.baseContentHash) return null;
 
     return appError(
-      "PATCH_CONFLICT",
+      ErrorCode.enum.PATCH_CONFLICT,
       `${patch.targetPath} changed after patch ${patch.id} was staged. ` +
         `Committing it would revert that change — re-stage the patch against ` +
         `the current page.`,
@@ -129,7 +130,10 @@ export class GitVaultAdapter
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       return err(
-        appError("PAGE_NOT_FOUND", `Page not found at ${path}: ${msg}`),
+        appError(
+          ErrorCode.enum.PAGE_NOT_FOUND,
+          `Page not found at ${path}: ${msg}`,
+        ),
       );
     }
 
@@ -149,7 +153,10 @@ export class GitVaultAdapter
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       return err(
-        appError("VAULT_NOT_INITIALIZED", `git ls-files failed: ${msg}`),
+        appError(
+          ErrorCode.enum.VAULT_NOT_INITIALIZED,
+          `git ls-files failed: ${msg}`,
+        ),
       );
     }
 
@@ -238,7 +245,12 @@ export class GitVaultAdapter
       const code = (e as NodeJS.ErrnoException).code;
       if (code === "ENOENT" || code === "EISDIR") return ok(undefined);
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("PAGE_NOT_FOUND", `Could not read ${path}: ${msg}`));
+      return err(
+        appError(
+          ErrorCode.enum.PAGE_NOT_FOUND,
+          `Could not read ${path}: ${msg}`,
+        ),
+      );
     }
   }
 
@@ -251,7 +263,12 @@ export class GitVaultAdapter
       return ok(logResult.latest.hash);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("VAULT_NOT_INITIALIZED", `git log failed: ${msg}`));
+      return err(
+        appError(
+          ErrorCode.enum.VAULT_NOT_INITIALIZED,
+          `git log failed: ${msg}`,
+        ),
+      );
     }
   }
 
@@ -312,7 +329,7 @@ export class GitVaultAdapter
     if (patch.op === "rename") {
       return err(
         appError(
-          "NOT_IMPLEMENTED",
+          ErrorCode.enum.NOT_IMPLEMENTED,
           `Patch op "rename" is not supported by the Git writer`,
         ),
       );

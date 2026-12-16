@@ -15,7 +15,7 @@ import {
 } from "@alexandria/contracts";
 import { newEvalResultId } from "@alexandria/domain";
 import type { Result } from "@alexandria/errors";
-import { ok, err, appError } from "@alexandria/errors";
+import { ok, err, appError, ErrorCode } from "@alexandria/errors";
 import { createLogger } from "@alexandria/observability";
 
 const logger = createLogger("evaluation");
@@ -80,7 +80,9 @@ export async function runEvalSuite<TInput, TOutput>(
   );
 
   if (suiteDef.cases.length === 0) {
-    return err(appError("INTERNAL_ERROR", "Eval suite has no cases"));
+    return err(
+      appError(ErrorCode.enum.INTERNAL_ERROR, "Eval suite has no cases"),
+    );
   }
 
   const metricAggregator = new Map<string, number[]>();
@@ -124,7 +126,7 @@ export async function runEvalSuite<TInput, TOutput>(
   if (metrics.length === 0) {
     return err(
       appError(
-        "INTERNAL_ERROR",
+        ErrorCode.enum.INTERNAL_ERROR,
         `Eval suite "${suiteDef.name}" produced no metrics ` +
           `(${casesFailed}/${suiteDef.cases.length} cases failed)`,
       ),

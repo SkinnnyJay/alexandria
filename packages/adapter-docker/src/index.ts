@@ -7,7 +7,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { Result } from "@alexandria/errors";
-import { ok, err, appError } from "@alexandria/errors";
+import { ok, err, appError, ErrorCode } from "@alexandria/errors";
 import { createLogger } from "@alexandria/observability";
 
 const execFileAsync = promisify(execFile);
@@ -93,7 +93,10 @@ function scrubEnv(env: string[]): Result<string[]> {
     const key = entry.split("=")[0] ?? "";
     if (BLOCKED_ENV_PREFIXES.some((p) => key === p || key.startsWith(p))) {
       return err(
-        appError("DOCKER_RUN_FAILED", `Environment variable blocked: ${key}`),
+        appError(
+          ErrorCode.enum.DOCKER_RUN_FAILED,
+          `Environment variable blocked: ${key}`,
+        ),
       );
     }
     scrubbed.push(entry);
@@ -111,14 +114,17 @@ export function validateDockerRunOptions(
   const allowedImages = options.allowedImages ?? [];
   if (!allowedImages.includes(options.image)) {
     return err(
-      appError("DOCKER_RUN_FAILED", `Image not in allowlist: ${options.image}`),
+      appError(
+        ErrorCode.enum.DOCKER_RUN_FAILED,
+        `Image not in allowlist: ${options.image}`,
+      ),
     );
   }
 
   if ((options.volumes?.length ?? 0) > 0 && options.allowVolumes !== true) {
     return err(
       appError(
-        "DOCKER_RUN_FAILED",
+        ErrorCode.enum.DOCKER_RUN_FAILED,
         "Host volume mounts are disabled; set allowVolumes to override",
       ),
     );

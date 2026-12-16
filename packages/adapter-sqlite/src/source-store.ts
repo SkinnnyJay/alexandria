@@ -3,7 +3,7 @@
  *
  * @packageDocumentation
  */
-import { appError, err, ok } from "@alexandria/errors";
+import { appError, err, ok, ErrorCode } from "@alexandria/errors";
 import type { Result } from "@alexandria/errors";
 import type { SourceId } from "@alexandria/domain";
 import type { Source, SourceRevision } from "@alexandria/contracts";
@@ -77,7 +77,7 @@ export class SqliteSourceStore implements SourceStorePort {
       if (row === undefined) {
         return err(
           appError(
-            "SOURCE_NOT_FOUND",
+            ErrorCode.enum.SOURCE_NOT_FOUND,
             `Source for ${source.uri} not found after upsert`,
           ),
         );
@@ -85,7 +85,12 @@ export class SqliteSourceStore implements SourceStorePort {
       return ok(rowToSource(row));
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("SOURCE_NOT_FOUND", `upsertSource failed: ${msg}`));
+      return err(
+        appError(
+          ErrorCode.enum.SOURCE_NOT_FOUND,
+          `upsertSource failed: ${msg}`,
+        ),
+      );
     }
   }
 
@@ -96,12 +101,16 @@ export class SqliteSourceStore implements SourceStorePort {
         .get(id) as SourceRow | undefined;
 
       if (row === undefined) {
-        return err(appError("SOURCE_NOT_FOUND", `Source ${id} not found`));
+        return err(
+          appError(ErrorCode.enum.SOURCE_NOT_FOUND, `Source ${id} not found`),
+        );
       }
       return ok(rowToSource(row));
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("SOURCE_NOT_FOUND", `getSource failed: ${msg}`));
+      return err(
+        appError(ErrorCode.enum.SOURCE_NOT_FOUND, `getSource failed: ${msg}`),
+      );
     }
   }
 
@@ -118,7 +127,10 @@ export class SqliteSourceStore implements SourceStorePort {
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       return err(
-        appError("SOURCE_NOT_FOUND", `findSourceByUri failed: ${msg}`),
+        appError(
+          ErrorCode.enum.SOURCE_NOT_FOUND,
+          `findSourceByUri failed: ${msg}`,
+        ),
       );
     }
   }
@@ -131,7 +143,9 @@ export class SqliteSourceStore implements SourceStorePort {
       return ok(rows.map(rowToSource));
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("SOURCE_NOT_FOUND", `listSources failed: ${msg}`));
+      return err(
+        appError(ErrorCode.enum.SOURCE_NOT_FOUND, `listSources failed: ${msg}`),
+      );
     }
   }
 
@@ -166,7 +180,7 @@ export class SqliteSourceStore implements SourceStorePort {
       if (blob === undefined) {
         return err(
           appError(
-            "SOURCE_NOT_FOUND",
+            ErrorCode.enum.SOURCE_NOT_FOUND,
             `Canonical content blob for ${hash} was not found`,
           ),
         );
@@ -185,7 +199,10 @@ export class SqliteSourceStore implements SourceStorePort {
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       return err(
-        appError("SOURCE_NOT_FOUND", `findByContentHash failed: ${msg}`),
+        appError(
+          ErrorCode.enum.SOURCE_NOT_FOUND,
+          `findByContentHash failed: ${msg}`,
+        ),
       );
     }
   }
@@ -227,7 +244,9 @@ export class SqliteSourceStore implements SourceStorePort {
       return ok(undefined);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("SOURCE_NOT_FOUND", `putRevision failed: ${msg}`));
+      return err(
+        appError(ErrorCode.enum.SOURCE_NOT_FOUND, `putRevision failed: ${msg}`),
+      );
     }
   }
 }

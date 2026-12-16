@@ -7,7 +7,7 @@
  */
 import { mkdir, writeFile, readFile, access } from "node:fs/promises";
 import { join } from "node:path";
-import { appError, err, ok } from "@alexandria/errors";
+import { appError, err, ok, ErrorCode } from "@alexandria/errors";
 import type { Result } from "@alexandria/errors";
 import type { VaultConfig } from "@alexandria/config";
 import { openGit } from "./open-git.js";
@@ -104,7 +104,10 @@ export async function ensureVault(config: VaultConfig): Promise<Result<void>> {
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     return err(
-      appError("VAULT_NOT_INITIALIZED", `Failed to initialize vault: ${msg}`),
+      appError(
+        ErrorCode.enum.VAULT_NOT_INITIALIZED,
+        `Failed to initialize vault: ${msg}`,
+      ),
     );
   }
 }

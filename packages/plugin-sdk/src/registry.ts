@@ -12,7 +12,7 @@ import type {
 } from "@alexandria/contracts";
 import type { TrustLevel } from "@alexandria/domain";
 import type { AppError, Result } from "@alexandria/errors";
-import { ok, err, appError } from "@alexandria/errors";
+import { ok, err, appError, ErrorCode } from "@alexandria/errors";
 
 export interface PluginContext {
   /**
@@ -65,7 +65,7 @@ export interface Plugin {
 /** Single source of the plugin-id uniqueness failure, shared with the loader. */
 export function duplicatePluginError(id: string): AppError {
   return appError(
-    "PLUGIN_EXECUTION_FAILED",
+    ErrorCode.enum.PLUGIN_EXECUTION_FAILED,
     `Plugin '${id}' is already registered`,
   );
 }

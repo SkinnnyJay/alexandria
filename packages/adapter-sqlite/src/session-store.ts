@@ -3,7 +3,7 @@
  *
  * @packageDocumentation
  */
-import { appError, err, ok } from "@alexandria/errors";
+import { appError, err, ok, ErrorCode } from "@alexandria/errors";
 import type { Result } from "@alexandria/errors";
 import { newSessionId } from "@alexandria/domain";
 import type { SessionId } from "@alexandria/domain";
@@ -84,7 +84,7 @@ export class SqliteSessionStore implements SessionStorePort {
       if (row === undefined) {
         return err(
           appError(
-            "SESSION_STORE_UNAVAILABLE",
+            ErrorCode.enum.SESSION_STORE_UNAVAILABLE,
             "Insert succeeded but row missing",
           ),
         );
@@ -93,7 +93,10 @@ export class SqliteSessionStore implements SessionStorePort {
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       return err(
-        appError("SESSION_STORE_UNAVAILABLE", `createSession failed: ${msg}`),
+        appError(
+          ErrorCode.enum.SESSION_STORE_UNAVAILABLE,
+          `createSession failed: ${msg}`,
+        ),
       );
     }
   }
@@ -105,13 +108,18 @@ export class SqliteSessionStore implements SessionStorePort {
         .get(id) as SessionRow | undefined;
 
       if (row === undefined) {
-        return err(appError("SESSION_NOT_FOUND", `Session ${id} not found`));
+        return err(
+          appError(ErrorCode.enum.SESSION_NOT_FOUND, `Session ${id} not found`),
+        );
       }
       return ok(rowToSession(row));
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       return err(
-        appError("SESSION_STORE_UNAVAILABLE", `getSession failed: ${msg}`),
+        appError(
+          ErrorCode.enum.SESSION_STORE_UNAVAILABLE,
+          `getSession failed: ${msg}`,
+        ),
       );
     }
   }
@@ -127,7 +135,10 @@ export class SqliteSessionStore implements SessionStorePort {
 
       if (sessionRow === undefined) {
         return err(
-          appError("SESSION_NOT_FOUND", `Session ${sessionId} not found`),
+          appError(
+            ErrorCode.enum.SESSION_NOT_FOUND,
+            `Session ${sessionId} not found`,
+          ),
         );
       }
 
@@ -154,7 +165,7 @@ export class SqliteSessionStore implements SessionStorePort {
       if (row === undefined) {
         return err(
           appError(
-            "SESSION_STORE_UNAVAILABLE",
+            ErrorCode.enum.SESSION_STORE_UNAVAILABLE,
             "Event insert succeeded but row missing",
           ),
         );
@@ -163,7 +174,10 @@ export class SqliteSessionStore implements SessionStorePort {
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       return err(
-        appError("SESSION_STORE_UNAVAILABLE", `appendEvent failed: ${msg}`),
+        appError(
+          ErrorCode.enum.SESSION_STORE_UNAVAILABLE,
+          `appendEvent failed: ${msg}`,
+        ),
       );
     }
   }
@@ -176,7 +190,10 @@ export class SqliteSessionStore implements SessionStorePort {
 
       if (sessionRow === undefined) {
         return err(
-          appError("SESSION_NOT_FOUND", `Session ${sessionId} not found`),
+          appError(
+            ErrorCode.enum.SESSION_NOT_FOUND,
+            `Session ${sessionId} not found`,
+          ),
         );
       }
 
@@ -190,7 +207,10 @@ export class SqliteSessionStore implements SessionStorePort {
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       return err(
-        appError("SESSION_STORE_UNAVAILABLE", `getEvents failed: ${msg}`),
+        appError(
+          ErrorCode.enum.SESSION_STORE_UNAVAILABLE,
+          `getEvents failed: ${msg}`,
+        ),
       );
     }
   }
@@ -212,13 +232,18 @@ export class SqliteSessionStore implements SessionStorePort {
         );
 
       if (result.changes === 0) {
-        return err(appError("SESSION_NOT_FOUND", `Session ${id} not found`));
+        return err(
+          appError(ErrorCode.enum.SESSION_NOT_FOUND, `Session ${id} not found`),
+        );
       }
       return ok(undefined);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       return err(
-        appError("SESSION_STORE_UNAVAILABLE", `recordUsage failed: ${msg}`),
+        appError(
+          ErrorCode.enum.SESSION_STORE_UNAVAILABLE,
+          `recordUsage failed: ${msg}`,
+        ),
       );
     }
   }
@@ -230,7 +255,9 @@ export class SqliteSessionStore implements SessionStorePort {
         .get(id) as { id: string } | undefined;
 
       if (existing === undefined) {
-        return err(appError("SESSION_NOT_FOUND", `Session ${id} not found`));
+        return err(
+          appError(ErrorCode.enum.SESSION_NOT_FOUND, `Session ${id} not found`),
+        );
       }
 
       const now = new Date().toISOString();
@@ -245,7 +272,7 @@ export class SqliteSessionStore implements SessionStorePort {
       if (row === undefined) {
         return err(
           appError(
-            "SESSION_STORE_UNAVAILABLE",
+            ErrorCode.enum.SESSION_STORE_UNAVAILABLE,
             "Update succeeded but row missing",
           ),
         );
@@ -254,7 +281,10 @@ export class SqliteSessionStore implements SessionStorePort {
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       return err(
-        appError("SESSION_STORE_UNAVAILABLE", `endSession failed: ${msg}`),
+        appError(
+          ErrorCode.enum.SESSION_STORE_UNAVAILABLE,
+          `endSession failed: ${msg}`,
+        ),
       );
     }
   }

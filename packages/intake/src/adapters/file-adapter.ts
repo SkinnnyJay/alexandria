@@ -11,7 +11,7 @@ import type { SourceId } from "@alexandria/domain";
 import { DEFAULT_MAX_SOURCE_BYTES } from "@alexandria/domain";
 import type { SourceRevision } from "@alexandria/contracts";
 import type { Result } from "@alexandria/errors";
-import { err, ok, appError } from "@alexandria/errors";
+import { err, ok, appError, ErrorCode } from "@alexandria/errors";
 import { computeContentHash } from "../dedup.js";
 import type { SourceAdapter, AcquireOptions } from "../types.js";
 
@@ -58,7 +58,12 @@ export class FileAdapter implements SourceAdapter {
       real = await realpath(abs);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("SOURCE_FETCH_FAILED", `Cannot read file: ${msg}`));
+      return err(
+        appError(
+          ErrorCode.enum.SOURCE_FETCH_FAILED,
+          `Cannot read file: ${msg}`,
+        ),
+      );
     }
 
     const roots = await Promise.all(
@@ -72,7 +77,7 @@ export class FileAdapter implements SourceAdapter {
     if (!allowed) {
       return err(
         appError(
-          "SOURCE_FETCH_FAILED",
+          ErrorCode.enum.SOURCE_FETCH_FAILED,
           `File path outside allowlisted roots: ${filePath}`,
         ),
       );
@@ -90,7 +95,12 @@ export class FileAdapter implements SourceAdapter {
       filePath = uriToPath(uri);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("SOURCE_FETCH_FAILED", `Invalid file URI: ${msg}`));
+      return err(
+        appError(
+          ErrorCode.enum.SOURCE_FETCH_FAILED,
+          `Invalid file URI: ${msg}`,
+        ),
+      );
     }
     const maxBytes = options.maxBytes ?? DEFAULT_MAX_SOURCE_BYTES;
 
@@ -102,12 +112,20 @@ export class FileAdapter implements SourceAdapter {
       raw = await readFile(allowed.value.real);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("SOURCE_FETCH_FAILED", `Cannot read file: ${msg}`));
+      return err(
+        appError(
+          ErrorCode.enum.SOURCE_FETCH_FAILED,
+          `Cannot read file: ${msg}`,
+        ),
+      );
     }
 
     if (raw.byteLength > maxBytes) {
       return err(
-        appError("SOURCE_TOO_LARGE", `File exceeds ${maxBytes} bytes`),
+        appError(
+          ErrorCode.enum.SOURCE_TOO_LARGE,
+          `File exceeds ${maxBytes} bytes`,
+        ),
       );
     }
 

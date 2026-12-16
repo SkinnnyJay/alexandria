@@ -3,7 +3,7 @@
  *
  * @packageDocumentation
  */
-import { appError, err, ok } from "@alexandria/errors";
+import { appError, err, ok, ErrorCode } from "@alexandria/errors";
 import type { Result } from "@alexandria/errors";
 import type { VaultClaim } from "@alexandria/contracts";
 import { VaultClaimSchema } from "@alexandria/contracts";
@@ -67,7 +67,12 @@ export class SqliteClaimStore implements ClaimStorePort {
       return ok(claim);
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("INTERNAL_ERROR", `Failed to upsert claim: ${msg}`));
+      return err(
+        appError(
+          ErrorCode.enum.INTERNAL_ERROR,
+          `Failed to upsert claim: ${msg}`,
+        ),
+      );
     }
   }
 
@@ -82,7 +87,12 @@ export class SqliteClaimStore implements ClaimStorePort {
       return ok({ upserted: claims.length });
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("INTERNAL_ERROR", `Failed to upsert claims: ${msg}`));
+      return err(
+        appError(
+          ErrorCode.enum.INTERNAL_ERROR,
+          `Failed to upsert claims: ${msg}`,
+        ),
+      );
     }
   }
 
@@ -92,12 +102,16 @@ export class SqliteClaimStore implements ClaimStorePort {
         .prepare("SELECT * FROM claims WHERE id = ?")
         .get(id) as ClaimRow | undefined;
       if (!row) {
-        return err(appError("CLAIM_NOT_FOUND", `Claim not found: ${id}`));
+        return err(
+          appError(ErrorCode.enum.CLAIM_NOT_FOUND, `Claim not found: ${id}`),
+        );
       }
       return ok(rowToClaim(row));
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("INTERNAL_ERROR", `Failed to get claim: ${msg}`));
+      return err(
+        appError(ErrorCode.enum.INTERNAL_ERROR, `Failed to get claim: ${msg}`),
+      );
     }
   }
 
@@ -109,7 +123,12 @@ export class SqliteClaimStore implements ClaimStorePort {
       return ok(rows.map(rowToClaim));
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("INTERNAL_ERROR", `Failed to list claims: ${msg}`));
+      return err(
+        appError(
+          ErrorCode.enum.INTERNAL_ERROR,
+          `Failed to list claims: ${msg}`,
+        ),
+      );
     }
   }
 
@@ -120,7 +139,10 @@ export class SqliteClaimStore implements ClaimStorePort {
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
       return err(
-        appError("INTERNAL_ERROR", `Failed to list all claims: ${msg}`),
+        appError(
+          ErrorCode.enum.INTERNAL_ERROR,
+          `Failed to list all claims: ${msg}`,
+        ),
       );
     }
   }
@@ -131,7 +153,12 @@ export class SqliteClaimStore implements ClaimStorePort {
       return ok(undefined);
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
-      return err(appError("INTERNAL_ERROR", `Failed to delete claims: ${msg}`));
+      return err(
+        appError(
+          ErrorCode.enum.INTERNAL_ERROR,
+          `Failed to delete claims: ${msg}`,
+        ),
+      );
     }
   }
 }

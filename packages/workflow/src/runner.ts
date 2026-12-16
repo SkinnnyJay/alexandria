@@ -6,7 +6,7 @@
 import type { SessionId } from "@alexandria/domain";
 import type { WorkflowRun, WorkflowStep } from "@alexandria/contracts";
 import type { Result } from "@alexandria/errors";
-import { err, ok, appError } from "@alexandria/errors";
+import { err, ok, appError, ErrorCode } from "@alexandria/errors";
 import type { StepDefinition, StepResult } from "./step.js";
 
 /** Minimal logger shape — avoids Ring 1 → Ring 2 dependency on observability. */
@@ -44,7 +44,7 @@ export async function runStep<TCtx, TIn, TOut>(
     if (run.budgetUsd > 0 && ctx.spentUsd >= run.budgetUsd) {
       return err(
         appError(
-          "WORKFLOW_BUDGET_EXCEEDED",
+          ErrorCode.enum.WORKFLOW_BUDGET_EXCEEDED,
           `Budget of $${run.budgetUsd} exceeded (spent $${ctx.spentUsd})`,
         ),
       );
@@ -75,7 +75,7 @@ export async function runStep<TCtx, TIn, TOut>(
           attempt,
           maxAttempts,
         });
-        return err(appError("WORKFLOW_STEP_FAILED", message));
+        return err(appError(ErrorCode.enum.WORKFLOW_STEP_FAILED, message));
       }
 
       appendStep(run, {
@@ -183,7 +183,7 @@ export async function runStep<TCtx, TIn, TOut>(
 
   return err(
     appError(
-      "WORKFLOW_STEP_FAILED",
+      ErrorCode.enum.WORKFLOW_STEP_FAILED,
       `Step "${step.name}" exhausted all ${maxAttempts} attempts`,
     ),
   );

@@ -4,6 +4,7 @@
  *
  * @packageDocumentation
  */
+import { ErrorCode } from "@alexandria/errors";
 import type { SessionId } from "@alexandria/domain";
 import { newSessionId } from "@alexandria/domain";
 import type { Session, SessionEventKind } from "@alexandria/contracts";
@@ -152,7 +153,7 @@ export async function withSession<T>(
       const message = thrown instanceof Error ? thrown.message : String(thrown);
       await softAppend(sessions, sessionId, {
         kind: "error",
-        code: "INTERNAL_ERROR",
+        code: ErrorCode.enum.INTERNAL_ERROR,
         message,
       });
       if (usage.tokens > 0 || usage.costUsd > 0) {
