@@ -60,6 +60,24 @@ function rowToEvent(row: SessionEventRow): SessionEvent {
   };
 }
 
+const SELECT_SESSION = "SELECT * FROM sessions WHERE id = ?";
+const SELECT_SESSION_ID = "SELECT id FROM sessions WHERE id = ?";
+
+function storeError(message: string): Result<never> {
+  return err(appError(ErrorCode.enum.SESSION_STORE_UNAVAILABLE, message));
+}
+
+function notFound(id: SessionId): Result<never> {
+  return err(
+    appError(ErrorCode.enum.SESSION_NOT_FOUND, `Session ${id} not found`),
+  );
+}
+
+function operationFailed(operation: string, e: unknown): Result<never> {
+  const msg = e instanceof Error ? e.message : String(e);
+  return storeError(`${operation} failed: ${msg}`);
+}
+
 export class SqliteSessionStore implements SessionStorePort {
   constructor(private readonly db: DB) {}
 
@@ -77,50 +95,31 @@ export class SqliteSessionStore implements SessionStorePort {
         )
         .run(id, transport, now);
 
-      const row = this.db
-        .prepare("SELECT * FROM sessions WHERE id = ?")
-        .get(id) as SessionRow | undefined;
+      const row = this.db.prepare(SELECT_SESSION).get(id) as
+        | SessionRow
+        | undefined;
 
       if (row === undefined) {
-        return err(
-          appError(
-            ErrorCode.enum.SESSION_STORE_UNAVAILABLE,
-            "Insert succeeded but row missing",
-          ),
-        );
+        return storeError("Insert succeeded but row missing");
       }
       return ok(rowToSession(row));
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return err(
-        appError(
-          ErrorCode.enum.SESSION_STORE_UNAVAILABLE,
-          `createSession failed: ${msg}`,
-        ),
-      );
+      return operationFailed("createSession", e);
     }
   }
 
   async getSession(id: SessionId): Promise<Result<Session>> {
     try {
-      const row = this.db
-        .prepare("SELECT * FROM sessions WHERE id = ?")
-        .get(id) as SessionRow | undefined;
+      const row = this.db.prepare(SELECT_SESSION).get(id) as
+        | SessionRow
+        | undefined;
 
       if (row === undefined) {
-        return err(
-          appError(ErrorCode.enum.SESSION_NOT_FOUND, `Session ${id} not found`),
-        );
+        return notFound(id);
       }
       return ok(rowToSession(row));
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return err(
-        appError(
-          ErrorCode.enum.SESSION_STORE_UNAVAILABLE,
-          `getSession failed: ${msg}`,
-        ),
-      );
+      return operationFailed("getSession", e);
     }
   }
 
@@ -129,17 +128,12 @@ export class SqliteSessionStore implements SessionStorePort {
     event: SessionEventKind,
   ): Promise<Result<SessionEvent>> {
     try {
-      const sessionRow = this.db
-        .prepare("SELECT id FROM sessions WHERE id = ?")
-        .get(sessionId) as { id: string } | undefined;
+      const sessionRow = this.db.prepare(SELECT_SESSION_ID).get(sessionId) as
+        | { id: string }
+        | undefined;
 
       if (sessionRow === undefined) {
-        return err(
-          appError(
-            ErrorCode.enum.SESSION_NOT_FOUND,
-            `Session ${sessionId} not found`,
-          ),
-        );
+        return notFound(sessionId);
       }
 
       const countRow = this.db
@@ -163,38 +157,22 @@ export class SqliteSessionStore implements SessionStorePort {
         .get(insertedId) as SessionEventRow | undefined;
 
       if (row === undefined) {
-        return err(
-          appError(
-            ErrorCode.enum.SESSION_STORE_UNAVAILABLE,
-            "Event insert succeeded but row missing",
-          ),
-        );
+        return storeError("Event insert succeeded but row missing");
       }
       return ok(rowToEvent(row));
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return err(
-        appError(
-          ErrorCode.enum.SESSION_STORE_UNAVAILABLE,
-          `appendEvent failed: ${msg}`,
-        ),
-      );
+      return operationFailed("appendEvent", e);
     }
   }
 
   async getEvents(sessionId: SessionId): Promise<Result<SessionEvent[]>> {
     try {
-      const sessionRow = this.db
-        .prepare("SELECT id FROM sessions WHERE id = ?")
-        .get(sessionId) as { id: string } | undefined;
+      const sessionRow = this.db.prepare(SELECT_SESSION_ID).get(sessionId) as
+        | { id: string }
+        | undefined;
 
       if (sessionRow === undefined) {
-        return err(
-          appError(
-            ErrorCode.enum.SESSION_NOT_FOUND,
-            `Session ${sessionId} not found`,
-          ),
-        );
+        return notFound(sessionId);
       }
 
       const rows = this.db
@@ -205,13 +183,7 @@ export class SqliteSessionStore implements SessionStorePort {
 
       return ok(rows.map(rowToEvent));
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return err(
-        appError(
-          ErrorCode.enum.SESSION_STORE_UNAVAILABLE,
-          `getEvents failed: ${msg}`,
-        ),
-      );
+      return operationFailed("getEvents", e);
     }
   }
 
@@ -232,32 +204,22 @@ export class SqliteSessionStore implements SessionStorePort {
         );
 
       if (result.changes === 0) {
-        return err(
-          appError(ErrorCode.enum.SESSION_NOT_FOUND, `Session ${id} not found`),
-        );
+        return notFound(id);
       }
       return ok(undefined);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return err(
-        appError(
-          ErrorCode.enum.SESSION_STORE_UNAVAILABLE,
-          `recordUsage failed: ${msg}`,
-        ),
-      );
+      return operationFailed("recordUsage", e);
     }
   }
 
   async endSession(id: SessionId): Promise<Result<Session>> {
     try {
-      const existing = this.db
-        .prepare("SELECT id FROM sessions WHERE id = ?")
-        .get(id) as { id: string } | undefined;
+      const existing = this.db.prepare(SELECT_SESSION_ID).get(id) as
+        | { id: string }
+        | undefined;
 
       if (existing === undefined) {
-        return err(
-          appError(ErrorCode.enum.SESSION_NOT_FOUND, `Session ${id} not found`),
-        );
+        return notFound(id);
       }
 
       const now = new Date().toISOString();
@@ -265,27 +227,16 @@ export class SqliteSessionStore implements SessionStorePort {
         .prepare("UPDATE sessions SET ended_at = ? WHERE id = ?")
         .run(now, id);
 
-      const row = this.db
-        .prepare("SELECT * FROM sessions WHERE id = ?")
-        .get(id) as SessionRow | undefined;
+      const row = this.db.prepare(SELECT_SESSION).get(id) as
+        | SessionRow
+        | undefined;
 
       if (row === undefined) {
-        return err(
-          appError(
-            ErrorCode.enum.SESSION_STORE_UNAVAILABLE,
-            "Update succeeded but row missing",
-          ),
-        );
+        return storeError("Update succeeded but row missing");
       }
       return ok(rowToSession(row));
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return err(
-        appError(
-          ErrorCode.enum.SESSION_STORE_UNAVAILABLE,
-          `endSession failed: ${msg}`,
-        ),
-      );
+      return operationFailed("endSession", e);
     }
   }
 }

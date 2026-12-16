@@ -4,28 +4,18 @@
  * @packageDocumentation
  */
 import type Database from "better-sqlite3";
-import * as sqliteVec from "sqlite-vec";
-import { ok, err, appError, ErrorCode } from "@alexandria/errors";
 import type { Result } from "@alexandria/errors";
-import { createLogger } from "@alexandria/observability";
+import { appError, ErrorCode, err, ok } from "@alexandria/errors";
+import * as sqliteVec from "sqlite-vec";
+import { deletePageEmbedding } from "./embedding-table.js";
+import { lengthMismatch, logger, unavailable } from "./vector-errors.js";
+import type { EmbeddingFilter, SimilarHit } from "./vector-search.js";
+import { searchNearest, searchNearestFiltered } from "./vector-search.js";
+import type { EmbeddingIndexMeta } from "./vector-table.js";
+import { prepareEmbeddingTable } from "./vector-table.js";
 
-const logger = createLogger("vector-index");
-
-export type SimilarHit = {
-  pageId: string;
-  distance: number;
-};
-
-export type EmbeddingFilter = {
-  kinds?: string[];
-  tags?: string[];
-};
-
-export type EmbeddingIndexMeta = {
-  model: string;
-  dimensions: number;
-  algorithm: string;
-};
+export type { EmbeddingFilter, SimilarHit } from "./vector-search.js";
+export type { EmbeddingIndexMeta } from "./vector-table.js";
 
 /**
  * Load the sqlite-vec extension into an open better-sqlite3 database.
@@ -37,12 +27,7 @@ export function loadSqliteVec(db: Database.Database): Result<void> {
     return ok(undefined);
   } catch (e) {
     logger.error({ err: e }, "Failed to load sqlite-vec");
-    return err(
-      appError(
-        ErrorCode.enum.RETRIEVAL_INDEX_UNAVAILABLE,
-        `Failed to load sqlite-vec: ${String(e)}`,
-      ),
-    );
+    return unavailable(`Failed to load sqlite-vec: ${String(e)}`);
   }
 }
 
@@ -60,35 +45,46 @@ export interface PageEmbeddingIndex {
   clearAll(): Result<void>;
 }
 
-function ensureMetaTable(db: Database.Database): void {
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS page_embedding_meta (
-      singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
-      model TEXT NOT NULL,
-      dimensions INTEGER NOT NULL,
-      algorithm TEXT NOT NULL
-    );
-  `);
+function upsert(
+  db: Database.Database,
+  dimensions: number,
+  pageId: string,
+  embedding: number[],
+): Result<void> {
+  try {
+    if (embedding.length !== dimensions) {
+      return lengthMismatch("Embedding", embedding.length, dimensions);
+    }
+    const vec = new Float32Array(embedding);
+    deletePageEmbedding(db, pageId);
+    db.prepare(
+      "INSERT INTO page_embeddings(page_id, embedding) VALUES (?, ?)",
+    ).run(pageId, vec);
+    return ok(undefined);
+  } catch (e) {
+    logger.error({ err: e, pageId }, "Failed to upsert embedding");
+    return unavailable(String(e));
+  }
 }
 
-function readMeta(db: Database.Database): EmbeddingIndexMeta | undefined {
-  const row = db
-    .prepare<[], { model: string; dimensions: number; algorithm: string }>(
-      "SELECT model, dimensions, algorithm FROM page_embedding_meta WHERE singleton = 1",
-    )
-    .get();
-  return row;
+function remove(db: Database.Database, pageId: string): Result<void> {
+  try {
+    deletePageEmbedding(db, pageId);
+    return ok(undefined);
+  } catch (e) {
+    logger.error({ err: e, pageId }, "Failed to delete embedding");
+    return unavailable(String(e));
+  }
 }
 
-function writeMeta(db: Database.Database, meta: EmbeddingIndexMeta): void {
-  db.prepare(
-    `INSERT INTO page_embedding_meta (singleton, model, dimensions, algorithm)
-     VALUES (1, ?, ?, ?)
-     ON CONFLICT(singleton) DO UPDATE SET
-       model = excluded.model,
-       dimensions = excluded.dimensions,
-       algorithm = excluded.algorithm`,
-  ).run(meta.model, meta.dimensions, meta.algorithm);
+function clear(db: Database.Database): Result<void> {
+  try {
+    db.exec("DELETE FROM page_embeddings");
+    return ok(undefined);
+  } catch (e) {
+    logger.error({ err: e }, "Failed to clear page_embeddings");
+    return err(appError(ErrorCode.enum.RETRIEVAL_REBUILD_FAILED, String(e)));
+  }
 }
 
 /**
@@ -101,205 +97,23 @@ export function createPageEmbeddingIndex(
 ): Result<PageEmbeddingIndex> {
   const { dimensions } = meta;
   try {
-    ensureMetaTable(db);
-    const existing = readMeta(db);
-    const tableExists = db
-      .prepare<[string], { name: string }>(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name = ?",
-      )
-      .get("page_embeddings");
-
-    const mismatch =
-      existing !== undefined &&
-      (existing.dimensions !== meta.dimensions ||
-        existing.model !== meta.model ||
-        existing.algorithm !== meta.algorithm);
-
-    if (mismatch && tableExists) {
-      logger.warn(
-        { existing, next: meta },
-        "Embedding index meta mismatch — rebuilding page_embeddings",
-      );
-      db.exec("DROP TABLE IF EXISTS page_embeddings");
-    }
-
-    db.exec(
-      `CREATE VIRTUAL TABLE IF NOT EXISTS page_embeddings USING vec0(
-        page_id TEXT PRIMARY KEY,
-        embedding float[${dimensions}]
-      )`,
-    );
-    writeMeta(db, meta);
+    prepareEmbeddingTable(db, meta);
   } catch (e) {
     logger.error({ err: e, dimensions }, "Failed to create page_embeddings");
-    return err(
-      appError(
-        ErrorCode.enum.RETRIEVAL_INDEX_UNAVAILABLE,
-        `Failed to create page_embeddings vec0 table: ${String(e)}`,
-      ),
+    return unavailable(
+      `Failed to create page_embeddings vec0 table: ${String(e)}`,
     );
   }
 
   return ok({
     meta,
-    upsertEmbedding(pageId: string, embedding: number[]): Result<void> {
-      try {
-        if (embedding.length !== dimensions) {
-          return err(
-            appError(
-              ErrorCode.enum.INVARIANT_VIOLATION,
-              `Embedding length ${embedding.length} !== index dimensions ${dimensions}`,
-            ),
-          );
-        }
-        const vec = new Float32Array(embedding);
-        db.prepare("DELETE FROM page_embeddings WHERE page_id = ?").run(pageId);
-        db.prepare(
-          "INSERT INTO page_embeddings(page_id, embedding) VALUES (?, ?)",
-        ).run(pageId, vec);
-        return ok(undefined);
-      } catch (e) {
-        logger.error({ err: e, pageId }, "Failed to upsert embedding");
-        return err(
-          appError(ErrorCode.enum.RETRIEVAL_INDEX_UNAVAILABLE, String(e)),
-        );
-      }
-    },
-
-    deleteEmbedding(pageId: string): Result<void> {
-      try {
-        db.prepare("DELETE FROM page_embeddings WHERE page_id = ?").run(pageId);
-        return ok(undefined);
-      } catch (e) {
-        logger.error({ err: e, pageId }, "Failed to delete embedding");
-        return err(
-          appError(ErrorCode.enum.RETRIEVAL_INDEX_UNAVAILABLE, String(e)),
-        );
-      }
-    },
-
-    searchSimilar(
-      queryEmbedding: number[],
-      limit: number,
-    ): Result<SimilarHit[]> {
-      try {
-        if (queryEmbedding.length !== dimensions) {
-          return err(
-            appError(
-              ErrorCode.enum.INVARIANT_VIOLATION,
-              `Query embedding length ${queryEmbedding.length} !== index dimensions ${dimensions}`,
-            ),
-          );
-        }
-        const vec = new Float32Array(queryEmbedding);
-        const rows = db
-          .prepare<
-            [Float32Array, number],
-            { page_id: string; distance: number }
-          >(
-            `SELECT page_id, distance
-             FROM page_embeddings
-             WHERE embedding MATCH ?
-               AND k = ?
-             ORDER BY distance`,
-          )
-          .all(vec, limit);
-        return ok(
-          rows.map((r) => ({ pageId: r.page_id, distance: r.distance })),
-        );
-      } catch (e) {
-        logger.error({ err: e }, "Vector KNN search failed");
-        return err(
-          appError(ErrorCode.enum.RETRIEVAL_INDEX_UNAVAILABLE, String(e)),
-        );
-      }
-    },
-
-    searchSimilarFiltered(
-      queryEmbedding: number[],
-      limit: number,
-      filter: EmbeddingFilter,
-    ): Result<SimilarHit[]> {
-      if (queryEmbedding.length !== dimensions) {
-        return err(
-          appError(
-            ErrorCode.enum.INVARIANT_VIOLATION,
-            `Query embedding length ${queryEmbedding.length} !== index dimensions ${dimensions}`,
-          ),
-        );
-      }
-      try {
-        const conditions: string[] = [];
-        const parameters: string[] = [];
-        if (filter.kinds !== undefined && filter.kinds.length > 0) {
-          conditions.push(
-            `p.kind IN (${filter.kinds.map(() => "?").join(",")})`,
-          );
-          parameters.push(...filter.kinds);
-        }
-        if (filter.tags !== undefined) {
-          for (const tag of filter.tags) {
-            conditions.push(
-              "EXISTS (SELECT 1 FROM json_each(p.tags) WHERE json_each.value = ?)",
-            );
-            parameters.push(tag);
-          }
-        }
-
-        const rows = db
-          .prepare<string[], { page_id: string; embedding: Buffer }>(
-            `SELECT e.page_id, e.embedding
-             FROM page_embeddings e
-             JOIN pages p ON p.page_id = e.page_id
-             ${conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : ""}`,
-          )
-          .iterate(...parameters);
-
-        const best: SimilarHit[] = [];
-        for (const row of rows) {
-          const embedding = new Float32Array(
-            row.embedding.buffer,
-            row.embedding.byteOffset,
-            row.embedding.byteLength / Float32Array.BYTES_PER_ELEMENT,
-          );
-          let squaredDistance = 0;
-          for (let i = 0; i < dimensions; i++) {
-            const delta = (embedding[i] ?? 0) - (queryEmbedding[i] ?? 0);
-            squaredDistance += delta * delta;
-          }
-          const hit = {
-            pageId: row.page_id,
-            distance: Math.sqrt(squaredDistance),
-          };
-          const insertionIndex = best.findIndex(
-            (existing) => existing.distance > hit.distance,
-          );
-          best.splice(
-            insertionIndex === -1 ? best.length : insertionIndex,
-            0,
-            hit,
-          );
-          if (best.length > limit) best.pop();
-        }
-        return ok(best);
-      } catch (e) {
-        logger.error({ err: e }, "Filtered vector search failed");
-        return err(
-          appError(ErrorCode.enum.RETRIEVAL_INDEX_UNAVAILABLE, String(e)),
-        );
-      }
-    },
-
-    clearAll(): Result<void> {
-      try {
-        db.exec("DELETE FROM page_embeddings");
-        return ok(undefined);
-      } catch (e) {
-        logger.error({ err: e }, "Failed to clear page_embeddings");
-        return err(
-          appError(ErrorCode.enum.RETRIEVAL_REBUILD_FAILED, String(e)),
-        );
-      }
-    },
+    upsertEmbedding: (pageId, embedding) =>
+      upsert(db, dimensions, pageId, embedding),
+    deleteEmbedding: (pageId) => remove(db, pageId),
+    searchSimilar: (query, limit) =>
+      searchNearest(db, dimensions, query, limit),
+    searchSimilarFiltered: (query, limit, filter) =>
+      searchNearestFiltered(db, dimensions, query, limit, filter),
+    clearAll: () => clear(db),
   });
 }

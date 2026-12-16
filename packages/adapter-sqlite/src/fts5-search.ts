@@ -6,89 +6,33 @@
  *
  * @packageDocumentation
  */
-import Database from "better-sqlite3";
-import { ok, err, appError, ErrorCode } from "@alexandria/errors";
-import type { Result, AppError } from "@alexandria/errors";
-import type { PageId } from "@alexandria/domain";
-import {
-  DEFAULT_SEARCH_TOP_K,
-  DEFAULT_VECTOR_WEIGHT,
-  DEFAULT_HASH_EMBEDDING_DIMENSIONS,
-  MAX_EMBEDDING_INPUT_CHARS,
-  MAX_SEARCH_QUERY_CHARS,
-  MAX_SEARCH_TOP_K,
-} from "@alexandria/domain";
+import type { EmbeddingPort } from "@alexandria/application";
 import type {
   KnowledgePage,
   RetrievalQuery,
   RetrievalResult,
-  RetrievalHit,
 } from "@alexandria/contracts";
-import type { EmbeddingPort } from "@alexandria/application";
+import type { PageId } from "@alexandria/domain";
+import {
+  DEFAULT_HASH_EMBEDDING_DIMENSIONS,
+  MAX_EMBEDDING_INPUT_CHARS,
+} from "@alexandria/domain";
+import type { AppError, Result } from "@alexandria/errors";
+import { appError, ErrorCode, err, ok } from "@alexandria/errors";
 import type { SearchIndexPort } from "@alexandria/retrieval";
-import { fuseRankedLists } from "@alexandria/retrieval";
-import { createLogger } from "@alexandria/observability";
+import Database from "better-sqlite3";
 import { runMigrations } from "./db.js";
+import { logger } from "./search/logger.js";
+import {
+  deletePage,
+  hasEmbeddingsTable,
+  upsertPage,
+} from "./search/page-writer.js";
+import { rankedSearch } from "./search/ranking.js";
+import { setUpVectorIndex } from "./search/vector-setup.js";
 import type { PageEmbeddingIndex } from "./vector-index.js";
-import { loadSqliteVec, createPageEmbeddingIndex } from "./vector-index.js";
 
-const logger = createLogger("fts5-search");
-
-type FtsRow = {
-  page_id: string;
-  rank: number;
-  vault_path: string;
-  title: string;
-  excerpt: string;
-  tags: string;
-  source_ids: string;
-  kind: string;
-};
-
-type PageMetaRow = {
-  page_id: string;
-  vault_path: string;
-  title: string;
-  body: string;
-  tags: string;
-  source_ids: string;
-  kind: string;
-};
-
-const FTS_STOP_WORDS = new Set([
-  "a",
-  "an",
-  "and",
-  "are",
-  "as",
-  "at",
-  "be",
-  "by",
-  "did",
-  "do",
-  "does",
-  "for",
-  "from",
-  "how",
-  "in",
-  "is",
-  "it",
-  "of",
-  "on",
-  "or",
-  "that",
-  "the",
-  "to",
-  "use",
-  "uses",
-  "what",
-  "when",
-  "where",
-  "which",
-  "who",
-  "why",
-  "with",
-]);
+const REBUILD_FTS = "INSERT INTO pages_fts(pages_fts) VALUES('rebuild')";
 
 export type Fts5SearchOptions = {
   embedder?: EmbeddingPort;
@@ -96,13 +40,23 @@ export type Fts5SearchOptions = {
   dimensions?: number;
 };
 
+function openOwnDatabase(path: string): Database.Database {
+  const db = new Database(path);
+  runMigrations(db);
+  db.pragma("journal_mode = WAL");
+  return db;
+}
+
+function failed(code: ErrorCode, e: unknown): Result<never> {
+  return err(appError(code, String(e)));
+}
+
 export class Fts5SearchIndex implements SearchIndexPort {
   private readonly db: Database.Database;
   private readonly embedder: EmbeddingPort | undefined;
   private readonly enableVector: boolean;
-  private readonly dimensions: number;
-  private vectorIndex: PageEmbeddingIndex | undefined;
-  private vectorInitError: AppError | undefined;
+  private readonly vectorIndex: PageEmbeddingIndex | undefined;
+  private readonly vectorInitError: AppError | undefined;
 
   /**
    * Prefer injecting a shared DB handle from the composition root.
@@ -112,177 +66,51 @@ export class Fts5SearchIndex implements SearchIndexPort {
     dbOrPath: Database.Database | string = ":memory:",
     options?: Fts5SearchOptions,
   ) {
-    if (typeof dbOrPath === "string") {
-      this.db = new Database(dbOrPath);
-      runMigrations(this.db);
-      this.db.pragma("journal_mode = WAL");
-    } else {
-      this.db = dbOrPath;
-    }
-
+    this.db =
+      typeof dbOrPath === "string" ? openOwnDatabase(dbOrPath) : dbOrPath;
     this.enableVector = options?.enableVector ?? false;
-    if (options?.embedder !== undefined) {
-      this.embedder = options.embedder;
-    }
-    this.dimensions =
-      options?.dimensions ??
-      this.embedder?.dimensions ??
-      DEFAULT_HASH_EMBEDDING_DIMENSIONS;
-
+    this.embedder = options?.embedder;
     if (this.enableVector || this.embedder !== undefined) {
-      const loaded = loadSqliteVec(this.db);
-      if (!loaded.ok) {
-        this.vectorInitError = loaded.error;
-        logger.warn(
-          { err: loaded.error },
-          "sqlite-vec unavailable — hybrid search will degrade to lexical",
-        );
-      } else {
-        const embedder = this.embedder;
-        const created = createPageEmbeddingIndex(this.db, {
-          dimensions: this.dimensions,
-          model: embedder?.model ?? "unknown",
-          algorithm: embedder?.algorithm ?? "unknown",
-        });
-        if (!created.ok) {
-          this.vectorInitError = created.error;
-          logger.warn(
-            { err: created.error },
-            "page_embeddings init failed — hybrid search will degrade to lexical",
-          );
-        } else {
-          this.vectorIndex = created.value;
-        }
-      }
+      const dimensions =
+        options?.dimensions ??
+        this.embedder?.dimensions ??
+        DEFAULT_HASH_EMBEDDING_DIMENSIONS;
+      const setup = setUpVectorIndex(this.db, dimensions, this.embedder);
+      this.vectorIndex = setup.vectorIndex;
+      this.vectorInitError = setup.error;
     }
   }
 
-  async index(page: KnowledgePage): Promise<Result<void>> {
-    // An embedding failure degrades to FTS-only instead of failing the page index.
-    let vector: number[] | undefined;
+  // An embedding failure degrades to FTS-only instead of failing the page index.
+  private async embedPage(page: KnowledgePage): Promise<number[] | undefined> {
     if (
-      this.embedder !== undefined &&
-      this.vectorIndex !== undefined &&
-      this.vectorInitError === undefined
+      this.embedder === undefined ||
+      this.vectorIndex === undefined ||
+      this.vectorInitError !== undefined
     ) {
-      const text = `${page.title}\n${page.body.slice(0, MAX_EMBEDDING_INPUT_CHARS)}`;
-      const embedded = await this.embedder.embed([text]);
-      if (!embedded.ok) {
-        logger.warn(
-          { err: embedded.error, pageId: page.id },
-          "Embedding failed — indexing FTS only (vector degrade)",
-        );
-      } else if (embedded.value.vectors[0] === undefined) {
-        logger.warn({ pageId: page.id }, "Empty embedding — indexing FTS only");
-      } else {
-        vector = embedded.value.vectors[0];
-      }
+      return undefined;
     }
+    const text = `${page.title}\n${page.body.slice(0, MAX_EMBEDDING_INPUT_CHARS)}`;
+    const embedded = await this.embedder.embed([text]);
+    if (!embedded.ok) {
+      logger.warn(
+        { err: embedded.error, pageId: page.id },
+        "Embedding failed — indexing FTS only (vector degrade)",
+      );
+      return undefined;
+    }
+    const vector = embedded.value.vectors[0];
+    if (vector === undefined) {
+      logger.warn({ pageId: page.id }, "Empty embedding — indexing FTS only");
+    }
+    return vector;
+  }
 
+  async index(page: KnowledgePage): Promise<Result<void>> {
+    const vector = await this.embedPage(page);
     try {
       const doIndex = this.db.transaction(() => {
-        const existing = this.db
-          .prepare<
-            [string],
-            {
-              rowid: number;
-              title: string;
-              body: string;
-              tags: string;
-              page_id: string;
-            }
-          >(
-            "SELECT rowid, page_id, title, body, tags FROM pages WHERE page_id = ?",
-          )
-          .get(page.id);
-
-        if (existing) {
-          // Delete the old FTS entry before updating the content row.
-          this.db
-            .prepare(
-              "INSERT INTO pages_fts(pages_fts, rowid, page_id, title, body, tags) VALUES('delete', ?, ?, ?, ?, ?)",
-            )
-            .run(
-              existing.rowid,
-              existing.page_id,
-              existing.title,
-              existing.body,
-              existing.tags,
-            );
-
-          this.db
-            .prepare(
-              `UPDATE pages
-               SET vault_path = ?, title = ?, body = ?, tags = ?,
-                   kind = ?, status = ?, source_ids = ?, word_count = ?, updated_at = ?
-               WHERE page_id = ?`,
-            )
-            .run(
-              page.vaultPath,
-              page.title,
-              page.body,
-              JSON.stringify(page.tags),
-              page.kind,
-              page.status,
-              JSON.stringify(page.sourceIds),
-              page.wordCount,
-              page.updatedAt,
-              page.id,
-            );
-
-          // Re-insert FTS with the same rowid.
-          this.db
-            .prepare(
-              "INSERT INTO pages_fts(rowid, page_id, title, body, tags) VALUES(?, ?, ?, ?, ?)",
-            )
-            .run(
-              existing.rowid,
-              page.id,
-              page.title,
-              page.body,
-              JSON.stringify(page.tags),
-            );
-        } else {
-          this.db
-            .prepare(
-              `INSERT INTO pages (page_id, vault_path, title, body, tags, kind, status, source_ids, word_count, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            )
-            .run(
-              page.id,
-              page.vaultPath,
-              page.title,
-              page.body,
-              JSON.stringify(page.tags),
-              page.kind,
-              page.status,
-              JSON.stringify(page.sourceIds),
-              page.wordCount,
-              page.updatedAt,
-            );
-
-          const row = this.db
-            .prepare<[string], { rowid: number }>(
-              "SELECT rowid FROM pages WHERE page_id = ?",
-            )
-            .get(page.id);
-          if (row === undefined) {
-            throw new Error(`Indexed page ${page.id} could not be read back`);
-          }
-
-          this.db
-            .prepare(
-              "INSERT INTO pages_fts(rowid, page_id, title, body, tags) VALUES(?, ?, ?, ?, ?)",
-            )
-            .run(
-              row.rowid,
-              page.id,
-              page.title,
-              page.body,
-              JSON.stringify(page.tags),
-            );
-        }
-
+        upsertPage(this.db, page);
         if (vector !== undefined && this.vectorIndex !== undefined) {
           const upserted = this.vectorIndex.upsertEmbedding(page.id, vector);
           if (!upserted.ok) {
@@ -290,399 +118,46 @@ export class Fts5SearchIndex implements SearchIndexPort {
           }
         }
       });
-
       doIndex();
       return ok(undefined);
     } catch (e) {
       logger.error({ err: e }, "Failed to index page");
-      return err(
-        appError(ErrorCode.enum.RETRIEVAL_INDEX_UNAVAILABLE, String(e)),
-      );
+      return failed(ErrorCode.enum.RETRIEVAL_INDEX_UNAVAILABLE, e);
     }
   }
 
   async removeFromIndex(pageId: PageId): Promise<Result<void>> {
     try {
-      const doRemove = this.db.transaction(() => {
-        const row = this.db
-          .prepare<
-            [string],
-            {
-              rowid: number;
-              page_id: string;
-              title: string;
-              body: string;
-              tags: string;
-            }
-          >(
-            "SELECT rowid, page_id, title, body, tags FROM pages WHERE page_id = ?",
-          )
-          .get(pageId);
-
-        if (row) {
-          this.db
-            .prepare(
-              "INSERT INTO pages_fts(pages_fts, rowid, page_id, title, body, tags) VALUES('delete', ?, ?, ?, ?, ?)",
-            )
-            .run(row.rowid, row.page_id, row.title, row.body, row.tags);
-          this.db.prepare("DELETE FROM pages WHERE page_id = ?").run(pageId);
-        }
-
-        if (this.vectorIndex !== undefined) {
-          const deleted = this.vectorIndex.deleteEmbedding(pageId);
-          if (!deleted.ok) {
-            throw new Error(deleted.error.message);
-          }
-        } else if (this.hasPageEmbeddingsTable()) {
-          this.db
-            .prepare("DELETE FROM page_embeddings WHERE page_id = ?")
-            .run(pageId);
-        }
-      });
-
-      doRemove();
+      this.db.transaction(() =>
+        deletePage(this.db, pageId, this.vectorIndex),
+      )();
       return ok(undefined);
     } catch (e) {
       logger.error({ err: e, pageId }, "Failed to remove page from index");
-      return err(
-        appError(ErrorCode.enum.RETRIEVAL_INDEX_UNAVAILABLE, String(e)),
-      );
+      return failed(ErrorCode.enum.RETRIEVAL_INDEX_UNAVAILABLE, e);
     }
   }
 
   async search(query: RetrievalQuery): Promise<Result<RetrievalResult>> {
     const start = Date.now();
     try {
-      const bounded = boundQuery(query);
-      const ftsQuery = sanitizeFtsQuery(bounded.query);
-      const topK = bounded.topK;
-      const vectorWeight = bounded.vectorWeight ?? DEFAULT_VECTOR_WEIGHT;
-      const hasFilters =
-        (bounded.kinds !== undefined && bounded.kinds.length > 0) ||
-        (bounded.tags !== undefined && bounded.tags.length > 0);
-
-      const embedder = this.embedder;
-      const vectorIndex = this.vectorIndex;
-      const wantVector =
-        this.enableVector &&
-        vectorWeight > 0 &&
-        embedder !== undefined &&
-        vectorIndex !== undefined &&
-        this.vectorInitError === undefined;
-      const fetchLimit = topK * 2;
-
-      if (!wantVector) {
-        if (this.enableVector && this.vectorInitError !== undefined) {
-          logger.warn(
-            { err: this.vectorInitError },
-            "Degrading hybrid search to lexical",
-          );
-        }
-        if (!ftsQuery) {
-          return ok({
-            query: bounded.query,
-            hits: [],
-            totalFound: 0,
-            durationMs: Date.now() - start,
-            usedVector: false,
-          });
-        }
-        return this.searchLexical(bounded, ftsQuery, fetchLimit, start);
-      }
-
-      const rows = ftsQuery
-        ? this.selectFtsRows(bounded, ftsQuery, fetchLimit)
-        : [];
-
-      const lexicalItems = rows.map((row, i) => ({
-        id: row.page_id,
-        rank: i + 1,
-      }));
-      const excerptById = new Map(rows.map((r) => [r.page_id, r.excerpt]));
-      const lexicalRankById = new Map(
-        lexicalItems.map((item) => [item.id, item.rank]),
-      );
-
-      if (embedder === undefined || vectorIndex === undefined) {
-        return this.searchLexical(bounded, ftsQuery ?? "", fetchLimit, start);
-      }
-
-      const embedded = await embedder.embed([bounded.query]);
-      if (!embedded.ok) {
-        logger.warn(
-          { err: embedded.error },
-          "Query embed failed — lexical fallback",
-        );
-        if (!ftsQuery) {
-          return ok({
-            query: bounded.query,
-            hits: [],
-            totalFound: 0,
-            durationMs: Date.now() - start,
-            usedVector: false,
-          });
-        }
-        return this.searchLexical(bounded, ftsQuery, fetchLimit, start);
-      }
-      const queryVec = embedded.value.vectors[0];
-      if (queryVec === undefined || isZeroVector(queryVec)) {
-        logger.warn("Empty/zero query embedding — lexical fallback");
-        if (!ftsQuery) {
-          return ok({
-            query: bounded.query,
-            hits: [],
-            totalFound: 0,
-            durationMs: Date.now() - start,
-            usedVector: false,
-          });
-        }
-        return this.searchLexical(bounded, ftsQuery, fetchLimit, start);
-      }
-
-      const similar = hasFilters
-        ? vectorIndex.searchSimilarFiltered(queryVec, fetchLimit, {
-            ...(bounded.kinds !== undefined ? { kinds: bounded.kinds } : {}),
-            ...(bounded.tags !== undefined ? { tags: bounded.tags } : {}),
-          })
-        : vectorIndex.searchSimilar(queryVec, fetchLimit);
-      if (!similar.ok) {
-        logger.warn(
-          { err: similar.error },
-          "Vector KNN failed — lexical fallback",
-        );
-        if (!ftsQuery) {
-          return ok({
-            query: bounded.query,
-            hits: [],
-            totalFound: 0,
-            durationMs: Date.now() - start,
-            usedVector: false,
-          });
-        }
-        return this.searchLexical(bounded, ftsQuery, fetchLimit, start);
-      }
-
-      const vectorItems = similar.value.map((h, i) => ({
-        id: h.pageId,
-        rank: i + 1,
-      }));
-      const vectorRankById = new Map(
-        similar.value.map((h, i) => [h.pageId, i + 1]),
-      );
-      const usedVector = similar.value.length > 0 && vectorWeight > 0;
-
-      const scores = fuseRankedLists(lexicalItems, vectorItems, vectorWeight);
-
       return ok(
-        this.buildHitsFromScores({
-          query: bounded,
-          scores,
-          lexicalRankById,
-          vectorRankById,
-          excerptById,
-          usedVector,
+        await rankedSearch(
+          {
+            db: this.db,
+            embedder: this.embedder,
+            vectorIndex: this.vectorIndex,
+            enableVector: this.enableVector,
+            vectorInitError: this.vectorInitError,
+          },
+          query,
           start,
-        }),
+        ),
       );
     } catch (e) {
       logger.error({ err: e }, "FTS5 search failed");
-      return err(
-        appError(ErrorCode.enum.RETRIEVAL_INDEX_UNAVAILABLE, String(e)),
-      );
+      return failed(ErrorCode.enum.RETRIEVAL_INDEX_UNAVAILABLE, e);
     }
-  }
-
-  private searchLexical(
-    query: RetrievalQuery,
-    ftsQuery: string,
-    fetchLimit: number,
-    start: number,
-  ): Result<RetrievalResult> {
-    const rows = this.selectFtsRows(query, ftsQuery, fetchLimit);
-
-    const lexicalItems = rows.map((row, i) => ({
-      id: row.page_id,
-      rank: i + 1,
-    }));
-
-    const scores = fuseRankedLists(
-      lexicalItems,
-      [],
-      query.vectorWeight ?? DEFAULT_VECTOR_WEIGHT,
-    );
-    const lexicalRankById = new Map(
-      lexicalItems.map((item) => [item.id, item.rank]),
-    );
-    const excerptById = new Map(rows.map((r) => [r.page_id, r.excerpt]));
-
-    return ok(
-      this.buildHitsFromScores({
-        query,
-        scores,
-        lexicalRankById,
-        vectorRankById: new Map(),
-        excerptById,
-        usedVector: false,
-        start,
-      }),
-    );
-  }
-
-  // Filter in SQL so tag/kind searches are not starved by an over-fetch window.
-  private selectFtsRows(
-    query: RetrievalQuery,
-    ftsQuery: string,
-    limit: number,
-  ): FtsRow[] {
-    const conditions = ["pages_fts MATCH ?"];
-    const parameters: Array<string | number> = [ftsQuery];
-
-    if (query.kinds !== undefined && query.kinds.length > 0) {
-      conditions.push(`p.kind IN (${query.kinds.map(() => "?").join(",")})`);
-      parameters.push(...query.kinds);
-    }
-    if (query.tags !== undefined) {
-      for (const tag of query.tags) {
-        conditions.push(
-          "EXISTS (SELECT 1 FROM json_each(p.tags) WHERE json_each.value = ?)",
-        );
-        parameters.push(tag);
-      }
-    }
-    parameters.push(limit);
-
-    return this.db
-      .prepare<Array<string | number>, FtsRow>(
-        `SELECT
-           pf.page_id,
-           pf.rank,
-           p.vault_path,
-           p.title,
-           snippet(pages_fts, -1, '', '', '...', 20) AS excerpt,
-           p.tags,
-           p.source_ids,
-           p.kind
-         FROM pages_fts pf
-         JOIN pages p ON p.rowid = pf.rowid
-         WHERE ${conditions.join(" AND ")}
-         ORDER BY pf.rank
-         LIMIT ?`,
-      )
-      .all(...parameters);
-  }
-
-  private buildHitsFromScores(args: {
-    query: RetrievalQuery;
-    scores: Map<string, number>;
-    lexicalRankById: Map<string, number>;
-    vectorRankById: Map<string, number>;
-    excerptById: Map<string, string>;
-    usedVector: boolean;
-    start: number;
-  }): RetrievalResult {
-    const {
-      query,
-      scores,
-      lexicalRankById,
-      vectorRankById,
-      excerptById,
-      usedVector,
-      start,
-    } = args;
-
-    const minScore = query.minScore ?? 0;
-    const kindFilter =
-      query.kinds !== undefined && query.kinds.length > 0
-        ? new Set<string>(query.kinds)
-        : undefined;
-    const tagFilter =
-      query.tags !== undefined && query.tags.length > 0
-        ? query.tags
-        : undefined;
-
-    const pageIds = [...scores.keys()];
-    const metaById = new Map<string, PageMetaRow>();
-    if (pageIds.length > 0) {
-      const placeholders = pageIds.map(() => "?").join(",");
-      const metas = this.db
-        .prepare<string[], PageMetaRow>(
-          `SELECT page_id, vault_path, title, body, tags, source_ids, kind
-           FROM pages
-           WHERE page_id IN (${placeholders})`,
-        )
-        .all(...pageIds);
-      for (const m of metas) metaById.set(m.page_id, m);
-    }
-
-    const hits: RetrievalHit[] = [];
-    for (const pageId of pageIds) {
-      const meta = metaById.get(pageId);
-      if (meta === undefined) continue;
-
-      if (kindFilter !== undefined && !kindFilter.has(meta.kind)) {
-        continue;
-      }
-
-      const score = scores.get(pageId) ?? 0;
-      if (score < minScore) continue;
-
-      let tags: string[] = [];
-      try {
-        const parsed: unknown = JSON.parse(meta.tags);
-        if (Array.isArray(parsed)) tags = parsed as string[];
-      } catch {
-        // ignore malformed tags
-      }
-
-      if (
-        tagFilter !== undefined &&
-        !tagFilter.every((t) => tags.includes(t))
-      ) {
-        continue;
-      }
-
-      let sourceIds: string[] = [];
-      try {
-        const parsed: unknown = JSON.parse(meta.source_ids);
-        if (Array.isArray(parsed)) sourceIds = parsed as string[];
-      } catch {
-        // ignore malformed sourceIds
-      }
-
-      const excerpt =
-        excerptById.get(pageId) ??
-        (meta.body.length > 120 ? `${meta.body.slice(0, 120)}...` : meta.body);
-
-      const hit: RetrievalHit = {
-        pageId: pageId as PageId,
-        vaultPath: meta.vault_path,
-        title: meta.title,
-        excerpt,
-        score,
-        tags,
-        sourceIds,
-      };
-      const lexicalRank = lexicalRankById.get(pageId);
-      if (lexicalRank !== undefined) {
-        hit.lexicalRank = lexicalRank;
-      }
-      const vectorRank = vectorRankById.get(pageId);
-      if (vectorRank !== undefined) {
-        hit.vectorRank = vectorRank;
-      }
-      hits.push(hit);
-    }
-
-    hits.sort((a, b) => b.score - a.score);
-    const topHits = hits.slice(0, query.topK);
-
-    return {
-      query: query.query,
-      hits: topHits,
-      totalFound: hits.length,
-      durationMs: Date.now() - start,
-      usedVector,
-    };
   }
 
   /**
@@ -693,18 +168,18 @@ export class Fts5SearchIndex implements SearchIndexPort {
     try {
       const clear = this.db.transaction(() => {
         this.db.exec("DELETE FROM pages");
-        this.db.exec("INSERT INTO pages_fts(pages_fts) VALUES('rebuild')");
+        this.db.exec(REBUILD_FTS);
       });
       clear();
     } catch (e) {
       logger.error({ err: e }, "Failed to clear search index");
-      return err(appError(ErrorCode.enum.RETRIEVAL_REBUILD_FAILED, String(e)));
+      return failed(ErrorCode.enum.RETRIEVAL_REBUILD_FAILED, e);
     }
 
     if (this.vectorIndex !== undefined) {
       return this.vectorIndex.clearAll();
     }
-    if (this.hasPageEmbeddingsTable()) {
+    if (hasEmbeddingsTable(this.db)) {
       try {
         this.db.exec("DELETE FROM page_embeddings");
       } catch (e) {
@@ -714,28 +189,11 @@ export class Fts5SearchIndex implements SearchIndexPort {
     return ok(undefined);
   }
 
-  private hasPageEmbeddingsTable(): boolean {
-    const row = this.db
-      .prepare<[string], { name: string }>(
-        "SELECT name FROM sqlite_master WHERE type IN ('table','virtual') AND name = ?",
-      )
-      .get("page_embeddings");
-    if (row) return true;
-    const any = this.db
-      .prepare<[string], { name: string }>(
-        "SELECT name FROM sqlite_master WHERE name = ?",
-      )
-      .get("page_embeddings");
-    return any !== undefined;
-  }
-
   async rebuild(): Promise<Result<{ indexed: number }>> {
     try {
-      const doRebuild = this.db.transaction(() => {
-        this.db.exec("INSERT INTO pages_fts(pages_fts) VALUES('rebuild')");
-      });
-
-      doRebuild();
+      this.db.transaction(() => {
+        this.db.exec(REBUILD_FTS);
+      })();
 
       const countRow = this.db
         .prepare<[], { count: number }>("SELECT COUNT(*) AS count FROM pages")
@@ -747,7 +205,7 @@ export class Fts5SearchIndex implements SearchIndexPort {
       return ok({ indexed: countRow.count });
     } catch (e) {
       logger.error({ err: e }, "FTS5 rebuild failed");
-      return err(appError(ErrorCode.enum.RETRIEVAL_REBUILD_FAILED, String(e)));
+      return failed(ErrorCode.enum.RETRIEVAL_REBUILD_FAILED, e);
     }
   }
 
@@ -755,42 +213,4 @@ export class Fts5SearchIndex implements SearchIndexPort {
   close(): void {
     this.db.close();
   }
-}
-
-function sanitizeFtsQuery(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  // Split on punctuation, never strip it: FTS5 indexes "AC/DC" as "ac" and "dc".
-  // Unicode classes, because \w is ASCII-only.
-  const words = trimmed
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}_-]+/u)
-    .filter((w) => w.length > 1 && !FTS_STOP_WORDS.has(w))
-    .slice(0, 32);
-  if (words.length === 0) return null;
-  // Quoting prevents FTS5 operator injection.
-  return words
-    .map((w) => `"${w.replace(/"/g, '""').slice(0, 64)}"`)
-    .join(" AND ");
-}
-
-function boundQuery(query: RetrievalQuery): RetrievalQuery {
-  const rawTopK = query.topK ?? DEFAULT_SEARCH_TOP_K;
-  const topK = Math.min(Math.max(1, rawTopK), MAX_SEARCH_TOP_K);
-  const q =
-    query.query.length > MAX_SEARCH_QUERY_CHARS
-      ? query.query.slice(0, MAX_SEARCH_QUERY_CHARS)
-      : query.query;
-  return {
-    ...query,
-    query: q,
-    topK,
-  };
-}
-
-function isZeroVector(vec: number[]): boolean {
-  for (const x of vec) {
-    if (x !== 0) return false;
-  }
-  return true;
 }
