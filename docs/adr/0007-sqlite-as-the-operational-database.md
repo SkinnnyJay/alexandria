@@ -5,15 +5,15 @@
 **Status:** Accepted  
 **Date:** 2026-07-29
 
-### Context
+## Context
 
 Wiki-llm used Chroma (vector DB) and SQLite for FTS. Alexander-llm used SQLite with FTS5. Neither implemented vector search properly.
 
-### Decision
+## Decision
 
 SQLite with FTS5 is the primary search index. `sqlite-vec` extension is available but disabled by default (`search.enableVector: false`). The search index is reconstructable at any time from the Git vault.
 
-### Consequences
+## Consequences
 
 - No external database dependency (fully serverless/local-first)
 - FTS5 BM25 ranking provides good lexical precision

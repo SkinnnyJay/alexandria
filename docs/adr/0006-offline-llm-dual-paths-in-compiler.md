@@ -5,11 +5,11 @@
 **Status:** Accepted  
 **Date:** 2026-07-29
 
-### Context
+## Context
 
 LLM calls are expensive, slow, and non-deterministic. Tests that depend on LLMs are flaky and expensive.
 
-### Decision
+## Decision
 
 The compiler provides two implementations of `CompilerPort`:
 
@@ -27,7 +27,7 @@ unfindable by anything but its opening line. The offline compiler writes the sou
 body and lists the extracted claims beneath it; the LLM compiler passes the same text to the model
 as context (capped, to bound spend).
 
-### Consequences
+## Consequences
 
 - All compiler logic is fully testable without an LLM
 - The same fixture produces valid output in both modes

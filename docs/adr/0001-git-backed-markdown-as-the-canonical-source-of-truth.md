@@ -5,11 +5,11 @@
 **Status:** Accepted  
 **Date:** 2026-07-29
 
-### Context
+## Context
 
 Two earlier prototypes stored knowledge in files on disk but had inconsistent formats and no versioning guarantees. We need a durable, auditable, and human-readable knowledge store.
 
-### Decision
+## Decision
 
 All committed knowledge lives in a Git repository as Markdown files with YAML frontmatter. The vault is the single source of truth. SQLite holds operational state only: sessions, patches, decisions, sources, and the search index.
 
@@ -17,7 +17,7 @@ The _knowledge_ in SQLite is reconstructable from the vault — `index:rebuild` 
 
 A patch replaces a whole file rather than applying a delta, so two patches derived from the same page would both apply and the second would silently revert the first. Each patch therefore records `baseContentHash`, the SHA-256 of the target as it stood when the patch was built, and `commitPatch` refuses with `PATCH_CONFLICT` when the file has moved on. Re-running the producer against the current page yields a patch that applies cleanly.
 
-### Consequences
+## Consequences
 
 - Every knowledge mutation is a Git commit with author, message, and timestamp
 - Full history is available via `git log`

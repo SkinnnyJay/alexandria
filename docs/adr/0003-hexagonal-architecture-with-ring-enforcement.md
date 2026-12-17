@@ -5,11 +5,11 @@
 **Status:** Accepted  
 **Date:** 2026-07-29
 
-### Context
+## Context
 
 Alexander-llm had good hexagonal structure but no tooling to enforce it. Dependencies could drift over time. Wiki-llm had no hexagonal structure at all.
 
-### Decision
+## Decision
 
 Packages are organized into rings 0–3, enforced by dependency-cruiser:
 
@@ -25,7 +25,7 @@ The authority is `.dependency-cruiser.mjs`, not this list: `pnpm run check-deps`
 actually fails a build. The two are checked against each other by
 `scripts/rings.test.mjs`.
 
-### Consequences
+## Consequences
 
 - `dependency-cruiser check-deps` is a CI gate
 - Adding a cross-ring import fails the build immediately

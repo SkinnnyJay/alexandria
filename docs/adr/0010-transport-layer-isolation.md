@@ -6,11 +6,11 @@
 **Date:** 2026-07-29  
 **Updated:** 2026-07-31
 
-### Context
+## Context
 
 Wiki-llm had separate business logic in its Claude plugin vs. CLI. Adding a new transport required duplicating logic. This was the most significant source of bugs in both predecessors.
 
-### Decision
+## Decision
 
 Transports under `apps/*` contain ZERO business logic. They only:
 
@@ -25,7 +25,7 @@ Supported transports: CLI, MCP, HTTP API, Ink TUI, WebSocket (`apps/ws`).
 
 The matrix below is **executable**. `scripts/parity.test.mjs` derives each transport's real operation set from its source and fails when this table disagrees, so a new command or tool cannot land without updating both.
 
-### Parity checklist (ops × transports)
+## Parity checklist (ops × transports)
 
 | Capability                        | CLI | MCP | API | TUI | WS  |
 | --------------------------------- | --- | --- | --- | --- | --- |
@@ -52,7 +52,7 @@ and `GET /patches?state=` on the API.
 
 Shared helpers that must stay out of transports: `inferSourceKind`, `approveAndCommit`, `createSearchPort` (retrieval).
 
-### Consequences
+## Consequences
 
 - Adding another transport requires minimal additional code
 - Transport-specific bugs can't affect domain logic

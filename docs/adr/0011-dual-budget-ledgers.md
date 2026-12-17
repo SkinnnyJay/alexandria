@@ -5,11 +5,11 @@
 **Status:** Accepted  
 **Date:** 2026-07-31
 
-### Context
+## Context
 
 LLM spend must be capped for the process (safety) and reported per workflow run (audit). A single counter cannot do both without losing one of those properties.
 
-### Decision
+## Decision
 
 Keep two ledgers that both charge from `ModelUsage.estimatedCostUsd`:
 
@@ -35,7 +35,7 @@ the budget. Left unset, embedding tokens are still counted and reported on the s
 USD figure and the cap are skipped — and an unpriced embedder is never blocked by an exhausted
 cap, since it cannot have contributed to it.
 
-### Consequences
+## Consequences
 
 - Compiler claim/patch workflows may reset `ctx.spentUsd` per run while the process guard keeps accumulating
 - Unifying into one hierarchical ledger is a future option; not required for correctness of either gate

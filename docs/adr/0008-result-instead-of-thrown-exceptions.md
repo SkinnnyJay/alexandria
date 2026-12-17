@@ -5,15 +5,15 @@
 **Status:** Accepted  
 **Date:** 2026-07-29
 
-### Context
+## Context
 
 Both predecessors used thrown exceptions for error handling, mixing business errors (page not found) with programming errors (null dereference). Error handling was inconsistent and often missing.
 
-### Decision
+## Decision
 
 All application code uses `Result<T, E = AppError>` from `@alexandria/errors`. Exceptions are only thrown for programming errors (invariant violations). All user-facing errors flow through typed `AppError` values with `ErrorCode` discriminants.
 
-### Consequences
+## Consequences
 
 - Error handling is explicit and exhaustive
 - `ErrorCode` enum makes error types discoverable

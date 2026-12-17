@@ -6,11 +6,11 @@
 **Date:** 2026-07-29  
 **Updated:** 2026-07-31
 
-### Context
+## Context
 
 Wiki-llm had no plugin system; extending it required forking. Alexander-llm had some extensibility but no formal contract.
 
-### Decision
+## Decision
 
 Plugins come in two tiers (`PluginTier` in contracts):
 
@@ -39,7 +39,7 @@ The plugin contract is `onLoad` / `onUnload` / `getSourceAdapter` / `getWorkflow
 
 Per-plugin config comes from `pluginConfig.<id>` in `alexandria.yaml` and reaches `onLoad` as `ctx.config`. Alexandria passes it through unvalidated: `manifest.configSchema` documents the shape for humans and tooling, and the plugin validates its own input, because the host ships no JSON Schema validator. `minAlexandriaVersion` is enforced at load time.
 
-### Consequences
+## Consequences
 
 - Source adapters and workflows are pluggable in-process now
 - Worker isolation is a documented non-goal for now

@@ -5,11 +5,11 @@
 **Status:** Accepted  
 **Date:** 2026-07-29
 
-### Context
+## Context
 
 Wiki-llm had no systematic maintenance. Pages became stale, duplicates accumulated, and knowledge quality degraded silently.
 
-### Decision
+## Decision
 
 The Librarian is an on-demand maintenance pass — invoked by `alex librarian:run`, the
 `alexandria/librarian` MCP tool, or `POST /librarian/run` — that:
@@ -21,7 +21,7 @@ The Librarian is an on-demand maintenance pass — invoked by `alex librarian:ru
 
 The Librarian never commits directly. All its proposals require approval (auto or human).
 
-### Consequences
+## Consequences
 
 - Knowledge quality improves continuously once a pass is run; Alexandria ships no scheduler, so
   running it on a cadence is the operator's job (cron, a CI job, an agent loop)

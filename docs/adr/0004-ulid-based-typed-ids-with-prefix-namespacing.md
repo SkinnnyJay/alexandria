@@ -5,15 +5,15 @@
 **Status:** Accepted  
 **Date:** 2026-07-29
 
-### Context
+## Context
 
 Alexander-llm used content hashes as IDs (deterministic but opaque). Wiki-llm used sequential integers (fragile across database resets). Both caused confusion when debugging.
 
-### Decision
+## Decision
 
 All entity IDs use the format `<prefix>_<ULID>` (e.g., `src_01JXXXXXXXXXXXXXXXXXXXXXXXXXX`). ULIDs are time-sortable, globally unique, and human-readable. Prefixes document the entity type at a glance.
 
-### Consequences
+## Consequences
 
 - IDs are time-sortable: natural ordering matches creation order
 - IDs survive database resets (no auto-increment collisions)
