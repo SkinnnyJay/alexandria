@@ -1,0 +1,18 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- Git-backed markdown vault with a SQLite read model (FTS5 and optional sqlite-vec search).
+- Intake, compiler, librarian and research workflows that change knowledge only through reviewable patches.
+- CLI, MCP, HTTP API, WebSocket and TUI transports over shared application use cases.
+- Plugin SDK with an in-process tier for source adapters and workflows.
+- Evaluation harness with a retrieval quality gate.
+
+[Unreleased]: https://github.com/SkinnnyJay/alexandria/commits/main
