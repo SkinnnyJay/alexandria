@@ -55,7 +55,7 @@ alex search "Git-backed knowledge"
 
 - Build it from source. Nothing is published to npm.
 - Plugins run in-process with full host privileges; see [SECURITY.md](SECURITY.md).
-- The TUI and WebSocket transports are read-oriented, and not every command is on every transport. The parity matrix in [ADR-010](docs/adr/README.md) lists the gaps.
+- The TUI and WebSocket transports are read-oriented, and not every command is on every transport. The parity matrix in [ADR-010](docs/adr/0010-transport-layer-isolation.md) lists the gaps.
 - There is no hosted service or web UI.
 
 ## Links
