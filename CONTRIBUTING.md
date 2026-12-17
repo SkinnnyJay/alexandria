@@ -36,8 +36,17 @@ issue. Windows CI runs but does not block.
 3. `pnpm run verify` must pass.
 4. Open a PR and fill in the template. CI must be green before review.
 
-Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/)
-(`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`).
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/):
+`type(scope): imperative summary`, under 72 characters, where `type` is one of `feat`, `fix`, `docs`,
+`chore`, `refactor`, `test`, `ci` or `perf`. Add user-visible changes to the `Unreleased` section of
+[CHANGELOG.md](CHANGELOG.md).
+
+### Dependency overrides
+
+The root `package.json` pins `tinypool@<2.1.2` to `^2.1.2` under `pnpm.overrides`. It is a dev-only
+transitive dependency of Vitest, and older releases carry a high-severity advisory. Remove the
+override once the Vitest version in use depends on a patched `tinypool`. The `ws` override works the
+same way.
 
 ## Layout
 
@@ -72,6 +81,6 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 - Non-loopback API bind requires `ALEX_ALLOW_REMOTE=1` and `ALEX_API_TOKEN`.
 - `search.embeddingProvider: openai` requires `OPENAI_API_KEY` independently of `llm.enabled`.
 
-See [`alexandria.example.yaml`](alexandria.example.yaml), [`docs/`](docs/README.md), and
+See [`examples/config/alexandria.example.yaml`](examples/config/alexandria.example.yaml), [`docs/`](docs/README.md), and
 [`docs/adr/`](docs/adr/README.md). Participation is covered by the
 [Code of Conduct](CODE_OF_CONDUCT.md).
