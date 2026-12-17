@@ -6,6 +6,9 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+      prefix-development: "chore(deps-dev)"
     ignore:
       # @types/node tracks the runtime floor in `engines.node` (>=22.14), not
       # the latest release. Typing against a newer Node than we ship on lets
@@ -14,7 +17,7 @@ updates:
       # `engines.node` and `.nvmrc`, and drop this entry when you do.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
-    # One PR per ecosystem group keeps the noise down on a 27-package workspace.
+    # Grouped updates keep the PR count down across the workspace.
     groups:
       dev-tooling:
         patterns:
@@ -37,4 +40,11 @@ updates:
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
-      interval: monthly
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "chore(ci)"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
