@@ -3,7 +3,7 @@
 An ADR records one architectural decision — its context, the choice made, and the consequences the project accepted along with it. Once accepted, a record is not rewritten to change the decision. A decision that changes is superseded by a new record; clarifications carry an `Updated` date.
 
 Alexandria consolidates two earlier projects by the same author,
-[wiki-llm](https://github.com/SkinnnyJay/wiki-llm) and the unpublished alexander-llm. Where a record
+[wiki-llm](https://github.com/SkinnnyJay/wiki-llm) and alexander-llm. Where a record
 says "predecessors" or "prototypes", it means these two.
 
 New decisions take the next number in sequence and follow the existing file naming: `NNNN-kebab-title.md`.

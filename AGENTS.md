@@ -17,7 +17,6 @@ before changing configuration or anything it gates (`policyLevel`, `llm.enabled`
 
 ## Working agreements
 
-- Do not commit unless explicitly asked.
 - Keep temporary artifacts in `.tmp/` and logs in `.logs/`.
 - Never commit secrets, local env files or `.alexandria/`.
 
