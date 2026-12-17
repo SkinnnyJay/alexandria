@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-An ADR records one architectural decision — its context, the choice made, and the consequences the project accepted along with it. Records are immutable once accepted; a decision that changes is superseded by a new record rather than edited in place.
+An ADR records one architectural decision — its context, the choice made, and the consequences the project accepted along with it. Once accepted, a record is not rewritten to change the decision. A decision that changes is superseded by a new record; clarifications carry an `Updated` date.
 
 Alexandria consolidates two earlier projects by the same author,
 [wiki-llm](https://github.com/SkinnnyJay/wiki-llm) and the unpublished alexander-llm. Where a record

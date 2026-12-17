@@ -23,7 +23,7 @@ The Librarian never commits directly. All its proposals require approval (auto o
 
 ## Consequences
 
-- Knowledge quality improves continuously once a pass is run; Alexandria ships no scheduler, so
-  running it on a cadence is the operator's job (cron, a CI job, an agent loop)
+- Maintenance happens only when a pass is run. Alexandria ships no scheduler, so running it on a
+  cadence is the operator's job (cron, a CI job, an agent loop)
 - Librarian patches are auditable (visible in git log with `[librarian]` prefix)
 - Custom maintenance workflows can be added via plugins

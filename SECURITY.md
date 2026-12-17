@@ -17,9 +17,9 @@ Please include: the version or commit, the transport involved (CLI / MCP / HTTP 
 
 Pre-1.0. Only the latest commit on `main` receives fixes.
 
-## Where the risk actually is
+## Attack surface
 
-Alexandria executes untrusted input in several places. These are the areas most worth your attention:
+Alexandria handles untrusted input in the areas below.
 
 ### Network — SSRF guard
 
@@ -30,7 +30,7 @@ and it re-checks after DNS resolution and on every redirect hop. URL intake
 additionally requires `policyLevel: research` or `public`, and honours the
 `fetchAllowedHostSuffixes` allowlist.
 
-Interesting failure modes: a bypass of the deny table, a DNS-rebinding window between resolution and
+Bugs of interest: a bypass of the deny table, a DNS-rebinding window between resolution and
 connection, or a redirect hop that skips re-validation.
 
 ### Containers — research runs
@@ -41,7 +41,7 @@ means deny-all), host volume mounts rejected unless a caller explicitly passes `
 one fail-open knob; nothing in Alexandria sets it), and an env scrub for credential-shaped variables.
 Requires `policyLevel: research` or `public`.
 
-Interesting failure modes: an image-allowlist bypass, argument injection into the `docker` argv, or a
+Bugs of interest: an image-allowlist bypass, argument injection into the `docker` argv, or a
 container surviving a timeout.
 
 ### Plugins — no sandbox

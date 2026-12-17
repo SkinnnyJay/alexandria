@@ -56,4 +56,4 @@ Shared helpers that must stay out of transports: `inferSourceKind`, `approveAndC
 
 - Adding another transport requires minimal additional code
 - Transport-specific bugs can't affect domain logic
-- Parity gaps are explicit; TUI/WS are not “incomplete bugs”
+- The parity gaps are listed above; the read-only TUI and WS are a design choice, not unfinished work
