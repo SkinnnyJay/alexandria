@@ -173,7 +173,7 @@ export const AlexandriaConfig = z.object({
 });
 export type AlexandriaConfig = z.infer<typeof AlexandriaConfig>;
 
-/** Shared default model — aligns with alexandria.example.yaml. */
+/** Shared default model — aligns with examples/config/alexandria.example.yaml. */
 export const DEFAULT_LLM_MODEL = "claude-sonnet-4-5";
 
 /**

@@ -20,7 +20,7 @@ __pycache__/
 *.sqlite-shm
 /vault/
 
-# Local config (copy alexandria.example.yaml → alexandria.yaml)
+# Local config (copy examples/config/alexandria.example.yaml → alexandria.yaml)
 alexandria.yaml
 alexandria.yml
 

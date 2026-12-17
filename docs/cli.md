@@ -51,7 +51,7 @@ directory. Without one, the CLI and TUI use defaults with the current directory 
 To avoid passing `--vault` every time:
 
 ```bash
-cp alexandria.example.yaml alexandria.yaml   # then edit vault.path
+cp examples/config/alexandria.example.yaml alexandria.yaml   # then edit vault.path
 ```
 
-See [alexandria.example.yaml](../alexandria.example.yaml) for every option.
+See [alexandria.example.yaml](../examples/config/alexandria.example.yaml) for every option.
