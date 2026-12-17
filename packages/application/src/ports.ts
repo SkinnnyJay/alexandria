@@ -221,7 +221,7 @@ export interface LibrarianPort {
 }
 
 /**
- * The per-run LLM ledger (ADR-0011). `KnowledgePatch.workflowRunId` points
+ * The per-run LLM ledger (ADR-011). `KnowledgePatch.workflowRunId` points
  * here, so a reviewer can ask what a patch cost to generate and how many
  * attempts it took.
  */

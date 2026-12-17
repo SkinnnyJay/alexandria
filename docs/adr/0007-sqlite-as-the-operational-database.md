@@ -18,4 +18,4 @@ SQLite with FTS5 is the primary search index. `sqlite-vec` extension is availabl
 - No external database dependency (fully serverless/local-first)
 - FTS5 BM25 ranking provides good lexical precision
 - Vector search can be enabled per-deployment by setting `search.enableVector: true`
-- If the SQLite DB is lost, `alex index:rebuild` reconstructs the page index from Git. The approval history (patches, decisions, sessions) is not in Git and does not come back — back up `.alexandria/db.sqlite` if you need it (see ADR-0001)
+- If the SQLite DB is lost, `alex index:rebuild` reconstructs the page index from Git. The approval history (patches, decisions, sessions) is not in Git and does not come back — back up `.alexandria/db.sqlite` if you need it (see ADR-001)

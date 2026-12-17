@@ -138,7 +138,7 @@ function declaredMatrix() {
 
 const declared = declaredMatrix();
 
-test("ADR-0010's table lists every capability the checker knows", () => {
+test("ADR-010's table lists every capability the checker knows", () => {
   assert.deepEqual(
     Object.keys(declared).sort(),
     Object.keys(ROWS).sort(),
@@ -149,7 +149,7 @@ test("ADR-0010's table lists every capability the checker knows", () => {
 for (const [capability, predicates] of Object.entries(ROWS)) {
   test(`parity: ${capability}`, () => {
     const row = declared[capability];
-    assert.ok(row, `ADR-0010 has no row for "${capability}"`);
+    assert.ok(row, `ADR-010 has no row for "${capability}"`);
     for (const transport of TRANSPORTS) {
       const has = (predicates[transport] ?? (() => false))();
       assert.equal(

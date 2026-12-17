@@ -14,7 +14,7 @@ const cruiser = read(".dependency-cruiser.mjs");
 
 function adrRing(n) {
   const start = adr.indexOf(`- Ring ${n}:`);
-  assert.notEqual(start, -1, `ADR-0003 has no "Ring ${n}" bullet`);
+  assert.notEqual(start, -1, `ADR-003 has no "Ring ${n}" bullet`);
   const end = adr.indexOf("\n- ", start + 1);
   const bullet = adr.slice(start, end === -1 ? undefined : end);
   return new Set([...bullet.matchAll(/`([a-z0-9-]+)`/g)].map((m) => m[1]));
@@ -41,7 +41,7 @@ test("every package the ADR names actually exists", () => {
       if (name.endsWith("-")) continue;
       assert.ok(
         existsSync(join(ROOT, "packages", name)),
-        `ADR-0003 Ring ${ring} names "${name}", which is not a package`,
+        `ADR-003 Ring ${ring} names "${name}", which is not a package`,
       );
     }
   }
@@ -91,5 +91,5 @@ test("every workspace package is placed in exactly one ring", () => {
       !declared.has(name) &&
       ![...declared.keys()].some((d) => d.endsWith("-") && name.startsWith(d)),
   );
-  assert.deepEqual(missing, [], `packages missing from ADR-0003: ${missing}`);
+  assert.deepEqual(missing, [], `packages missing from ADR-003: ${missing}`);
 });

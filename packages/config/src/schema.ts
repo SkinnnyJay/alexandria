@@ -36,7 +36,7 @@ export const LlmProviderConfig = z
      * USD spend cap enforced at the LLM boundary, cumulative for the lifetime
      * of one container — a per-invocation cap for the CLI, a per-process cap
      * for the API/MCP/WS servers. Not per request and not per workflow run;
-     * `WorkflowRun.budgetUsd` is a separate per-run ledger (ADR-0011).
+     * `WorkflowRun.budgetUsd` is a separate per-run ledger (ADR-011).
      * 0 = disabled unless explicitly enabled.
      *
      * Covers completions, and embeddings too once

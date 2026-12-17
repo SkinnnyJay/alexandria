@@ -1,5 +1,5 @@
 /**
- * SQLite store for WorkflowRun — the per-run LLM ledger from ADR-0011.
+ * SQLite store for WorkflowRun — the per-run LLM ledger from ADR-011.
  *
  * `patches.workflow_run_id` records which run produced a patch; this store keeps
  * the step, retry and cost detail that `runStep` accumulates for that run.

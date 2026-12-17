@@ -19,7 +19,7 @@ Packages are organized into rings 0–3, enforced by dependency-cruiser:
   `config`, `observability`, `plugin-sdk` — capability packages; may import Rings 0–1
 - Ring 3: `adapter-git`, `adapter-sqlite`, `adapter-fetch`, `adapter-docker`, `adapter-llm`,
   and the composition root `runtime` — may import anything
-- Apps: `cli`, `mcp`, `api`, `tui`, `ws` — thin transports (ADR-0010)
+- Apps: `cli`, `mcp`, `api`, `tui`, `ws` — thin transports (ADR-010)
 
 The authority is `.dependency-cruiser.mjs`, not this list: `pnpm run check-deps` is what
 actually fails a build. The two are checked against each other by
