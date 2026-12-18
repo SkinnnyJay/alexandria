@@ -4,7 +4,7 @@
  * @packageDocumentation
  */
 import { ENCODING } from "../encoding.js";
-import { readFile, realpath } from "node:fs/promises";
+import { open, realpath, stat } from "node:fs/promises";
 import { resolve, relative, sep, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { newSourceRevisionId } from "@alexandria/domain";
@@ -15,6 +15,37 @@ import type { Result } from "@alexandria/errors";
 import { err, ok, appError, ErrorCode } from "@alexandria/errors";
 import { computeContentHash } from "../dedup.js";
 import type { SourceAdapter, AcquireOptions } from "../types.js";
+
+/**
+ * Read at most `maxBytes + 1` bytes so an oversized file is detected without
+ * loading it: the extra byte is the proof that it is over the limit.
+ */
+async function readBounded(path: string, maxBytes: number): Promise<Buffer> {
+  const info = await stat(path);
+  const limit = maxBytes + 1;
+  const handle = await open(path, "r");
+  try {
+    // A regular file's size caps the allocation; anything else (pipe, device)
+    // reports 0 and is still bounded by `limit`.
+    const buffer = Buffer.alloc(
+      info.isFile() ? Math.min(info.size + 1, limit) : limit,
+    );
+    let filled = 0;
+    while (filled < buffer.length) {
+      const { bytesRead } = await handle.read(
+        buffer,
+        filled,
+        buffer.length - filled,
+        null,
+      );
+      if (bytesRead === 0) break;
+      filled += bytesRead;
+    }
+    return buffer.subarray(0, filled);
+  } finally {
+    await handle.close();
+  }
+}
 
 function uriToPath(uri: string): string {
   if (uri.startsWith("file://")) {
@@ -110,7 +141,7 @@ export class FileAdapter implements SourceAdapter {
 
     let raw: Buffer;
     try {
-      raw = await readFile(allowed.value.real);
+      raw = await readBounded(allowed.value.real, maxBytes);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       return err(

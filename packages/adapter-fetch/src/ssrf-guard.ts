@@ -47,6 +47,9 @@ const PRIVATE_IP_PATTERNS: ReadonlyArray<RegExp> = [
 
 export function isPrivateIp(ip: string): boolean {
   const normalized = ip.toLowerCase().replace(/^\[|\]$/g, "");
+  // The patterns are textual prefixes: only an actual IP literal may be tested,
+  // or a hostname like `10.example.com` would match `^10\.`.
+  if (isIP(normalized) === 0) return false;
   if (PRIVATE_IP_PATTERNS.some((pattern) => pattern.test(normalized))) {
     return true;
   }

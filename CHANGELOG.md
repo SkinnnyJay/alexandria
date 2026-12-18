@@ -23,5 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - MCP approvals and rejections are recorded with the new `agent` actor instead of `human`.
 - With `llm.budgetUsd` set, completions and priced embeddings share one queue so concurrent calls cannot overspend the cap.
 - Research containers run with `--memory` (default 512m) and `--pids-limit` (default 256), set by `dockerMemory` and `dockerPidsLimit`. They are named and force-removed on timeout or output overflow instead of being orphaned.
+- Local file intake rejects an oversized file after reading at most one byte past the limit instead of loading it whole.
+- Hostnames such as `10.example.com` are no longer mistaken for private IP literals by the SSRF guard (resolved addresses are still checked).
 
 [Unreleased]: https://github.com/SkinnnyJay/alexandria/commits/main

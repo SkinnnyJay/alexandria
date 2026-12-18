@@ -55,6 +55,14 @@ describe("isSsrfBlocked", () => {
     expect(isPrivateIp(address)).toBe(false);
   });
 
+  it.each(["10.example.com", "127.0.0.1.nip.example", "224.example.org"])(
+    "does not treat the hostname %s as a private IP",
+    (hostname) => {
+      expect(isPrivateIp(hostname)).toBe(false);
+      expect(isSsrfBlocked(`https://${hostname}/`)).toBe(false);
+    },
+  );
+
   it("blocks localhost", () => {
     expect(isSsrfBlocked("http://localhost:3000/")).toBe(true);
   });
