@@ -105,4 +105,22 @@ describe("VaultPath", () => {
   it("rejects empty string", () => {
     expect(() => VaultPath.parse("")).toThrow();
   });
+
+  it.each(["*.md", "notes/[ab].md", "a?.md", ":(top)x.md"])(
+    "rejects glob or pathspec syntax: %s",
+    (p) => {
+      expect(() => VaultPath.parse(p)).toThrow();
+    },
+  );
+
+  it.each([".git/config", "a/.GIT/hooks/x", ".alexandria/config.yaml"])(
+    "rejects repository and tool state: %s",
+    (p) => {
+      expect(() => VaultPath.parse(p)).toThrow();
+    },
+  );
+
+  it("accepts dotfiles that merely start with .git", () => {
+    expect(() => VaultPath.parse(".gitignore")).not.toThrow();
+  });
 });

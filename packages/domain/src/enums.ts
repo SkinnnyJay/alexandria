@@ -44,13 +44,27 @@ export type TrustLevel = z.infer<typeof TrustLevel>;
 export const ApprovalOutcome = z.enum(["approved", "rejected"]);
 export type ApprovalOutcome = z.infer<typeof ApprovalOutcome>;
 
-/** A path relative to the vault root. Never absolute; never contains '..' */
+const RESERVED_SEGMENTS = new Set([".git", ".alexandria"]);
+
+/**
+ * A literal path relative to the vault root. Never absolute, never contains
+ * '..', glob or pathspec characters, and never points into `.git` or
+ * `.alexandria`, which hold repository and tool state rather than pages.
+ */
 export const VaultPath = z
   .string()
   .min(1)
   .refine(
     (p) => !p.startsWith("/") && !p.includes("..") && !p.includes("\\"),
     "VaultPath must be relative and must not contain '..' or backslashes",
+  )
+  .refine(
+    (p) => !/[*?[]/.test(p) && !p.startsWith(":"),
+    "VaultPath must not contain glob characters or start with ':'",
+  )
+  .refine(
+    (p) => !p.split("/").some((s) => RESERVED_SEGMENTS.has(s.toLowerCase())),
+    "VaultPath must not point into .git or .alexandria",
   );
 export type VaultPath = z.infer<typeof VaultPath>;
 

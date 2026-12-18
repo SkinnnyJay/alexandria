@@ -171,6 +171,28 @@ describe("GitVaultAdapter", () => {
     expect(result.value.commitSha).toMatch(/^[0-9a-f]{40}$/);
   });
 
+  it("rejects a glob target instead of deleting every match", async () => {
+    for (const name of ["glob-a.md", "glob-b.md"]) {
+      const path = `glob/${name}`;
+      await adapter.commitPatch(
+        makePatch(path, makeContent(newPageId(), path)),
+      );
+    }
+    const del = { ...makePatch("glob/*.md", ""), op: "delete" as const };
+    const result = await adapter.commitPatch(del);
+    expect(result.ok).toBe(false);
+    expect(await readFile(join(tmpDir, "glob/glob-a.md"), "utf8")).toContain(
+      "Test Page",
+    );
+  });
+
+  it("rejects a patch that targets repository state", async () => {
+    const result = await adapter.commitPatch(
+      makePatch(".git/config", "[core]\n"),
+    );
+    expect(result.ok).toBe(false);
+  });
+
   it("getPage reads and parses the committed file", async () => {
     const id = newPageId();
     const path = "concepts/getpage.md" as Parameters<typeof adapter.getPage>[0];
