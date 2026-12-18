@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { dockerRun, validateDockerRunOptions } from "./index.js";
+import {
+  buildDockerArgs,
+  dockerRun,
+  validateDockerRunOptions,
+} from "./index.js";
 import type { DockerExec, DockerRunOptions } from "./index.js";
 
 describe("validateDockerRunOptions", () => {
@@ -140,5 +144,100 @@ describe("dockerRun outcome classification", () => {
       exitCode: 0,
       stdout: "hello",
     });
+  });
+});
+
+interface Call {
+  args: string[];
+}
+
+function recordingExec(firstFailure?: unknown): {
+  exec: DockerExec;
+  calls: Call[];
+} {
+  const calls: Call[] = [];
+  const exec: DockerExec = (_file, args) => {
+    calls.push({ args });
+    if (calls.length === 1 && firstFailure !== undefined) {
+      return Promise.reject(firstFailure);
+    }
+    return Promise.resolve({ stdout: "", stderr: "" });
+  };
+  return { exec, calls };
+}
+
+describe("buildDockerArgs", () => {
+  const base = {
+    image: "alpine:3.20",
+    env: [],
+    volumes: [],
+    args: ["echo", "hi"],
+    autoRemove: true,
+    memory: "512m",
+    pidsLimit: 256,
+    name: "alexandria-test",
+  };
+
+  it("names the container and sets memory and pids limits before the image", () => {
+    const argv = buildDockerArgs(base, []);
+    expect(argv).toContain("--name=alexandria-test");
+    expect(argv).toContain("--memory=512m");
+    expect(argv).toContain("--pids-limit=256");
+    expect(argv.indexOf("--pids-limit=256")).toBeLessThan(
+      argv.indexOf("alpine:3.20"),
+    );
+    expect(argv.slice(-3)).toEqual(["alpine:3.20", "echo", "hi"]);
+  });
+
+  it("honours overrides", () => {
+    const argv = buildDockerArgs({ ...base, memory: "2g", pidsLimit: 64 }, []);
+    expect(argv).toContain("--memory=2g");
+    expect(argv).toContain("--pids-limit=64");
+  });
+});
+
+describe("dockerRun container lifecycle", () => {
+  it("passes a generated name and default limits to docker run", async () => {
+    const { exec, calls } = recordingExec();
+    await dockerRun(RUN, exec);
+    const argv = calls[0]?.args ?? [];
+    expect(argv.some((a) => /^--name=alexandria-[0-9a-f-]{36}$/.test(a))).toBe(
+      true,
+    );
+    expect(argv).toContain("--memory=512m");
+    expect(argv).toContain("--pids-limit=256");
+  });
+
+  it("removes the container when output exceeds the buffer", async () => {
+    const { exec, calls } = recordingExec({
+      code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER",
+      killed: true,
+      signal: "SIGTERM",
+      message: "maxBuffer length exceeded",
+    });
+    const result = await dockerRun({ ...RUN, name: "alexandria-x" }, exec);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.kind).toBe("startFailed");
+    expect(calls[1]?.args).toEqual(["rm", "-f", "alexandria-x"]);
+  });
+
+  it("removes the container after a timeout", async () => {
+    const { exec, calls } = recordingExec({ killed: true, signal: "SIGTERM" });
+    await dockerRun({ ...RUN, name: "alexandria-y" }, exec);
+    expect(calls[1]?.args).toEqual(["rm", "-f", "alexandria-y"]);
+  });
+
+  it("does not run cleanup after a normal exit", async () => {
+    const { exec, calls } = recordingExec({ code: 2, stdout: "", stderr: "" });
+    await dockerRun(RUN, exec);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("survives a failing cleanup", async () => {
+    const exec: DockerExec = () => Promise.reject(new Error("daemon down"));
+    const result = await dockerRun(RUN, exec);
+    expect(result.ok).toBe(true);
   });
 });

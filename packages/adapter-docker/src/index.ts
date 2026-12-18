@@ -5,36 +5,41 @@
  * @packageDocumentation
  */
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { promisify } from "node:util";
 import type { Result } from "@alexandria/errors";
-import { ok, err, appError, ErrorCode } from "@alexandria/errors";
+import { ok } from "@alexandria/errors";
 import { createLogger } from "@alexandria/observability";
+import {
+  DEFAULT_DOCKER_MEMORY,
+  DEFAULT_DOCKER_PIDS_LIMIT,
+  buildDockerArgs,
+  redactEnv,
+  scrubEnv,
+  validateDockerRunOptions,
+} from "./args.js";
+import type { DockerRunOptions } from "./args.js";
+
+export {
+  DEFAULT_DOCKER_MEMORY,
+  DEFAULT_DOCKER_PIDS_LIMIT,
+  buildDockerArgs,
+  validateDockerRunOptions,
+};
+export type { DockerRunOptions };
 
 const execFileAsync = promisify(execFile);
 const logger = createLogger("adapter-docker");
 
+const DOCKER_BIN = "docker";
+const EXITED = "exited" as const;
 const MAX_LOG_BYTES = 65_536;
 const DEFAULT_TIMEOUT_MS = 300_000;
 const EXEC_BUFFER_BYTES = 262_144;
 const AVAILABILITY_TIMEOUT_MS = 5_000;
-
-export interface DockerRunOptions {
-  image: string;
-  /** Environment variables as KEY=VALUE strings */
-  env?: string[];
-  /** Volume mounts as host:container strings — rejected by default */
-  volumes?: string[];
-  /** Command arguments to pass after the image */
-  args?: string[];
-  /** Timeout in milliseconds (default 5 minutes) */
-  timeoutMs?: number;
-  /** --rm: auto-remove container after run (default true) */
-  autoRemove?: boolean;
-  /** Allow host volume mounts (default false) */
-  allowVolumes?: boolean;
-  /** Optional allowlist of exact image names/tags */
-  allowedImages?: string[];
-}
+const CLEANUP_TIMEOUT_MS = 15_000;
+const MAXBUFFER_CODE = "ERR_CHILD_PROCESS_STDIO_MAXBUFFER";
+const CONTAINER_NAME_PREFIX = "alexandria-";
 
 /**
  * What actually happened to the child process.
@@ -78,86 +83,6 @@ export type DockerExec = (
 const defaultExec: DockerExec = (file, args, options) =>
   execFileAsync(file, args, options);
 
-const BLOCKED_ENV_PREFIXES = [
-  "AWS_",
-  "GOOGLE_",
-  "AZURE_",
-  "OPENAI_",
-  "ANTHROPIC_",
-  "PATH",
-  "LD_",
-  "DYLD_",
-];
-
-function scrubEnv(env: string[]): Result<string[]> {
-  const scrubbed: string[] = [];
-  for (const entry of env) {
-    const key = entry.split("=")[0] ?? "";
-    if (BLOCKED_ENV_PREFIXES.some((p) => key === p || key.startsWith(p))) {
-      return err(
-        appError(
-          ErrorCode.enum.DOCKER_RUN_FAILED,
-          `Environment variable blocked: ${key}`,
-        ),
-      );
-    }
-    scrubbed.push(entry);
-  }
-  return ok(scrubbed);
-}
-
-/** Validate the host-level execution policy before Docker is invoked. */
-export function validateDockerRunOptions(
-  options: Pick<
-    DockerRunOptions,
-    "image" | "volumes" | "allowVolumes" | "allowedImages"
-  >,
-): Result<void> {
-  const allowedImages = options.allowedImages ?? [];
-  if (!allowedImages.includes(options.image)) {
-    return err(
-      appError(
-        ErrorCode.enum.DOCKER_RUN_FAILED,
-        `Image not in allowlist: ${options.image}`,
-      ),
-    );
-  }
-
-  if ((options.volumes?.length ?? 0) > 0 && options.allowVolumes !== true) {
-    return err(
-      appError(
-        ErrorCode.enum.DOCKER_RUN_FAILED,
-        "Host volume mounts are disabled; set allowVolumes to override",
-      ),
-    );
-  }
-
-  return ok(undefined);
-}
-
-type ResolvedOptions = DockerRunOptions &
-  Required<Pick<DockerRunOptions, "env" | "volumes" | "args" | "autoRemove">>;
-
-function buildDockerArgs(options: ResolvedOptions, env: string[]): string[] {
-  const dockerArgs = [
-    "run",
-    "--network=none",
-    "--cap-drop=ALL",
-    "--security-opt=no-new-privileges",
-  ];
-  if (options.autoRemove) dockerArgs.push("--rm");
-  for (const e of env) dockerArgs.push("-e", e);
-  for (const v of options.volumes) dockerArgs.push("-v", v);
-  dockerArgs.push(options.image, ...options.args);
-  return dockerArgs;
-}
-
-function redactEnv(dockerArgs: string[]): string[] {
-  return dockerArgs.map((arg, i) =>
-    dockerArgs[i - 1] === "-e" ? `${arg.split("=")[0] ?? ""}=***` : arg,
-  );
-}
-
 interface ExecFailure {
   code?: unknown;
   signal?: NodeJS.Signals | null;
@@ -191,18 +116,26 @@ function failureOutcome(
   const stdout = (e.stdout ?? "").slice(0, MAX_LOG_BYTES);
   const stderr = (e.stderr ?? "").slice(0, MAX_LOG_BYTES);
 
+  // Node kills the child when output passes maxBuffer and sets `killed`, so
+  // test this before the signal check or it would read as a timeout.
+  if (e.code === MAXBUFFER_CODE) {
+    const reason = `docker output exceeded ${EXEC_BUFFER_BYTES} bytes; container removed`;
+    logger.error({ image, durationMs }, reason);
+    return { kind: "startFailed", reason, durationMs };
+  }
+
   // Check signals before numeric `code`. The timeout kills the docker CLI, not necessarily
   // the container.
   if (e.signal != null || e.killed === true) {
     logger.warn(
       { image, durationMs, timeoutMs, signal: e.signal },
-      "docker run timed out; container may still be running",
+      "docker run timed out; removing container",
     );
     return { kind: "timedOut", timeoutMs, stdout, stderr, durationMs };
   }
   if (typeof e.code === "number") {
     return {
-      kind: "exited",
+      kind: EXITED,
       exitCode: e.code,
       stdout,
       stderr,
@@ -212,15 +145,38 @@ function failureOutcome(
   return startFailure(image, e, durationMs);
 }
 
+/**
+ * Best-effort `docker rm -f`. Killing the docker CLI (timeout, output cap) does
+ * not stop the container, so every non-exit path removes it by name.
+ */
+async function removeContainer(exec: DockerExec, name: string): Promise<void> {
+  try {
+    await exec(DOCKER_BIN, ["rm", "-f", name], {
+      timeout: CLEANUP_TIMEOUT_MS,
+      maxBuffer: EXEC_BUFFER_BYTES,
+      env: { PATH: process.env.PATH ?? "/usr/bin:/bin" },
+    });
+  } catch (caught: unknown) {
+    logger.warn(
+      {
+        name,
+        error: caught instanceof Error ? caught.message : String(caught),
+      },
+      "docker rm -f failed; container may be orphaned",
+    );
+  }
+}
+
 async function execute(
   exec: DockerExec,
   image: string,
   dockerArgs: string[],
   timeoutMs: number,
+  name: string,
 ): Promise<DockerRunOutcome> {
   const startedAt = Date.now();
   try {
-    const { stdout, stderr } = await exec("docker", dockerArgs, {
+    const { stdout, stderr } = await exec(DOCKER_BIN, dockerArgs, {
       timeout: timeoutMs,
       maxBuffer: EXEC_BUFFER_BYTES,
       env: { PATH: process.env.PATH ?? "/usr/bin:/bin" },
@@ -228,7 +184,7 @@ async function execute(
     const durationMs = Date.now() - startedAt;
     logger.info({ image, durationMs, exitCode: 0 }, "docker run succeeded");
     return {
-      kind: "exited",
+      kind: EXITED,
       exitCode: 0,
       stdout: stdout.slice(0, MAX_LOG_BYTES),
       stderr: stderr.slice(0, MAX_LOG_BYTES),
@@ -236,7 +192,9 @@ async function execute(
     };
   } catch (caught: unknown) {
     const durationMs = Date.now() - startedAt;
-    return failureOutcome(image, caught, { durationMs, timeoutMs });
+    const outcome = failureOutcome(image, caught, { durationMs, timeoutMs });
+    if (outcome.kind !== EXITED) await removeContainer(exec, name);
+    return outcome;
   }
 }
 
@@ -253,6 +211,9 @@ export async function dockerRun(
     autoRemove = true,
     allowVolumes = false,
     allowedImages,
+    memory = DEFAULT_DOCKER_MEMORY,
+    pidsLimit = DEFAULT_DOCKER_PIDS_LIMIT,
+    name = `${CONTAINER_NAME_PREFIX}${randomUUID()}`,
   } = options;
 
   const policyResult = validateDockerRunOptions({
@@ -267,17 +228,17 @@ export async function dockerRun(
   if (!envResult.ok) return envResult;
 
   const dockerArgs = buildDockerArgs(
-    { image, env, volumes, args, autoRemove },
+    { image, env, volumes, args, autoRemove, memory, pidsLimit, name },
     envResult.value,
   );
   logger.info({ image, args: redactEnv(dockerArgs) }, "docker run");
-  return ok(await execute(exec, image, dockerArgs, timeoutMs));
+  return ok(await execute(exec, image, dockerArgs, timeoutMs, name));
 }
 
 /** Check if Docker is available in PATH */
 export async function isDockerAvailable(): Promise<boolean> {
   try {
-    await execFileAsync("docker", ["info"], {
+    await execFileAsync(DOCKER_BIN, ["info"], {
       timeout: AVAILABILITY_TIMEOUT_MS,
     });
     return true;

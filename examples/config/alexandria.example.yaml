@@ -47,6 +47,9 @@ search:
 #     workspace: engineering
 
 dockerAllowedImages: [] # e.g. ["ghcr.io/org/experiment:latest"]
+# Resource limits for research containers (these are the defaults).
+# dockerMemory: 512m
+# dockerPidsLimit: 256
 
 # When non-empty, URL fetch must match one of these host suffixes (SSRF allowlist).
 # Empty = deny-by-default host checks still apply (private/link-local blocked).

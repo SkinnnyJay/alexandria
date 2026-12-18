@@ -36,7 +36,9 @@ connection, or a redirect hop that skips re-validation.
 ### Containers — research runs
 
 `packages/adapter-docker` runs experiments with `--network=none`, `--cap-drop=ALL`,
-`--security-opt=no-new-privileges`, an exact-match image allowlist (`dockerAllowedImages`, empty
+`--security-opt=no-new-privileges`, `--memory` (default 512m, `dockerMemory`) and `--pids-limit`
+(default 256, `dockerPidsLimit`), a named container that is force-removed on timeout or when output
+passes the 256 KiB buffer, an exact-match image allowlist (`dockerAllowedImages`, empty
 means deny-all), host volume mounts rejected unless a caller explicitly passes `allowVolumes` (the
 one fail-open knob; nothing in Alexandria sets it), and an env scrub for credential-shaped variables.
 Requires `policyLevel: research` or `public`.

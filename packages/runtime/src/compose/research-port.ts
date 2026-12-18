@@ -19,7 +19,12 @@ export function createResearchPort(config: AlexandriaConfig): ResearchPort {
       return labWikiRun(input, {
         isAvailable: isDockerAvailable,
         run: (opts) =>
-          dockerRun({ ...opts, allowedImages: config.dockerAllowedImages }),
+          dockerRun({
+            ...opts,
+            allowedImages: config.dockerAllowedImages,
+            memory: config.dockerMemory,
+            pidsLimit: config.dockerPidsLimit,
+          }),
       });
     },
   };

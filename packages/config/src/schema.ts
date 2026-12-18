@@ -26,6 +26,7 @@ export type LlmProvider = z.infer<typeof LlmProvider>;
 
 const PROVIDER = LlmProvider.enum;
 const DEFAULT_EMBEDDING_PROVIDER = EmbeddingProvider.enum.hash;
+const DEFAULT_DOCKER_PIDS_LIMIT = 256;
 const DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small";
 
 export const LlmProviderConfig = z
@@ -144,6 +145,17 @@ export const AlexandriaConfig = z.object({
   policyLevel: PolicyLevel.default(PolicyLevel.enum.local),
   /** Allowlisted Docker images for research (empty = deny all). */
   dockerAllowedImages: z.array(z.string()).default([]),
+  /** `docker run --memory` for research containers (e.g. "512m", "2g"). */
+  dockerMemory: z
+    .string()
+    .regex(/^[1-9]\d*[bkmg]?$/i, "e.g. 512m or 2g")
+    .default("512m"),
+  /** `docker run --pids-limit` for research containers. */
+  dockerPidsLimit: z
+    .number()
+    .int()
+    .positive()
+    .default(DEFAULT_DOCKER_PIDS_LIMIT),
   /**
    * Optional hostname allowlist for URL intake (suffixes). Empty = deny-list only.
    */
