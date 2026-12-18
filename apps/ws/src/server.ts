@@ -7,13 +7,18 @@ import {
 import { MAX_WS_PAYLOAD_BYTES } from "@alexandria/contracts";
 import { initLogger } from "@alexandria/observability";
 import type { AlexandriaContainer } from "@alexandria/runtime";
-import { createContainer, registerGracefulShutdown } from "@alexandria/runtime";
+import {
+  createContainer,
+  isLoopbackOnlyRequest,
+  registerGracefulShutdown,
+} from "@alexandria/runtime";
 import { WebSocketServer } from "ws";
 import { assertWsBindingAllowed, isWsAuthorized } from "./auth.js";
 import { attachWsHandlers } from "./connection.js";
 import { logger } from "./logger.js";
 
 const UNAUTHORIZED_STATUS = 401;
+const FORBIDDEN_STATUS = 403;
 
 function loadConfig(env: Env): AlexandriaConfig {
   try {
@@ -53,7 +58,17 @@ function listen(env: Env): WebSocketServer {
               "Unauthorized",
             ),
         }
-      : {}),
+      : {
+          verifyClient: (info, done) =>
+            done(
+              isLoopbackOnlyRequest({
+                origin: info.req.headers.origin,
+                host: info.req.headers.host,
+              }),
+              FORBIDDEN_STATUS,
+              "Browser and cross-host connections need an API token",
+            ),
+        }),
   });
 }
 

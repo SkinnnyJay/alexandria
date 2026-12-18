@@ -15,4 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Plugin SDK with an in-process tier for source adapters and workflows.
 - Evaluation harness with a retrieval quality gate.
 
+### Security
+
+- Patch targets may not contain glob characters or point into `.git` or `.alexandria`.
+- The HTTP API and WebSocket server refuse browser (`Origin`) and non-loopback `Host` requests when no token is set.
+
 [Unreleased]: https://github.com/SkinnnyJay/alexandria/commits/main

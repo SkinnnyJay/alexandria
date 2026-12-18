@@ -6,7 +6,10 @@
 import type { AlexandriaConfig } from "@alexandria/config";
 import { ErrorCode } from "@alexandria/errors";
 import type { AlexandriaContainer } from "@alexandria/runtime";
-import { isBearerAuthorized as sharedIsBearerAuthorized } from "@alexandria/runtime";
+import {
+  isBearerAuthorized as sharedIsBearerAuthorized,
+  isLoopbackOnlyRequest,
+} from "@alexandria/runtime";
 import { Hono } from "hono";
 import { HTTP_STATUS, refuse } from "./http.js";
 import { createRateLimiter } from "./rate-limit.js";
@@ -55,6 +58,26 @@ function requireToken(app: Hono, apiToken: string): void {
   });
 }
 
+/** Without a token, only local clients may call the API, never a web page. */
+function requireLocalClient(app: Hono): void {
+  app.use("*", async (c, next) => {
+    if (c.req.path === HEALTH_PATH) return next();
+    const local = isLoopbackOnlyRequest({
+      origin: c.req.header("origin"),
+      host: c.req.header("host"),
+    });
+    if (!local) {
+      return refuse(
+        c,
+        ErrorCode.enum.POLICY_CAPABILITY_DENIED,
+        "Browser and cross-host requests need an API token",
+        HTTP_STATUS.forbidden,
+      );
+    }
+    return next();
+  });
+}
+
 export function createApp(
   container: AlexandriaContainer,
   config: AlexandriaConfig,
@@ -66,6 +89,7 @@ export function createApp(
     options.intakeRateLimitPerMinute ?? DEFAULT_INTAKES_PER_MINUTE,
   );
   if (options.apiToken !== undefined) requireToken(app, options.apiToken);
+  else requireLocalClient(app);
 
   app.get("/health", (c) => c.json({ ok: true }));
   app.post("/intake", intakeHandler(context, allowIntake));

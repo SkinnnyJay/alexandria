@@ -63,3 +63,20 @@ export function isBearerAuthorized(
     provided.length === expected.length && timingSafeEqual(provided, expected)
   );
 }
+
+/**
+ * Whether an unauthenticated request could have come from a web page rather
+ * than a local client. A browser always sends `Origin` on a cross-site POST or
+ * WebSocket upgrade, and a DNS-rebinding page carries a foreign `Host`; curl,
+ * the CLI and other local tools send neither. Only meaningful when no token is
+ * configured: a bearer token already forces a CORS preflight.
+ */
+export function isLoopbackOnlyRequest(headers: {
+  origin?: string | undefined;
+  host?: string | undefined;
+}): boolean {
+  if (headers.origin !== undefined) return false;
+  if (headers.host === undefined) return true;
+  const host = headers.host.replace(/:\d+$/, "").replace(/^\[(.*)\]$/, "$1");
+  return isLoopbackHost(host);
+}

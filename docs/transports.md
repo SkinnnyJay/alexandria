@@ -57,6 +57,8 @@ limited to 30 requests per minute.
 Binds loopback by default. A non-loopback `HOST` requires both `ALEX_ALLOW_REMOTE=1` and `ALEX_API_TOKEN`,
 and every route except `GET /health` then needs `Authorization: Bearer $ALEX_API_TOKEN`. There is no
 CORS layer — this is deliberate; put it behind a reverse proxy if you need browser access.
+Without a token, requests that carry an `Origin` header or a non-loopback `Host` are refused with 403, so a
+web page cannot drive a local server.
 
 ## WebSocket
 
@@ -80,7 +82,8 @@ Protocol is one JSON object per message:
 ```
 
 Same auth rule as the HTTP API: non-loopback binds require `ALEX_ALLOW_REMOTE=1` +
-`ALEX_API_TOKEN`, supplied as an `Authorization: Bearer …` header on the handshake. Messages above
+`ALEX_API_TOKEN`, supplied as an `Authorization: Bearer …` header on the handshake. Without a token, handshakes with an
+`Origin` header or a non-loopback `Host` are refused. Messages above
 `MAX_WS_PAYLOAD_BYTES` (64 KiB) are rejected by the server.
 
 ## TUI

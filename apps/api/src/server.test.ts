@@ -111,6 +111,26 @@ describe("HTTP API", () => {
     expect(isBearerAuthorized(undefined, "test-token")).toBe(false);
   });
 
+  it("refuses browser and DNS-rebinding requests when no token is set", async () => {
+    const crossOrigin = await app.request("/intake", {
+      method: "POST",
+      headers: {
+        "content-type": "text/plain",
+        origin: "https://evil.example",
+      },
+      body: "{}",
+    });
+    expect(crossOrigin.status).toBe(403);
+    const rebinding = await app.request("/search?q=x", {
+      headers: { host: "rebind.evil.example:3000" },
+    });
+    expect(rebinding.status).toBe(403);
+    const local = await app.request("/search?q=x", {
+      headers: { host: "127.0.0.1:3000" },
+    });
+    expect(local.status).toBe(200);
+  });
+
   it("rejects a librarian dryRun that is not a boolean", async () => {
     const bodies = [
       JSON.stringify({ dryRun: "true" }),

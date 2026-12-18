@@ -3,6 +3,7 @@ import {
   assertBindingAllowed,
   isBearerAuthorized,
   isLoopbackHost,
+  isLoopbackOnlyRequest,
 } from "./transport-guard.js";
 
 describe("isLoopbackHost", () => {
@@ -82,5 +83,23 @@ describe("isBearerAuthorized", () => {
 
   it("rejects the raw token without the Bearer scheme", () => {
     expect(isBearerAuthorized("secret", "secret")).toBe(false);
+  });
+});
+
+describe("isLoopbackOnlyRequest", () => {
+  it.each([
+    {},
+    { host: "localhost:3000" },
+    { host: "127.0.0.1" },
+    { host: "[::1]:8080" },
+  ])("accepts a local client: %j", (headers) => {
+    expect(isLoopbackOnlyRequest(headers)).toBe(true);
+  });
+
+  it.each([
+    { origin: "https://evil.example", host: "localhost:3000" },
+    { host: "rebind.evil.example:3000" },
+  ])("rejects a browser or rebinding request: %j", (headers) => {
+    expect(isLoopbackOnlyRequest(headers)).toBe(false);
   });
 });

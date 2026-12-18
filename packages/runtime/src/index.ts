@@ -13,6 +13,7 @@ export {
   assertBindingAllowed,
   isBearerAuthorized,
   isLoopbackHost,
+  isLoopbackOnlyRequest,
   LOOPBACK_HOSTS,
 } from "./transport-guard.js";
 export type { BindingEnv } from "./transport-guard.js";
