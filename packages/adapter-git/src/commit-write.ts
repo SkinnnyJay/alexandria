@@ -1,4 +1,5 @@
 import { mkdir, writeFile } from "node:fs/promises";
+import { errorMessage } from "@alexandria/errors";
 import { dirname } from "node:path";
 import type { StagedPatch } from "@alexandria/contracts";
 import type { SimpleGit } from "simple-git";
@@ -11,7 +12,6 @@ import {
   lastCommitTouching,
   requireNewHead,
 } from "./git-commands.js";
-import { errorMessage } from "./messages.js";
 import type { PreWriteState } from "./working-tree.js";
 import {
   baseConflict,

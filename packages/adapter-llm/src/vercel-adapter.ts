@@ -8,7 +8,7 @@ import type { LanguageModel } from "ai";
 import type { LlmPort } from "./port.js";
 import type { ModelRequest, ModelResponse } from "@alexandria/contracts";
 import type { Result } from "@alexandria/errors";
-import { ok, err, appError, ErrorCode } from "@alexandria/errors";
+import { ok, err, appError, ErrorCode, errorMessage } from "@alexandria/errors";
 
 const MODEL_COSTS_PER_M: Record<string, { input: number; output: number }> = {
   // Anthropic prices verified 2026-08-22.
@@ -81,7 +81,7 @@ export class VercelAiAdapter implements LlmPort {
     try {
       return this.toResponse(await this.generate(request));
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : String(e);
+      const msg = errorMessage(e);
       return err(
         appError(
           ErrorCode.enum.LLM_GENERATION_FAILED,

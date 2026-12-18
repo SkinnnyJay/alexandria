@@ -10,6 +10,7 @@ import { DecisionSchema } from "@alexandria/contracts";
 import type { DecisionId, PatchId } from "@alexandria/domain";
 import type { DecisionStorePort } from "@alexandria/application";
 import type { DB } from "./db.js";
+import { operationFailed } from "./operation-failed.js";
 
 interface DecisionRow {
   id: string;
@@ -61,13 +62,7 @@ export class SqliteDecisionStore implements DecisionStorePort {
         );
       return ok(decision);
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return err(
-        appError(
-          ErrorCode.enum.INTERNAL_ERROR,
-          `Failed to save decision: ${msg}`,
-        ),
-      );
+      return operationFailed("Failed to save decision", e);
     }
   }
 
@@ -83,13 +78,7 @@ export class SqliteDecisionStore implements DecisionStorePort {
       }
       return ok(rowToDecision(row));
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return err(
-        appError(
-          ErrorCode.enum.INTERNAL_ERROR,
-          `Failed to get decision: ${msg}`,
-        ),
-      );
+      return operationFailed("Failed to get decision", e);
     }
   }
 
@@ -102,13 +91,7 @@ export class SqliteDecisionStore implements DecisionStorePort {
         .all(patchId) as DecisionRow[];
       return ok(rows.map(rowToDecision));
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return err(
-        appError(
-          ErrorCode.enum.INTERNAL_ERROR,
-          `Failed to list decisions: ${msg}`,
-        ),
-      );
+      return operationFailed("Failed to list decisions", e);
     }
   }
 }

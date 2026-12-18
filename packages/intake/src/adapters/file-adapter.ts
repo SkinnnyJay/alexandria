@@ -12,7 +12,7 @@ import type { SourceId } from "@alexandria/domain";
 import { DEFAULT_MAX_SOURCE_BYTES } from "@alexandria/domain";
 import type { SourceRevision } from "@alexandria/contracts";
 import type { Result } from "@alexandria/errors";
-import { err, ok, appError, ErrorCode } from "@alexandria/errors";
+import { err, ok, appError, ErrorCode, errorMessage } from "@alexandria/errors";
 import { computeContentHash } from "../dedup.js";
 import type { SourceAdapter, AcquireOptions } from "../types.js";
 
@@ -89,7 +89,7 @@ export class FileAdapter implements SourceAdapter {
     try {
       real = await realpath(abs);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
+      const msg = errorMessage(e);
       return err(
         appError(
           ErrorCode.enum.SOURCE_FETCH_FAILED,
@@ -126,7 +126,7 @@ export class FileAdapter implements SourceAdapter {
     try {
       filePath = uriToPath(uri);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
+      const msg = errorMessage(e);
       return err(
         appError(
           ErrorCode.enum.SOURCE_FETCH_FAILED,
@@ -143,7 +143,7 @@ export class FileAdapter implements SourceAdapter {
     try {
       raw = await readBounded(allowed.value.real, maxBytes);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
+      const msg = errorMessage(e);
       return err(
         appError(
           ErrorCode.enum.SOURCE_FETCH_FAILED,

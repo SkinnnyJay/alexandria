@@ -2,12 +2,11 @@ import { readFile } from "node:fs/promises";
 import type { KnowledgePage } from "@alexandria/contracts";
 import type { PageKind } from "@alexandria/domain";
 import type { Result } from "@alexandria/errors";
-import { appError, ErrorCode, err, ok } from "@alexandria/errors";
+import { appError, ErrorCode, err, ok, errorMessage } from "@alexandria/errors";
 import { buildPage, parseFrontmatter } from "@alexandria/vault";
 import type { SimpleGit } from "simple-git";
 import { ENCODING } from "./encoding.js";
 import { log } from "./logger.js";
-import { errorMessage } from "./messages.js";
 
 // Bounds how many raw documents are resident at once.
 const LIST_PAGES_READ_CONCURRENCY = 16;

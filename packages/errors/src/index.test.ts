@@ -8,6 +8,7 @@ import {
   mapResult,
   flatMapResult,
   unwrap,
+  errorMessage,
 } from "./index.js";
 
 describe("Result<T>", () => {
@@ -66,5 +67,17 @@ describe("Result<T>", () => {
 
   it("unwrap throws on err", () => {
     expect(() => unwrap(err(appError("INTERNAL_ERROR", "fail")))).toThrow();
+  });
+});
+
+describe("errorMessage", () => {
+  it("uses the message of an Error", () => {
+    expect(errorMessage(new Error("boom"))).toBe("boom");
+  });
+
+  it("stringifies anything else", () => {
+    expect(errorMessage("plain")).toBe("plain");
+    expect(errorMessage(42)).toBe("42");
+    expect(errorMessage(undefined)).toBe("undefined");
   });
 });

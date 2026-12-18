@@ -16,6 +16,7 @@ import { WebSocketServer } from "ws";
 import { assertWsBindingAllowed, isWsAuthorized } from "./auth.js";
 import { attachWsHandlers } from "./connection.js";
 import { logger } from "./logger.js";
+import { errorMessage } from "@alexandria/errors";
 
 const UNAUTHORIZED_STATUS = 401;
 const FORBIDDEN_STATUS = 403;
@@ -26,7 +27,7 @@ function loadConfig(env: Env): AlexandriaConfig {
     assertLlmKeysPresent(config, env);
     return config;
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = errorMessage(e);
     logger.error({ err: msg }, "Failed to load config (WS is fail-closed)");
     return process.exit(1);
   }
@@ -37,7 +38,7 @@ function checkBinding(env: Env): void {
   try {
     assertWsBindingAllowed(env);
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = errorMessage(e);
     logger.error({ host: env.HOST }, msg);
     process.exit(1);
   }

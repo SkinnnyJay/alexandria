@@ -20,6 +20,7 @@ import {
   assertBindingAllowed,
 } from "@alexandria/runtime";
 import { createApp } from "./server.js";
+import { errorMessage } from "@alexandria/errors";
 
 export { createApp } from "./server.js";
 
@@ -58,7 +59,7 @@ async function main(): Promise<void> {
   try {
     assertBindingAllowed(env, "HTTP API");
   } catch (e) {
-    log.error({ host }, e instanceof Error ? e.message : String(e));
+    log.error({ host }, errorMessage(e));
     process.exit(1);
   }
 

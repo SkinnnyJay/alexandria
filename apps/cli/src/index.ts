@@ -8,6 +8,7 @@ import { isMainModule } from "@alexandria/runtime";
 import { EXIT_FAILURE } from "./context.js";
 import { endCommandProbe } from "./probe.js";
 import { buildProgram } from "./program.js";
+import { errorMessage } from "@alexandria/errors";
 
 export { parsePositiveInteger } from "./context.js";
 
@@ -21,7 +22,7 @@ if (isMainModule(import.meta.url)) {
       async (e: unknown) => {
         await endCommandProbe("failed");
         await closeContainers();
-        const msg = e instanceof Error ? e.message : String(e);
+        const msg = errorMessage(e);
         console.error(`✗ ${msg}`);
         process.exitCode = EXIT_FAILURE;
       },

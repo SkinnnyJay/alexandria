@@ -3,6 +3,7 @@ import type { AlexandriaContainer } from "@alexandria/runtime";
 import type { WebSocket, WebSocketServer } from "ws";
 import { logger } from "./logger.js";
 import { handleWsMessage } from "./message-handler.js";
+import { errorMessage } from "@alexandria/errors";
 
 function safeSend(socket: WebSocket, payload: unknown): void {
   if (socket.readyState !== socket.OPEN) return;
@@ -10,7 +11,7 @@ function safeSend(socket: WebSocket, payload: unknown): void {
     socket.send(JSON.stringify(payload));
   } catch (error) {
     // Must not throw: inside a fulfillment handler it would become an unhandled rejection.
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     logger.warn({ err: message }, "failed to write websocket reply");
   }
 }
@@ -27,7 +28,7 @@ function reply(
   return handleWsMessage(container, raw).then(
     (result) => safeSend(socket, result),
     (error: unknown) => {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = errorMessage(error);
       logger.error({ err: message }, "unhandled failure in ws handler");
       refuse(socket, "Internal error");
     },

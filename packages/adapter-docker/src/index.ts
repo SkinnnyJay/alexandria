@@ -8,7 +8,7 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { promisify } from "node:util";
 import type { Result } from "@alexandria/errors";
-import { ok } from "@alexandria/errors";
+import { ok, errorMessage } from "@alexandria/errors";
 import { createLogger } from "@alexandria/observability";
 import {
   DEFAULT_DOCKER_MEMORY,
@@ -160,7 +160,7 @@ async function removeContainer(exec: DockerExec, name: string): Promise<void> {
     logger.warn(
       {
         name,
-        error: caught instanceof Error ? caught.message : String(caught),
+        error: errorMessage(caught),
       },
       "docker rm -f failed; container may be orphaned",
     );

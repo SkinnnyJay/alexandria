@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { AlexandriaConfig } from "./schema.js";
+import { errorMessage } from "@alexandria/errors";
 
 const CONFIG_FILENAMES = [
   ".alexandria/config.yaml",
@@ -16,7 +17,7 @@ function parseConfigFile(filePath: string): AlexandriaConfig {
   try {
     parsed = parseYaml(raw);
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = errorMessage(e);
     throw new Error(`Invalid YAML in ${filePath}: ${msg}`);
   }
   const cfg = AlexandriaConfig.parse(parsed);

@@ -7,7 +7,7 @@ import type { SessionId } from "@alexandria/domain";
 import type { WorkflowRun, WorkflowStep } from "@alexandria/contracts";
 import { StepStatus } from "@alexandria/contracts";
 import type { Result } from "@alexandria/errors";
-import { err, ok, appError, ErrorCode } from "@alexandria/errors";
+import { err, ok, appError, ErrorCode, errorMessage } from "@alexandria/errors";
 import type { StepDefinition, StepResult } from "./step.js";
 
 /** Minimal logger shape — avoids Ring 1 → Ring 2 dependency on observability. */
@@ -106,7 +106,7 @@ async function execute<TCtx, TIn, TOut>(
   try {
     return { threw: false, result: await step.run(ctx, input) };
   } catch (thrown) {
-    const message = thrown instanceof Error ? thrown.message : String(thrown);
+    const message = errorMessage(thrown);
     ctx.logger.error({ step: step.name, attempt, err: thrown }, "Step threw");
     return { threw: true, message };
   }

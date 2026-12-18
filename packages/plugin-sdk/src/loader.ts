@@ -4,7 +4,7 @@
  * @packageDocumentation
  */
 import type { Result } from "@alexandria/errors";
-import { appError, ErrorCode, err, ok } from "@alexandria/errors";
+import { appError, ErrorCode, err, ok, errorMessage } from "@alexandria/errors";
 import type { PluginPolicyLevel } from "./loading/capabilities.js";
 import { checkManifestCapabilities } from "./loading/capabilities.js";
 import type { DiscoveredPlugin } from "./loading/discover.js";
@@ -55,7 +55,7 @@ async function activate(
     if (loaded?.ok === true) return loaded;
     return failed(loaded?.error?.message ?? "onLoad did not return a Result");
   } catch (e) {
-    return failed(e instanceof Error ? e.message : String(e));
+    return failed(errorMessage(e));
   }
 }
 
@@ -100,7 +100,7 @@ export async function loadPluginsFromDir(
   try {
     discovered = await discoverPlugins(dir);
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = errorMessage(e);
     return err(
       appError(
         ErrorCode.enum.PLUGIN_EXECUTION_FAILED,

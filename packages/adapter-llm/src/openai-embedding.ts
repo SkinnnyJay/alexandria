@@ -8,7 +8,7 @@
 import { createOpenAI } from "@ai-sdk/openai";
 import { EmbeddingProvider } from "@alexandria/config";
 import { embedMany } from "ai";
-import { ok, err, appError, ErrorCode } from "@alexandria/errors";
+import { ok, err, appError, ErrorCode, errorMessage } from "@alexandria/errors";
 import type { Result } from "@alexandria/errors";
 import type { EmbeddingPort, EmbeddingBatch } from "@alexandria/application";
 
@@ -56,7 +56,7 @@ export function createOpenAiEmbedding(
             : {}),
         });
       } catch (e: unknown) {
-        const msg = e instanceof Error ? e.message : String(e);
+        const msg = errorMessage(e);
         return err(
           appError(
             ErrorCode.enum.LLM_GENERATION_FAILED,

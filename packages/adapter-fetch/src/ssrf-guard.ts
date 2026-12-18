@@ -8,7 +8,7 @@
 import { lookup as defaultLookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import type { Result } from "@alexandria/errors";
-import { appError, ErrorCode, err, ok } from "@alexandria/errors";
+import { appError, ErrorCode, err, ok, errorMessage } from "@alexandria/errors";
 import {
   embeddedIpv4,
   IP_VERSION_4,
@@ -217,7 +217,7 @@ export async function resolvePublicAddresses(
     const records = await lookupFn(hostname, { all: true, verbatim: true });
     return pinRecords(url, hostname, records);
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = errorMessage(e);
     return blocked(`DNS lookup failed for ${hostname}: ${msg}`, "dns_error");
   }
 }

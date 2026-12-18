@@ -107,3 +107,8 @@ export function unwrap<T>(result: Result<T>): T {
   }
   return result.value;
 }
+
+/** Human-readable message for anything thrown or caught. */
+export function errorMessage(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}

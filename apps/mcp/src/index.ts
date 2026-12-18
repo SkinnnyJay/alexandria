@@ -27,6 +27,7 @@ import type { AlexandriaContainer } from "@alexandria/runtime";
 import { handleMcpTool } from "./handlers.js";
 import { logger } from "./tool-call.js";
 import { TOOLS } from "./tools.js";
+import { errorMessage } from "@alexandria/errors";
 
 export { handleMcpTool } from "./handlers.js";
 export * from "./schemas.js";
@@ -63,7 +64,7 @@ if (isMainModule(import.meta.url)) {
     config = requireConfig();
     assertLlmKeysPresent(config, loadEnv());
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = errorMessage(e);
     logger.error(
       { err: msg },
       "Failed to load Alexandria config (MCP is fail-closed)",

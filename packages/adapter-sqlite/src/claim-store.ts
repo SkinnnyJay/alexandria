@@ -11,6 +11,7 @@ import type { ClaimId, PageId } from "@alexandria/domain";
 import type { ClaimStorePort } from "@alexandria/application";
 import type { Statement } from "better-sqlite3";
 import type { DB } from "./db.js";
+import { operationFailed } from "./operation-failed.js";
 
 interface ClaimRow {
   id: string;
@@ -66,13 +67,7 @@ export class SqliteClaimStore implements ClaimStorePort {
       this.bind(claim);
       return ok(claim);
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return err(
-        appError(
-          ErrorCode.enum.INTERNAL_ERROR,
-          `Failed to upsert claim: ${msg}`,
-        ),
-      );
+      return operationFailed("Failed to upsert claim", e);
     }
   }
 
@@ -86,13 +81,7 @@ export class SqliteClaimStore implements ClaimStorePort {
       writeAll(claims);
       return ok({ upserted: claims.length });
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return err(
-        appError(
-          ErrorCode.enum.INTERNAL_ERROR,
-          `Failed to upsert claims: ${msg}`,
-        ),
-      );
+      return operationFailed("Failed to upsert claims", e);
     }
   }
 
@@ -108,10 +97,7 @@ export class SqliteClaimStore implements ClaimStorePort {
       }
       return ok(rowToClaim(row));
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return err(
-        appError(ErrorCode.enum.INTERNAL_ERROR, `Failed to get claim: ${msg}`),
-      );
+      return operationFailed("Failed to get claim", e);
     }
   }
 
@@ -122,13 +108,7 @@ export class SqliteClaimStore implements ClaimStorePort {
         .all(pageId) as ClaimRow[];
       return ok(rows.map(rowToClaim));
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return err(
-        appError(
-          ErrorCode.enum.INTERNAL_ERROR,
-          `Failed to list claims: ${msg}`,
-        ),
-      );
+      return operationFailed("Failed to list claims", e);
     }
   }
 
@@ -137,13 +117,7 @@ export class SqliteClaimStore implements ClaimStorePort {
       const rows = this.db.prepare("SELECT * FROM claims").all() as ClaimRow[];
       return ok(rows.map(rowToClaim));
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return err(
-        appError(
-          ErrorCode.enum.INTERNAL_ERROR,
-          `Failed to list all claims: ${msg}`,
-        ),
-      );
+      return operationFailed("Failed to list all claims", e);
     }
   }
 
@@ -152,13 +126,7 @@ export class SqliteClaimStore implements ClaimStorePort {
       this.db.prepare("DELETE FROM claims WHERE page_id = ?").run(pageId);
       return ok(undefined);
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return err(
-        appError(
-          ErrorCode.enum.INTERNAL_ERROR,
-          `Failed to delete claims: ${msg}`,
-        ),
-      );
+      return operationFailed("Failed to delete claims", e);
     }
   }
 }

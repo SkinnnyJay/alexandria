@@ -5,7 +5,7 @@
  * @packageDocumentation
  */
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
-import { appError, err, ok, ErrorCode } from "@alexandria/errors";
+import { appError, err, ok, ErrorCode, errorMessage } from "@alexandria/errors";
 import type { Result } from "@alexandria/errors";
 import {
   PageFrontmatter,
@@ -43,7 +43,7 @@ export function parseFrontmatter(markdown: string): Result<ParsedFrontmatter> {
   try {
     raw = parseYaml(yamlText);
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = errorMessage(e);
     return err(
       appError(
         ErrorCode.enum.PAGE_VALIDATION_FAILED,

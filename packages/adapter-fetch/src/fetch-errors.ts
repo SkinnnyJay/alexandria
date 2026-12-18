@@ -1,5 +1,5 @@
 import type { AppError } from "@alexandria/errors";
-import { appError, ErrorCode } from "@alexandria/errors";
+import { appError, ErrorCode, errorMessage } from "@alexandria/errors";
 import { ABORT_ERROR_NAME } from "./pinned-request.js";
 
 export function fetchFailed(message: string): AppError {
@@ -29,7 +29,7 @@ export function requestError(
   const name = error instanceof Error ? error.name : "";
   if (name === "SourceTooLargeError") return tooLarge(maxBytes);
   if (name === ABORT_ERROR_NAME) return timedOut(timeoutMs);
-  const msg = error instanceof Error ? error.message : String(error);
+  const msg = errorMessage(error);
   return fetchFailed(`Fetch error: ${msg}`);
 }
 
@@ -38,6 +38,6 @@ export function unexpectedError(error: unknown, timeoutMs: number): AppError {
   if (error instanceof Error && error.name === ABORT_ERROR_NAME) {
     return timedOut(timeoutMs);
   }
-  const msg = error instanceof Error ? error.message : String(error);
+  const msg = errorMessage(error);
   return fetchFailed(msg);
 }

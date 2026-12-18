@@ -12,6 +12,7 @@ import type { WorkflowRunId } from "@alexandria/domain";
 import type { Result } from "@alexandria/errors";
 import { ok, err, appError, ErrorCode } from "@alexandria/errors";
 import type { DB } from "./db.js";
+import { operationFailed } from "./operation-failed.js";
 
 interface WorkflowRunRow {
   id: string;
@@ -91,12 +92,10 @@ export class SqliteWorkflowRunStore {
         );
       return ok(run);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return err(
-        appError(
-          ErrorCode.enum.WORKFLOW_STEP_FAILED,
-          `Failed to save workflow run: ${msg}`,
-        ),
+      return operationFailed(
+        "Failed to save workflow run",
+        e,
+        ErrorCode.enum.WORKFLOW_STEP_FAILED,
       );
     }
   }
@@ -116,12 +115,10 @@ export class SqliteWorkflowRunStore {
       }
       return ok(rowToRun(row));
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return err(
-        appError(
-          ErrorCode.enum.WORKFLOW_STEP_FAILED,
-          `Failed to read workflow run: ${msg}`,
-        ),
+      return operationFailed(
+        "Failed to read workflow run",
+        e,
+        ErrorCode.enum.WORKFLOW_STEP_FAILED,
       );
     }
   }

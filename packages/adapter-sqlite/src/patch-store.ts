@@ -9,6 +9,7 @@ import type { PatchId, KnowledgeState } from "@alexandria/domain";
 import type { KnowledgePatch } from "@alexandria/contracts";
 import type { PatchStorePort } from "@alexandria/application";
 import type { DB } from "./db.js";
+import { operationFailed } from "./operation-failed.js";
 
 interface PatchRow {
   id: string;
@@ -103,9 +104,10 @@ export class SqlitePatchStore implements PatchStorePort {
 
       return this.getPatch(patch.id);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return err(
-        appError(ErrorCode.enum.PATCH_INVALID, `savePatch failed: ${msg}`),
+      return operationFailed(
+        "savePatch failed",
+        e,
+        ErrorCode.enum.PATCH_INVALID,
       );
     }
   }
@@ -123,9 +125,10 @@ export class SqlitePatchStore implements PatchStorePort {
       }
       return ok(rowToPatch(row));
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return err(
-        appError(ErrorCode.enum.PATCH_INVALID, `getPatch failed: ${msg}`),
+      return operationFailed(
+        "getPatch failed",
+        e,
+        ErrorCode.enum.PATCH_INVALID,
       );
     }
   }
@@ -142,12 +145,10 @@ export class SqlitePatchStore implements PatchStorePort {
 
       return ok(rows.map(rowToPatch));
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return err(
-        appError(
-          ErrorCode.enum.PATCH_INVALID,
-          `listPatchesByState failed: ${msg}`,
-        ),
+      return operationFailed(
+        "listPatchesByState failed",
+        e,
+        ErrorCode.enum.PATCH_INVALID,
       );
     }
   }
@@ -207,12 +208,10 @@ export class SqlitePatchStore implements PatchStorePort {
 
       return this.getPatch(id);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return err(
-        appError(
-          ErrorCode.enum.PATCH_INVALID,
-          `updatePatchState failed: ${msg}`,
-        ),
+      return operationFailed(
+        "updatePatchState failed",
+        e,
+        ErrorCode.enum.PATCH_INVALID,
       );
     }
   }

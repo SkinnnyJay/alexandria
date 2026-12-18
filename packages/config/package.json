@@ -32,6 +32,7 @@
   },
   "dependencies": {
     "@alexandria/domain": "workspace:*",
+    "@alexandria/errors": "workspace:*",
     "yaml": "^2.9.0",
     "zod": "^4.6.6"
   },

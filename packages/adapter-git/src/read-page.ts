@@ -2,11 +2,10 @@ import { readFile } from "node:fs/promises";
 import type { KnowledgePage } from "@alexandria/contracts";
 import type { VaultPath } from "@alexandria/domain";
 import type { Result } from "@alexandria/errors";
-import { appError, ErrorCode, err, ok } from "@alexandria/errors";
+import { appError, ErrorCode, err, ok, errorMessage } from "@alexandria/errors";
 import { buildPage, parseFrontmatter } from "@alexandria/vault";
 import { ENCODING } from "./encoding.js";
 import type { PathResolver } from "./list-pages.js";
-import { errorMessage } from "./messages.js";
 
 export async function readPage(
   resolvePath: PathResolver,

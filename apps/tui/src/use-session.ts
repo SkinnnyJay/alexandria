@@ -1,4 +1,5 @@
 import type { RetrievalHit } from "@alexandria/contracts";
+import { errorMessage } from "@alexandria/errors";
 import { useState } from "react";
 import type { Mode } from "./modes.js";
 import { MODE } from "./modes.js";
@@ -54,7 +55,7 @@ async function whileBusy(
     await work();
   } catch (e) {
     state.setStatus("");
-    state.setError(e instanceof Error ? e.message : String(e));
+    state.setError(errorMessage(e));
   } finally {
     state.setBusy(false);
   }

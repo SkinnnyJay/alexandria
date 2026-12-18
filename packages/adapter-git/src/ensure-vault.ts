@@ -7,13 +7,12 @@
  */
 import { mkdir, writeFile, readFile, access } from "node:fs/promises";
 import { join } from "node:path";
-import { appError, err, ok, ErrorCode } from "@alexandria/errors";
+import { appError, err, ok, ErrorCode, errorMessage } from "@alexandria/errors";
 import type { Result } from "@alexandria/errors";
 import type { VaultConfig } from "@alexandria/config";
 import type { SimpleGit } from "simple-git";
 import { ENCODING } from "./encoding.js";
 import { commitPath } from "./git-commands.js";
-import { errorMessage } from "./messages.js";
 import { openGit } from "./open-git.js";
 
 const GITIGNORE = ".gitignore";

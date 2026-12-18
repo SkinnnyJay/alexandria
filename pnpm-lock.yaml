@@ -378,6 +378,9 @@ importers:
       '@alexandria/domain':
         specifier: workspace:*
         version: link:../domain
+      '@alexandria/errors':
+        specifier: workspace:*
+        version: link:../errors
       yaml:
         specifier: ^2.9.0
         version: 2.9.0

@@ -3,7 +3,7 @@
  *
  * @packageDocumentation
  */
-import { appError, ErrorCode } from "@alexandria/errors";
+import { appError, ErrorCode, errorMessage } from "@alexandria/errors";
 import type { AlexandriaContainer } from "@alexandria/runtime";
 import { ZodError } from "zod";
 import { handleAnswer } from "./handlers/answer.js";
@@ -48,7 +48,7 @@ function failureContent(name: string, e: unknown): McpToolResult {
       ),
     );
   }
-  const msg = e instanceof Error ? e.message : String(e);
+  const msg = errorMessage(e);
   logger.error({ tool: name, error: msg }, "tool execution error");
   return errorContent(appError(ErrorCode.enum.INTERNAL_ERROR, msg));
 }

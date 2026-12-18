@@ -1,7 +1,7 @@
 import { pathToFileURL } from "node:url";
 import type { PluginManifest } from "@alexandria/contracts";
 import type { Result } from "@alexandria/errors";
-import { appError, ErrorCode, err, ok } from "@alexandria/errors";
+import { appError, ErrorCode, err, ok, errorMessage } from "@alexandria/errors";
 import type { Plugin } from "../registry.js";
 
 function executionFailed(message: string): Result<never> {
@@ -48,7 +48,7 @@ export async function importPlugin(
       unknown
     >;
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = errorMessage(e);
     return executionFailed(`Failed to import ${entryPath}: ${msg}`);
   }
 

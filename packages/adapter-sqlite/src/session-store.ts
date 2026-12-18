@@ -14,6 +14,7 @@ import type {
 } from "@alexandria/contracts";
 import type { SessionStorePort } from "@alexandria/application";
 import type { DB } from "./db.js";
+import { operationFailed as sharedOperationFailed } from "./operation-failed.js";
 
 interface SessionRow {
   id: string;
@@ -74,8 +75,11 @@ function notFound(id: SessionId): Result<never> {
 }
 
 function operationFailed(operation: string, e: unknown): Result<never> {
-  const msg = e instanceof Error ? e.message : String(e);
-  return storeError(`${operation} failed: ${msg}`);
+  return sharedOperationFailed(
+    `${operation} failed`,
+    e,
+    ErrorCode.enum.SESSION_STORE_UNAVAILABLE,
+  );
 }
 
 export class SqliteSessionStore implements SessionStorePort {
