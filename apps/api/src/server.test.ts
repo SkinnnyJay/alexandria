@@ -114,6 +114,34 @@ describe("HTTP API", () => {
     expect(isBearerAuthorized(undefined, "test-token")).toBe(false);
   });
 
+  it("refuses a cross-site request that carries no Origin when no token is set", async () => {
+    const res = await app.request("/search?q=x", {
+      headers: { "sec-fetch-site": "cross-site" },
+    });
+    expect(res.status).toBe(403);
+  });
+
+  it("rejects an oversized request body", async () => {
+    const res = await app.request("/intake", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "x".repeat(1_048_577),
+    });
+    expect(res.status).toBe(413);
+  });
+
+  it("answers 429 once a client has failed authentication too often", async () => {
+    const secured = createApp(container, makeConfig(vaultDir), {
+      apiToken: "t".repeat(32),
+    });
+    const statuses: number[] = [];
+    for (let i = 0; i < 12; i++) {
+      statuses.push((await secured.request("/search?q=x")).status);
+    }
+    expect(statuses.slice(0, 10).every((s) => s === 401)).toBe(true);
+    expect(statuses[11]).toBe(429);
+  });
+
   it("refuses browser and DNS-rebinding requests when no token is set", async () => {
     const crossOrigin = await app.request("/intake", {
       method: "POST",

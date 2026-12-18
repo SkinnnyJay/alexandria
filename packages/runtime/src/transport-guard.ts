@@ -26,6 +26,9 @@ export const TOKEN_REQUIRED_HINT =
 export const BAD_TOKEN_HINT =
   "Unauthorized: send `Authorization: Bearer <token>` with the server's ALEX_API_TOKEN";
 
+/** A shorter token on a network-exposed bind is guessable offline or online. */
+export const MIN_REMOTE_TOKEN_CHARS = 32;
+
 export interface BindingEnv {
   HOST: string;
   ALEX_ALLOW_REMOTE?: boolean | undefined;
@@ -46,8 +49,13 @@ export function isLoopbackHost(host: string): boolean {
  */
 export function assertBindingAllowed(env: BindingEnv, transport: string): void {
   if (isLoopbackHost(env.HOST)) return;
-  if (env.ALEX_ALLOW_REMOTE === true && env.ALEX_API_TOKEN !== undefined)
-    return;
+  if (env.ALEX_ALLOW_REMOTE === true && env.ALEX_API_TOKEN !== undefined) {
+    if (env.ALEX_API_TOKEN.length >= MIN_REMOTE_TOKEN_CHARS) return;
+    throw new Error(
+      `ALEX_API_TOKEN must be at least ${MIN_REMOTE_TOKEN_CHARS} characters ` +
+        `for a non-loopback bind (${env.HOST}); try \`openssl rand -hex 32\``,
+    );
+  }
   throw new Error(
     `Non-loopback bind (${env.HOST}) for ${transport} requires ` +
       `ALEX_ALLOW_REMOTE=1 and ALEX_API_TOKEN`,
@@ -83,9 +91,48 @@ export function isBearerAuthorized(
 export function isLoopbackOnlyRequest(headers: {
   origin?: string | undefined;
   host?: string | undefined;
+  secFetchSite?: string | undefined;
 }): boolean {
   if (headers.origin !== undefined) return false;
+  // Browsers label cross-site requests, including GETs that carry no Origin.
+  if (headers.secFetchSite === "cross-site") return false;
   if (headers.host === undefined) return true;
   const host = headers.host.replace(/:\d+$/, "").replace(/^\[(.*)\]$/, "$1");
   return isLoopbackHost(host);
+}
+
+const AUTH_FAILURE_WINDOW_MS = 60_000;
+const AUTH_FAILURES_PER_WINDOW = 10;
+const AUTH_LIMITER_MAX_CLIENTS = 1024;
+
+/**
+ * Per-client limiter for failed bearer checks, so a token cannot be guessed at
+ * wire speed. Shared by the HTTP and WebSocket transports.
+ */
+export function createAuthFailureLimiter(
+  maxFailures: number = AUTH_FAILURES_PER_WINDOW,
+  windowMs: number = AUTH_FAILURE_WINDOW_MS,
+  now: () => number = Date.now,
+): {
+  isBlocked(client: string): boolean;
+  recordFailure(client: string): void;
+} {
+  const failures = new Map<string, number[]>();
+  const recent = (client: string): number[] => {
+    const kept = (failures.get(client) ?? []).filter(
+      (at) => now() - at <= windowMs,
+    );
+    if (kept.length > 0) failures.set(client, kept);
+    else failures.delete(client);
+    return kept;
+  };
+  return {
+    isBlocked: (client) => recent(client).length >= maxFailures,
+    recordFailure: (client) => {
+      if (failures.size >= AUTH_LIMITER_MAX_CLIENTS) {
+        for (const known of [...failures.keys()]) recent(known);
+      }
+      failures.set(client, [...recent(client), now()]);
+    },
+  };
 }

@@ -85,7 +85,7 @@ describe("WS transport handlers", () => {
         HOST: "0.0.0.0",
         PORT: 8787,
         ALEX_ALLOW_REMOTE: true,
-        ALEX_API_TOKEN: "secret",
+        ALEX_API_TOKEN: "s".repeat(32),
       }),
     ).not.toThrow();
   });

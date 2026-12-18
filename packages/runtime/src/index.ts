@@ -11,6 +11,7 @@ export type { UsageTotals } from "./usage-context.js";
 export { registerGracefulShutdown } from "./graceful-shutdown.js";
 export {
   assertBindingAllowed,
+  createAuthFailureLimiter,
   isBearerAuthorized,
   isLoopbackHost,
   isLoopbackOnlyRequest,

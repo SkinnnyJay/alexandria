@@ -43,6 +43,9 @@ export const MAX_EMBEDDING_INPUT_CHARS = 4_000;
 /** Maximum WebSocket message payload accepted by the transport. */
 export const MAX_WS_PAYLOAD_BYTES = 65_536;
 
+/** Maximum HTTP request body accepted by the API (1 MiB). */
+export const MAX_HTTP_BODY_BYTES = 1_048_576;
+
 /**
  * Requests one WebSocket client may have in flight at once.
  *

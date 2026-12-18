@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   assertBindingAllowed,
+  createAuthFailureLimiter,
   isBearerAuthorized,
   isLoopbackHost,
   isLoopbackOnlyRequest,
@@ -31,7 +32,26 @@ describe("assertBindingAllowed", () => {
   it("allows a remote bind with both the opt-in and a token", () => {
     expect(() =>
       assertBindingAllowed(
-        { HOST: "0.0.0.0", ALEX_ALLOW_REMOTE: true, ALEX_API_TOKEN: "t" },
+        {
+          HOST: "0.0.0.0",
+          ALEX_ALLOW_REMOTE: true,
+          ALEX_API_TOKEN: "t".repeat(32),
+        },
+        "HTTP API",
+      ),
+    ).not.toThrow();
+  });
+
+  it("rejects a short token on a remote bind but not on loopback", () => {
+    expect(() =>
+      assertBindingAllowed(
+        { HOST: "0.0.0.0", ALEX_ALLOW_REMOTE: true, ALEX_API_TOKEN: "short" },
+        "HTTP API",
+      ),
+    ).toThrow(/at least 32/);
+    expect(() =>
+      assertBindingAllowed(
+        { HOST: "127.0.0.1", ALEX_API_TOKEN: "short" },
         "HTTP API",
       ),
     ).not.toThrow();
@@ -101,8 +121,21 @@ describe("isLoopbackOnlyRequest", () => {
   it.each([
     { origin: "https://evil.example", host: "localhost:3000" },
     { host: "rebind.evil.example:3000" },
+    { secFetchSite: "cross-site" },
   ])("rejects a browser or rebinding request: %j", (headers) => {
     expect(isLoopbackOnlyRequest(headers)).toBe(false);
+  });
+});
+
+describe("createAuthFailureLimiter", () => {
+  it("blocks a client after too many failures, per client, until the window passes", () => {
+    let now = 0;
+    const limiter = createAuthFailureLimiter(3, 1000, () => now);
+    for (let i = 0; i < 3; i++) limiter.recordFailure("1.1.1.1");
+    expect(limiter.isBlocked("1.1.1.1")).toBe(true);
+    expect(limiter.isBlocked("2.2.2.2")).toBe(false);
+    now = 1001;
+    expect(limiter.isBlocked("1.1.1.1")).toBe(false);
   });
 });
 

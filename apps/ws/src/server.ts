@@ -10,6 +10,7 @@ import type { AlexandriaContainer } from "@alexandria/runtime";
 import {
   BAD_TOKEN_HINT,
   TOKEN_REQUIRED_HINT,
+  createAuthFailureLimiter,
   createContainer,
   isLoopbackOnlyRequest,
   registerGracefulShutdown,
@@ -22,6 +23,7 @@ import { errorMessage } from "@alexandria/errors";
 
 const UNAUTHORIZED_STATUS = 401;
 const FORBIDDEN_STATUS = 403;
+const TOO_MANY_REQUESTS_STATUS = 429;
 
 function loadConfig(env: Env): AlexandriaConfig {
   try {
@@ -48,18 +50,23 @@ function checkBinding(env: Env): void {
 
 function listen(env: Env): WebSocketServer {
   const apiToken = env.ALEX_API_TOKEN;
+  const failures = createAuthFailureLimiter();
   return new WebSocketServer({
     host: env.HOST,
     port: env.PORT,
     maxPayload: MAX_WS_PAYLOAD_BYTES,
     ...(apiToken !== undefined
       ? {
-          verifyClient: (info, done) =>
-            done(
-              isWsAuthorized(info.req.headers.authorization, apiToken),
-              UNAUTHORIZED_STATUS,
-              BAD_TOKEN_HINT,
-            ),
+          verifyClient: (info, done) => {
+            const client = info.req.socket.remoteAddress ?? "unknown";
+            if (failures.isBlocked(client)) {
+              done(false, TOO_MANY_REQUESTS_STATUS, "Too many failed attempts");
+              return;
+            }
+            const ok = isWsAuthorized(info.req.headers.authorization, apiToken);
+            if (!ok) failures.recordFailure(client);
+            done(ok, UNAUTHORIZED_STATUS, BAD_TOKEN_HINT);
+          },
         }
       : {
           verifyClient: (info, done) =>
@@ -67,6 +74,8 @@ function listen(env: Env): WebSocketServer {
               isLoopbackOnlyRequest({
                 origin: info.req.headers.origin,
                 host: info.req.headers.host,
+                secFetchSite: info.req.headers["sec-fetch-site"] as
+                  string | undefined,
               }),
               FORBIDDEN_STATUS,
               TOKEN_REQUIRED_HINT,

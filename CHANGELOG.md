@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- A non-loopback bind requires an `ALEX_API_TOKEN` of at least 32 characters.
+- The HTTP API and WebSocket server answer 429 after 10 failed authentications per client per minute. The HTTP API rejects request bodies over 1 MiB.
+- Without a token, requests that send `Sec-Fetch-Site: cross-site` are refused like those with an `Origin` header.
 - A plugin whose `onUnload` throws no longer stops other plugins unloading or hides the real startup error, and a plugin whose `onLoad` never settles is dropped after 30 seconds.
 - With `policyLevel: offline`, vector search uses local hash embeddings instead of OpenAI, so vault text is never sent out. Startup warns when it does this, and when `llm.budgetUsd` is set but `search.embeddingCostPerMillionTokens` is not.
 - LLM completions and embedding calls time out after 120 seconds, so one hung provider call can no longer block every other call queued behind the spend cap.

@@ -2,7 +2,8 @@
 
 Run `pnpm run build` first. The MCP, HTTP and WebSocket servers refuse to start without a config
 file in their working directory; see [CLI reference](cli.md#config-file). Start the commands below
-from the directory that holds it.
+from the directory that holds it. That file is trusted: whoever can write it sets `policyLevel`,
+`approvalMode` and `pluginsDir`, so start the servers only from a directory you control.
 
 ## MCP
 
@@ -82,10 +83,11 @@ node /absolute/path/to/alexandria/apps/api/dist/index.js
 | `POST /librarian/run`      | `{ "dryRun"?: true, "maxCandidates"?: 10 }`               |
 
 `tag` and `kind` may be repeated. Errors are `{ "error": { "code", "message" } }`. `POST /intake` is
-limited to 30 requests per minute.
+limited to 30 requests per minute. Request bodies are limited to 1 MiB (413 beyond that), and a client
+that fails authentication 10 times in a minute gets 429 until the window passes.
 
 Binds loopback by default. A non-loopback `HOST` requires both `ALEX_ALLOW_REMOTE=1` and `ALEX_API_TOKEN`,
-and every route except `GET /health` then needs `Authorization: Bearer $ALEX_API_TOKEN`. There is no
+with a token of at least 32 characters (the server refuses to start otherwise), and every route except `GET /health` then needs `Authorization: Bearer $ALEX_API_TOKEN`. There is no
 CORS layer; this is deliberate. See [API token](#api-token) for the browser rules.
 
 ### API token
@@ -97,7 +99,7 @@ One token, `ALEX_API_TOKEN`, guards both the HTTP API and the WebSocket server.
 2. Send it as `Authorization: Bearer <token>` on every HTTP request (except `GET /health`) and on the
    WebSocket handshake. For example `curl -H "Authorization: Bearer $ALEX_API_TOKEN" 127.0.0.1:8787/patches`.
 3. Without a token, only local clients work. A request with an `Origin` header (any browser page) or a
-   non-loopback `Host` is refused with 403, so a web page cannot drive a local server. Local tools such
+   non-loopback `Host`, or `Sec-Fetch-Site: cross-site`, is refused with 403, so a web page cannot drive a local server. Local tools such
    as curl, the CLI and MCP send neither and are unaffected.
 4. Browser pages: setting the token is not enough, because there is no CORS layer and a browser
    WebSocket cannot set the `Authorization` header. Put a same-origin reverse proxy in front that adds

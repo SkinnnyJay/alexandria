@@ -6,13 +6,18 @@
 import type { AlexandriaConfig } from "@alexandria/config";
 import { ErrorCode } from "@alexandria/errors";
 import type { AlexandriaContainer } from "@alexandria/runtime";
+import { MAX_HTTP_BODY_BYTES } from "@alexandria/contracts";
 import {
   BAD_TOKEN_HINT,
+  createAuthFailureLimiter,
   TOKEN_REQUIRED_HINT,
   isBearerAuthorized as sharedIsBearerAuthorized,
   isLoopbackOnlyRequest,
 } from "@alexandria/runtime";
+import { getConnInfo } from "@hono/node-server/conninfo";
+import type { Context } from "hono";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { HTTP_STATUS, refuse } from "./http.js";
 import { createRateLimiter } from "./rate-limit.js";
 import { answerHandler } from "./routes/answer.js";
@@ -45,10 +50,30 @@ export function isBearerAuthorized(
   return sharedIsBearerAuthorized(authorization, apiToken);
 }
 
+/** The peer address, or one shared bucket when the runtime does not expose it. */
+function clientOf(c: Context): string {
+  try {
+    return getConnInfo(c).remote.address ?? "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
 function requireToken(app: Hono, apiToken: string): void {
+  const failures = createAuthFailureLimiter();
   app.use("*", async (c, next) => {
     if (c.req.path === HEALTH_PATH) return next();
+    const client = clientOf(c);
+    if (failures.isBlocked(client)) {
+      return refuse(
+        c,
+        ErrorCode.enum.POLICY_CAPABILITY_DENIED,
+        "Too many failed authentication attempts; try again later",
+        HTTP_STATUS.tooManyRequests,
+      );
+    }
     if (!isBearerAuthorized(c.req.header("authorization"), apiToken)) {
+      failures.recordFailure(client);
       return refuse(
         c,
         ErrorCode.enum.POLICY_CAPABILITY_DENIED,
@@ -67,6 +92,7 @@ function requireLocalClient(app: Hono): void {
     const local = isLoopbackOnlyRequest({
       origin: c.req.header("origin"),
       host: c.req.header("host"),
+      secFetchSite: c.req.header("sec-fetch-site"),
     });
     if (!local) {
       return refuse(
@@ -80,6 +106,13 @@ function requireLocalClient(app: Hono): void {
   });
 }
 
+function tooLarge(c: Context): Response {
+  return c.json(
+    { error: `Request body exceeds ${MAX_HTTP_BODY_BYTES} bytes` },
+    HTTP_STATUS.payloadTooLarge,
+  );
+}
+
 export function createApp(
   container: AlexandriaContainer,
   config: AlexandriaConfig,
@@ -90,6 +123,7 @@ export function createApp(
   const allowIntake = createRateLimiter(
     options.intakeRateLimitPerMinute ?? DEFAULT_INTAKES_PER_MINUTE,
   );
+  app.use("*", bodyLimit({ maxSize: MAX_HTTP_BODY_BYTES, onError: tooLarge }));
   if (options.apiToken !== undefined) requireToken(app, options.apiToken);
   else requireLocalClient(app);
 
