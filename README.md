@@ -1,5 +1,7 @@
 # Alexandria
 
+<p align="center"><img src="docs/assets/banner.png" alt="Alexandria: an agent proposes a change, it becomes a patch awaiting review, then a Git commit after approval." width="720"></p>
+
 [![CI](https://github.com/SkinnnyJay/alexandria/actions/workflows/ci.yml/badge.svg)](https://github.com/SkinnnyJay/alexandria/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -60,6 +62,7 @@ alex search "Git-backed knowledge"
 
 ## Links
 
+- [Project page](https://skinnnyjay.github.io/alexandria/)
 - [CLI reference](docs/cli.md)
 - [Transports: MCP, HTTP API, WebSocket, TUI, LLM providers](docs/transports.md)
 - [Architecture and policy levels](docs/architecture.md)
