@@ -7,6 +7,7 @@
  */
 import { createOpenAI } from "@ai-sdk/openai";
 import { EmbeddingProvider } from "@alexandria/config";
+import { DEFAULT_LLM_CALL_TIMEOUT_MS } from "@alexandria/domain";
 import { embedMany } from "ai";
 import { ok, err, appError, ErrorCode, errorMessage } from "@alexandria/errors";
 import type { Result } from "@alexandria/errors";
@@ -17,6 +18,8 @@ export interface OpenAiEmbeddingOptions {
   dimensions: number;
   /** Optional OpenAI-compatible base URL */
   baseUrl?: string;
+  /** Deadline for one embedding call. Defaults to DEFAULT_LLM_CALL_TIMEOUT_MS. */
+  timeoutMs?: number;
 }
 
 /**
@@ -41,6 +44,9 @@ export function createOpenAiEmbedding(
         const result = await embedMany({
           model: openai.embedding(model),
           values: texts,
+          abortSignal: AbortSignal.timeout(
+            options.timeoutMs ?? DEFAULT_LLM_CALL_TIMEOUT_MS,
+          ),
         });
         const vectors = result.embeddings.map((v) => {
           if (v.length === dimensions) return [...v];

@@ -8,6 +8,7 @@ import type { LanguageModel } from "ai";
 import type { LlmPort } from "./port.js";
 import type { ModelRequest, ModelResponse } from "@alexandria/contracts";
 import type { Result } from "@alexandria/errors";
+import { DEFAULT_LLM_CALL_TIMEOUT_MS } from "@alexandria/domain";
 import { ok, err, appError, ErrorCode, errorMessage } from "@alexandria/errors";
 
 const MODEL_COSTS_PER_M: Record<string, { input: number; output: number }> = {
@@ -75,6 +76,7 @@ export class VercelAiAdapter implements LlmPort {
     private readonly model: LanguageModel,
     private readonly modelId: string,
     private readonly fallbackCostPerMillionUsd?: number,
+    private readonly timeoutMs: number = DEFAULT_LLM_CALL_TIMEOUT_MS,
   ) {}
 
   async complete(request: ModelRequest): Promise<Result<ModelResponse>> {
@@ -101,6 +103,8 @@ export class VercelAiAdapter implements LlmPort {
       messages,
       maxOutputTokens: request.maxTokens,
       temperature: request.temperature,
+      // A hung provider call would hold the spend queue for every other call.
+      abortSignal: AbortSignal.timeout(this.timeoutMs),
       ...(request.stop !== undefined ? { stopSequences: request.stop } : {}),
     });
   }

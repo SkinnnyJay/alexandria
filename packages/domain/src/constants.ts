@@ -80,6 +80,9 @@ export const MAX_CLAIMS_PER_PAGE = 50;
 /** Default network fetch timeout. */
 export const DEFAULT_FETCH_TIMEOUT_MS = 15_000;
 
+/** Default deadline for one LLM completion or embedding call. */
+export const DEFAULT_LLM_CALL_TIMEOUT_MS = 120_000;
+
 /** Max HTTP redirects when fetching. */
 export const MAX_FETCH_REDIRECTS = 10;
 

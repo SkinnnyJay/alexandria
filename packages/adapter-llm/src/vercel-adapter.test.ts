@@ -109,6 +109,27 @@ describe("VercelAiAdapter", () => {
     } as unknown as Awaited<ReturnType<typeof generateText>>);
   });
 
+  it("aborts a call that never answers so it cannot hold the spend queue", async () => {
+    generateTextMock.mockImplementation(
+      (options) =>
+        new Promise((_resolve, reject) => {
+          options.abortSignal?.addEventListener("abort", () =>
+            reject(new Error("aborted")),
+          );
+        }),
+    );
+    const adapter = new VercelAiAdapter(
+      {} as LanguageModel,
+      "claude-sonnet-4-5",
+      undefined,
+      20,
+    );
+
+    const result = await adapter.complete(request);
+
+    expect(result.ok).toBe(false);
+  }, 2000);
+
   it("fails with LLM_GENERATION_FAILED when pricing is unknown and no fallback is set", async () => {
     const adapter = new VercelAiAdapter({} as LanguageModel, "my-custom-model");
 
