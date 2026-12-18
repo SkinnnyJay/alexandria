@@ -252,6 +252,45 @@ export default {
   });
 });
 
+describe("onLoad deadline", () => {
+  it("gives up on a plugin whose onLoad never settles", async () => {
+    const root = await mkdtemp(join(tmpdir(), "alex-plugins-"));
+    const pluginDir = join(root, "hang");
+    await mkdir(pluginDir, { recursive: true });
+    await writeFile(
+      join(pluginDir, "alexandria.plugin.json"),
+      JSON.stringify({
+        id: "@test/hang",
+        version: "1.0.0",
+        category: "skill",
+        tier: "in-process",
+        capabilities: [],
+        description: "Never finishes loading",
+        entry: "./plugin.mjs",
+      }),
+    );
+    await writeFile(
+      join(pluginDir, "plugin.mjs"),
+      `export default {
+  manifest: { id: "@test/hang", version: "1.0.0", category: "skill", tier: "in-process", capabilities: [], description: "Never finishes loading" },
+  onLoad() { return new Promise(() => {}); },
+};
+`,
+    );
+
+    const registry = new PluginRegistry();
+    const result = await loadPluginsFromDir(root, registry, {
+      loadTimeoutMs: 50,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.loaded).toEqual([]);
+    expect(result.value.errors[0]).toContain("timed out");
+    await rm(root, { recursive: true });
+  }, 3000);
+});
+
 describe("malformed plugin manifests", () => {
   it("reports a manifest that is valid JSON but not an object", async () => {
     const dir = await mkdtemp(join(tmpdir(), "alex-plugins-"));

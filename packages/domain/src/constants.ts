@@ -83,6 +83,9 @@ export const DEFAULT_FETCH_TIMEOUT_MS = 15_000;
 /** Default deadline for one LLM completion or embedding call. */
 export const DEFAULT_LLM_CALL_TIMEOUT_MS = 120_000;
 
+/** Default deadline for one plugin's onLoad hook. */
+export const DEFAULT_PLUGIN_LOAD_TIMEOUT_MS = 30_000;
+
 /** Max HTTP redirects when fetching. */
 export const MAX_FETCH_REDIRECTS = 10;
 

@@ -66,7 +66,10 @@ function createResources(config: AlexandriaConfig) {
   let closed = false;
   const release = async (): Promise<void> => {
     try {
-      await plugins.unloadAll();
+      const failures = await plugins.unloadAll();
+      for (const failure of failures) {
+        logger.warn({ failure }, "Plugin onUnload failed");
+      }
     } finally {
       index.close();
     }

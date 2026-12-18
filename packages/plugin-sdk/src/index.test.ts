@@ -51,6 +51,28 @@ describe("PluginRegistry", () => {
     expect(registry.get("@unknown/plugin")).toBeUndefined();
   });
 
+  it("keeps unloading after a plugin throws and reports the failure", async () => {
+    const registry = new PluginRegistry();
+    const unloaded: string[] = [];
+    registry.register({
+      ...makePlugin("@test/first"),
+      onUnload: async () => {
+        unloaded.push("first");
+      },
+    });
+    registry.register({
+      ...makePlugin("@test/second"),
+      onUnload: async () => {
+        throw new Error("boom");
+      },
+    });
+
+    const failures = await registry.unloadAll();
+
+    expect(unloaded).toEqual(["first"]);
+    expect(failures).toEqual(["@test/second: boom"]);
+  });
+
   it("unloads plugins in reverse registration order and is idempotent", async () => {
     const registry = new PluginRegistry();
     const unloaded: string[] = [];

@@ -12,7 +12,7 @@ import type {
 } from "@alexandria/contracts";
 import type { TrustLevel } from "@alexandria/domain";
 import type { AppError, Result } from "@alexandria/errors";
-import { ok, err, appError, ErrorCode } from "@alexandria/errors";
+import { ok, err, appError, ErrorCode, errorMessage } from "@alexandria/errors";
 
 export interface PluginContext {
   /**
@@ -114,12 +114,22 @@ export class PluginRegistry {
     return workflows;
   }
 
-  /** Release plugin resources in reverse registration order. Safe to call repeatedly. */
-  async unloadAll(): Promise<void> {
+  /**
+   * Release plugin resources in reverse registration order. Safe to call
+   * repeatedly. One plugin throwing does not stop the rest; each failure comes
+   * back as "<id>: <message>" so the caller can log it.
+   */
+  async unloadAll(): Promise<string[]> {
     const plugins = this.list().reverse();
     this.plugins.clear();
+    const failures: string[] = [];
     for (const plugin of plugins) {
-      await plugin.onUnload?.();
+      try {
+        await plugin.onUnload?.();
+      } catch (e) {
+        failures.push(`${plugin.manifest.id}: ${errorMessage(e)}`);
+      }
     }
+    return failures;
   }
 }

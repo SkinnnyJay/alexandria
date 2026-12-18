@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- A plugin whose `onUnload` throws no longer stops other plugins unloading or hides the real startup error, and a plugin whose `onLoad` never settles is dropped after 30 seconds.
 - With `policyLevel: offline`, vector search uses local hash embeddings instead of OpenAI, so vault text is never sent out. Startup warns when it does this, and when `llm.budgetUsd` is set but `search.embeddingCostPerMillionTokens` is not.
 - LLM completions and embedding calls time out after 120 seconds, so one hung provider call can no longer block every other call queued behind the spend cap.
 - Patch targets may not have a path segment starting with `-`, and `git add` now runs with `--`, so a target such as `-A` cannot become a git option.
