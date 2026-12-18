@@ -54,7 +54,7 @@ issue. Windows CI runs but does not block.
 4. Open a PR and fill in the template. CI must be green before review.
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/):
-`type(scope): imperative summary`, under 72 characters, where `type` is one of `feat`, `fix`, `docs`,
+`type(scope): imperative summary`, about 72 characters or fewer, where `type` is one of `feat`, `fix`, `docs`,
 `chore`, `refactor`, `test`, `ci` or `perf`. Add user-visible changes to the `Unreleased` section of
 [CHANGELOG.md](CHANGELOG.md).
 
@@ -69,7 +69,7 @@ same way.
 
 | Path                                                      | Role                                 |
 | --------------------------------------------------------- | ------------------------------------ |
-| `apps/cli`, `apps/mcp`, `apps/api`, `apps/tui`, `apps/ws` | Transports only — no business logic  |
+| `apps/cli`, `apps/mcp`, `apps/api`, `apps/tui`, `apps/ws` | Transports only, no business logic   |
 | `packages/runtime`                                        | Composition root (`createContainer`) |
 | `packages/application`                                    | Use cases + ports                    |
 | `packages/*`                                              | Domain services and adapters         |

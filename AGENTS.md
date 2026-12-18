@@ -102,13 +102,9 @@ These guidelines are working if there are fewer unnecessary changes in diffs, fe
 ## Working agreements
 
 - Keep temporary artifacts in `.tmp/` and logs in `.logs/`. Both are gitignored.
-- Keep magic numbers in `@alexandria/domain` constants or config.
-- Optional config fields must respect `exactOptionalPropertyTypes` (use spread patterns).
-- `createContainer(config)` is async; await it.
-- Plugin `tier: worker` is rejected by the loader (ADR-005). Use `tier: in-process`.
-- Add or adjust tests with the change. Do not leave `passWithNoTests` on a package that has tests.
-- Read "Config footguns" in CONTRIBUTING.md before changing configuration or anything it gates:
-  `policyLevel`, `llm.enabled`, `llm.budgetUsd`, vector search, API binding.
+- Follow the Rules in [CONTRIBUTING.md](CONTRIBUTING.md#rules), the canonical copy.
+- Read [Config footguns](CONTRIBUTING.md#config-footguns) before changing configuration or anything
+  it gates: `policyLevel`, `llm.enabled`, `llm.budgetUsd`, vector search, API binding.
 - Do not loosen policy or approval behavior. `policyLevel` gates URL intake, LLM and Docker use.
   MCP, API and WS fail closed without a config file. An MCP client is an agent, so it cannot approve
   a patch when `approvalMode` is `human`; approval then goes through `alex patch:approve` or the

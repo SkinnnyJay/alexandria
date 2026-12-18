@@ -13,10 +13,8 @@ pnpm licenses list
 
 ### Notable entries
 
-- **Apache-2.0 runtime dependencies** — `ai`, `@ai-sdk/anthropic`, `@ai-sdk/openai`,
-  `@ai-sdk/google`. Apache-2.0 §4(d) requires propagating attribution notices _in redistributions_.
-  Alexandria does not bundle or vendor these; they are ordinary npm dependencies resolved at install
-  time, so no `NOTICE` file is required today. If a bundled distribution is ever produced, add one.
-- **`sqlite-vec`** declares its licence as the malformed SPDX string `"MIT OR Apache"`. This trips
-  strict SPDX validators, so the `dependency-review` CI job carries an explicit allowlist entry for it
-  (see `.github/workflows/ci.yml`).
+- `ai`, `@ai-sdk/anthropic`, `@ai-sdk/openai` and `@ai-sdk/google` are Apache-2.0. Alexandria
+  installs them from npm and does not bundle them, so no `NOTICE` file is needed. A bundled
+  distribution would need one.
+- `sqlite-vec` declares the malformed SPDX string `"MIT OR Apache"`, so the `dependency-review` job
+  allowlists it in `.github/workflows/ci.yml`.

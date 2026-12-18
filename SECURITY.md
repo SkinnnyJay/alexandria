@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-**Do not open a public issue for a security problem.**
+Do not open a public issue for a security problem.
 
 Report privately through
 [GitHub Security Advisories](https://github.com/SkinnnyJay/alexandria/security/advisories/new).
@@ -21,7 +21,7 @@ Pre-1.0. Only the latest commit on `main` receives fixes.
 
 Alexandria handles untrusted input in the areas below.
 
-### Network — SSRF guard
+### Network: SSRF guard
 
 `packages/adapter-fetch/src/ssrf-guard.ts` gates all URL intake. It denies non-`http(s)` schemes,
 loopback, RFC1918, link-local, carrier-grade NAT, `.local`/`.internal`, and cloud metadata hostnames.
@@ -30,30 +30,33 @@ and it re-checks after DNS resolution and on every redirect hop. URL intake
 additionally requires `policyLevel: research` or `public`, and honours the
 `fetchAllowedHostSuffixes` allowlist.
 
-Bugs of interest: a bypass of the deny table, a DNS-rebinding window between resolution and
+Of interest: a bypass of the deny table, a DNS-rebinding window between resolution and
 connection, or a redirect hop that skips re-validation.
 
-### Containers — research runs
+### Containers: research runs
 
-`packages/adapter-docker` runs experiments with `--network=none`, `--cap-drop=ALL`,
-`--security-opt=no-new-privileges`, `--memory` (default 512m, `dockerMemory`) and `--pids-limit`
-(default 256, `dockerPidsLimit`), a named container that is force-removed on timeout or when output
-passes the 256 KiB buffer, an exact-match image allowlist (`dockerAllowedImages`, empty
-means deny-all), host volume mounts rejected unless a caller explicitly passes `allowVolumes` (the
-one fail-open knob; nothing in Alexandria sets it), and an env scrub for credential-shaped variables.
-Requires `policyLevel: research` or `public`.
+`packages/adapter-docker` runs experiments with these limits. It requires `policyLevel: research`
+or `public`.
 
-Bugs of interest: an image-allowlist bypass, argument injection into the `docker` argv, or a
-container surviving a timeout.
+- `--network=none`, `--cap-drop=ALL` and `--security-opt=no-new-privileges`.
+- `--memory` (default 512m, `dockerMemory`) and `--pids-limit` (default 256, `dockerPidsLimit`).
+- A named container, force-removed on timeout or when output passes the 256 KiB buffer.
+- An exact-match image allowlist (`dockerAllowedImages`); empty means deny-all.
+- Host volume mounts are rejected unless a caller passes `allowVolumes`. This is the one fail-open
+  knob, and nothing in Alexandria sets it.
+- An env scrub for credential-shaped variables.
 
-### Plugins — no sandbox
+Of interest: an image-allowlist bypass, argument injection into the `docker` argv, or a container
+surviving a timeout.
 
-**Plugins run in-process with the full privileges of the host process.** `tier: worker` is reserved
+### Plugins: no sandbox
+
+Plugins run in-process with the full privileges of the host process. `tier: worker` is reserved
 in ADR-005 and explicitly rejected by the loader; there is no isolation today. The loader validates
 the manifest, enforces `capabilities` against `policyLevel`, and refuses entry points that escape the
-plugin directory — but once loaded, a plugin is ordinary code in your process.
+plugin directory, but once loaded, a plugin is ordinary code in your process.
 
-**Only load plugin code you would run yourself.** `pluginsDir` is unset by default.
+Only load plugin code you would run yourself. `pluginsDir` is unset by default.
 
 ### Transport auth
 
@@ -73,4 +76,4 @@ cannot be committed by accident.
 
 - Anything requiring an attacker who already has local code execution as the same user.
 - Denial of service through deliberately huge local files fed to `intake`.
-- Vulnerabilities in a plugin you chose to install (see above — plugins are unsandboxed by design).
+- Vulnerabilities in a plugin you chose to install (plugins are unsandboxed by design, see above).

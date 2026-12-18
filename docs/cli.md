@@ -37,8 +37,9 @@ producer to stage a fresh patch against the current page.
 `intake` reads files only from inside the vault or the current directory.
 
 `research:run` needs Docker, `policyLevel: research` or `public`, and the image listed in
-`dockerAllowedImages`. It runs without network access, with a 512m memory limit and 256 processes by default (`dockerMemory`, `dockerPidsLimit`). It also has a `--volume` option, but volume
-mounts are currently always rejected.
+`dockerAllowedImages`. It runs without network access, with a 512m memory limit and 256 processes
+by default (`dockerMemory`, `dockerPidsLimit`). It also has a `--volume` option, but volume mounts
+are currently always rejected.
 
 `eval --fixture` takes a JSON array of `{ "query": "...", "relevantPaths": ["..."] }`.
 
