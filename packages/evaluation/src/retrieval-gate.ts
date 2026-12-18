@@ -25,7 +25,7 @@ import type { RetrievalEvalCase } from "./retrieval-eval.js";
  * Deliberately low: this is a smoke gate that catches a broken index, not a
  * quality target. Raise it as the fixture grows.
  */
-export const RETRIEVAL_GATE_THRESHOLDS = {
+const RETRIEVAL_GATE_THRESHOLDS = {
   mrr: 0.1,
   recallAtK: 0.1,
 } as const;

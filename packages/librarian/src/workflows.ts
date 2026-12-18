@@ -109,7 +109,7 @@ export const stubExpanderWorkflow: MaintenanceWorkflow = {
   },
 };
 
-export const verifyPageWorkflow: MaintenanceWorkflow = {
+const verifyPageWorkflow: MaintenanceWorkflow = {
   name: "librarian.verify-page",
   handles: [REASON.noSources, REASON.noClaims, REASON.stale],
   async run(candidate): Promise<Result<KnowledgePatch | null>> {
@@ -134,7 +134,7 @@ export const verifyPageWorkflow: MaintenanceWorkflow = {
   },
 };
 
-export const mergeDuplicatesWorkflow: MaintenanceWorkflow = {
+const mergeDuplicatesWorkflow: MaintenanceWorkflow = {
   name: "librarian.merge-duplicates",
   handles: [REASON.duplicateTitle],
   async run(candidate): Promise<Result<KnowledgePatch | null>> {
@@ -154,7 +154,7 @@ export const mergeDuplicatesWorkflow: MaintenanceWorkflow = {
   },
 };
 
-export const refreshSourceWorkflow: MaintenanceWorkflow = {
+const refreshSourceWorkflow: MaintenanceWorkflow = {
   name: "librarian.refresh-source",
   handles: [REASON.stale],
   async run(candidate): Promise<Result<KnowledgePatch | null>> {

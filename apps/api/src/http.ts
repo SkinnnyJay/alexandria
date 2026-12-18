@@ -83,7 +83,7 @@ function httpStatus(code: ErrorCode): ContentfulStatusCode {
   return match?.[0] ?? HTTP_STATUS.internalError;
 }
 
-export function errorBody(error: AppError) {
+function errorBody(error: AppError) {
   return { error: { code: error.code, message: error.message } };
 }
 
