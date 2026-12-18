@@ -52,18 +52,16 @@ function requireReason(reason: string): Result<string> {
 async function loadOpenPatch(
   id: PatchId,
   patches: PatchStorePort,
+  openStates: readonly KnowledgeState[],
 ): Promise<Result<KnowledgePatch>> {
   const patch = await patches.getPatch(id);
   if (!patch.ok) return patch;
   const { state } = patch.value;
-  if (
-    state === KnowledgeState.enum.committed ||
-    state === KnowledgeState.enum.rejected
-  ) {
+  if (!openStates.includes(state)) {
     return err(
       appError(
         ErrorCode.enum.PATCH_INVALID,
-        `Patch ${id} is already in terminal state '${state}'`,
+        `Patch ${id} is already '${state}'`,
       ),
     );
   }
@@ -80,12 +78,16 @@ export async function approvePatch(
   const checkedReason = requireReason(reason);
   if (!checkedReason.ok) return checkedReason;
 
-  const patch = await loadOpenPatch(id, ports.patches);
+  const patch = await loadOpenPatch(id, ports.patches, [
+    KnowledgeState.enum.staged,
+  ]);
   if (!patch.ok) return patch;
 
   const updated = await ports.patches.updatePatchState(
     id,
     KnowledgeState.enum.approved,
+    undefined,
+    patch.value.state,
   );
   if (!updated.ok) return updated;
 
@@ -123,15 +125,17 @@ export async function rejectPatch(
   const checkedReason = requireReason(reason);
   if (!checkedReason.ok) return checkedReason;
 
-  const patch = await loadOpenPatch(id, ports.patches);
+  const patch = await loadOpenPatch(id, ports.patches, [
+    KnowledgeState.enum.staged,
+    KnowledgeState.enum.approved,
+  ]);
   if (!patch.ok) return patch;
 
   const updated = await ports.patches.updatePatchState(
     id,
     KnowledgeState.enum.rejected,
-    {
-      rejectionReason: checkedReason.value,
-    },
+    { rejectionReason: checkedReason.value },
+    patch.value.state,
   );
   if (!updated.ok) return updated;
 

@@ -157,6 +157,7 @@ export class SqlitePatchStore implements PatchStorePort {
     id: PatchId,
     state: KnowledgeState,
     update?: Partial<KnowledgePatch>,
+    expectedState?: KnowledgeState,
   ): Promise<Result<KnowledgePatch>> {
     try {
       const existing = this.db
@@ -189,19 +190,25 @@ export class SqlitePatchStore implements PatchStorePort {
       }
 
       values.push(id);
-      // A concurrent decision may have finished the patch since the caller read
-      // it; a terminal state is final, so the update only applies while open.
+      // A concurrent decision may have moved the patch since the caller read
+      // it: a terminal state is final, and with expectedState the update is a
+      // compare-and-swap that only applies from that exact state.
+      let where = "id = ? AND state NOT IN ('committed', 'rejected')";
+      if (expectedState !== undefined) {
+        where += " AND state = ?";
+        values.push(expectedState);
+      }
       const { changes } = this.db
-        .prepare(
-          `UPDATE patches SET ${fields.join(", ")}
-           WHERE id = ? AND state NOT IN ('committed', 'rejected')`,
-        )
+        .prepare(`UPDATE patches SET ${fields.join(", ")} WHERE ${where}`)
         .run(...values);
       if (changes === 0) {
+        const { state: current } = this.db
+          .prepare("SELECT state FROM patches WHERE id = ?")
+          .get(id) as { state: string };
         return err(
           appError(
             ErrorCode.enum.PATCH_INVALID,
-            `Patch ${id} is already in terminal state '${existing.state}'`,
+            `Patch ${id} is '${current}', not open for this change`,
           ),
         );
       }

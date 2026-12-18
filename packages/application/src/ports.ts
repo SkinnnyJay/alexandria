@@ -97,6 +97,8 @@ export interface PatchStorePort {
     id: PatchId,
     state: KnowledgeState,
     update?: Partial<KnowledgePatch>,
+    /** Compare-and-swap: apply only while the patch is still in this state. */
+    expectedState?: KnowledgeState,
   ): Promise<Result<KnowledgePatch>>;
 }
 

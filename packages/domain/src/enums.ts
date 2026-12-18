@@ -25,6 +25,8 @@ export type PageStatus = z.infer<typeof PageStatus>;
 export const KnowledgeState = z.enum([
   "staged",
   "approved",
+  // Held while the git write runs so a reject cannot land mid-commit.
+  "committing",
   "committed",
   "rejected",
 ]);

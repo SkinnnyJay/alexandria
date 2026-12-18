@@ -58,17 +58,35 @@ export async function commitPatch(
     );
   }
 
+  // Claim the patch before the git write: a concurrent reject then fails
+  // instead of landing between the commit and the state update.
+  const claimed = await ports.patches.updatePatchState(
+    id,
+    KnowledgeState.enum.committing,
+    undefined,
+    KnowledgeState.enum.approved,
+  );
+  if (!claimed.ok) return claimed;
+
   const commitResult = await ports.writer.commitPatch(stagedParsed.data);
-  if (!commitResult.ok) return commitResult;
+  if (!commitResult.ok) {
+    // Nothing reached git, so hand the patch back for a retry.
+    await ports.patches.updatePatchState(
+      id,
+      KnowledgeState.enum.approved,
+      undefined,
+      KnowledgeState.enum.committing,
+    );
+    return commitResult;
+  }
 
   const { commitSha } = commitResult.value;
 
   const stateUpdate = await ports.patches.updatePatchState(
     id,
     KnowledgeState.enum.committed,
-    {
-      commitSha,
-    },
+    { commitSha },
+    KnowledgeState.enum.committing,
   );
   if (!stateUpdate.ok) {
     // Git already holds the commit, so the error must carry its sha.

@@ -94,6 +94,40 @@ describe("SQLite record stores", () => {
     expect(stored.ok && stored.value.state).toBe("rejected");
   });
 
+  it("applies a state change only from the expected state", async () => {
+    const id = newPatchId();
+    const createdAt = new Date().toISOString();
+    await patches.savePatch({
+      id,
+      schemaVersion: 1,
+      op: "create",
+      state: "staged",
+      phase: "compile",
+      targetPath: "concepts/cas.md",
+      proposedContent: "# Cas",
+      rationale: "Compare and swap",
+      sourceIds: [],
+      claimIds: [],
+      createdAt,
+      updatedAt: createdAt,
+    });
+
+    const stale = await patches.updatePatchState(
+      id,
+      "approved",
+      undefined,
+      "approved",
+    );
+    expect(stale.ok).toBe(false);
+    const fresh = await patches.updatePatchState(
+      id,
+      "approved",
+      undefined,
+      "staged",
+    );
+    expect(fresh.ok && fresh.value.state).toBe("approved");
+  });
+
   it("reports missing patch IDs without performing a partial update", async () => {
     const missing = await patches.updatePatchState(newPatchId(), "approved");
     expect(missing.ok).toBe(false);

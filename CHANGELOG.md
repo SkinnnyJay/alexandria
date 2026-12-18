@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Patch state changes are compare-and-swap, and a patch is held in a new `committing` state during the git write, so a reject cannot land between approval and commit. Approving an already approved patch is refused.
 - Local file intake refuses hidden paths (`.env`, `.git`, `.alexandria`, any dotted segment under an allowed root) and non-regular files such as FIFOs.
 - Patch targets may not contain glob characters or point into `.git` or `.alexandria`.
 - The HTTP API and WebSocket server refuse browser (`Origin`) and non-loopback `Host` requests when no token is set.

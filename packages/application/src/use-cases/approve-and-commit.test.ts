@@ -9,6 +9,7 @@ import type {
   KnowledgePatch,
 } from "@alexandria/contracts";
 import { approveAndCommit } from "./approve-and-commit.js";
+import { commitPatch } from "./commit-patch.js";
 import { approvePatch, rejectPatch } from "./approve-patch.js";
 import type {
   DecisionStorePort,
@@ -48,7 +49,11 @@ function makePatchStore(initial: KnowledgePatch) {
       _id: PatchId,
       state: KnowledgeState,
       update?: Partial<KnowledgePatch>,
+      expectedState?: KnowledgeState,
     ): Promise<Result<KnowledgePatch>> => {
+      if (expectedState !== undefined && current.state !== expectedState) {
+        return err(appError("PATCH_INVALID", `Patch is '${current.state}'`));
+      }
       current = { ...current, ...(update ?? {}), state };
       return ok(current);
     },
@@ -108,6 +113,51 @@ function makeSearch(indexResult: Result<void> = ok(undefined)) {
   return { search, indexPage };
 }
 
+describe("approve/commit race", () => {
+  it("refuses a reject that lands while the git write is in flight", async () => {
+    const id = newPatchId();
+    const store = makePatchStore(makePatch(id, "approved"));
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const writer: KnowledgeWriterPort = {
+      commitPatch: vi.fn(async () => {
+        await gate;
+        return ok({ commitSha: SHA });
+      }),
+      initVault: vi.fn(),
+    };
+    const { search } = makeSearch();
+
+    const committing = commitPatch(id, {
+      patches: store.patches,
+      writer,
+      vault: makeVault(),
+      search,
+    });
+    await vi.waitFor(() => expect(writer.commitPatch).toHaveBeenCalled());
+
+    const rejected = await rejectPatch(id, "human", "changed my mind", {
+      patches: store.patches,
+    });
+    release();
+    const result = await committing;
+
+    expect(rejected.ok).toBe(false);
+    expect(result.ok).toBe(true);
+    expect(store.currentState()).toBe("committed");
+  });
+
+  it("refuses approving an already approved patch", async () => {
+    const id = newPatchId();
+    const store = makePatchStore(makePatch(id, "approved"));
+    const r = await approvePatch(id, "human", "again", {
+      patches: store.patches,
+    });
+    expect(r.ok).toBe(false);
+    expect(store.updatePatchState).not.toHaveBeenCalled();
+  });
+});
+
 describe("approveAndCommit", () => {
   it("approves then commits, returning a sha and a decision", async () => {
     const id = newPatchId();
@@ -133,10 +183,27 @@ describe("approveAndCommit", () => {
     expect(r.value.decision.actor).toBe("human");
     expect(commitPatch).toHaveBeenCalledTimes(1);
     expect(indexPage).toHaveBeenCalledTimes(1);
-    expect(store.updatePatchState).toHaveBeenNthCalledWith(1, id, "approved");
-    expect(store.updatePatchState).toHaveBeenNthCalledWith(2, id, "committed", {
-      commitSha: SHA,
-    });
+    expect(store.updatePatchState).toHaveBeenNthCalledWith(
+      1,
+      id,
+      "approved",
+      undefined,
+      "staged",
+    );
+    expect(store.updatePatchState).toHaveBeenNthCalledWith(
+      2,
+      id,
+      "committing",
+      undefined,
+      "approved",
+    );
+    expect(store.updatePatchState).toHaveBeenNthCalledWith(
+      3,
+      id,
+      "committed",
+      { commitSha: SHA },
+      "committing",
+    );
     expect(store.currentState()).toBe("committed");
   });
 
@@ -208,8 +275,14 @@ describe("approveAndCommit", () => {
     expect(r.value.commit.error.message).toBe("worktree is dirty");
     expect(commitPatch).toHaveBeenCalledTimes(1);
     expect(indexPage).not.toHaveBeenCalled();
-    expect(store.updatePatchState).toHaveBeenCalledTimes(1);
-    expect(store.updatePatchState).toHaveBeenCalledWith(id, "approved");
+    expect(store.updatePatchState).toHaveBeenNthCalledWith(
+      1,
+      id,
+      "approved",
+      undefined,
+      "staged",
+    );
+    // The failed write hands the patch back so a retry can commit it.
     expect(store.currentState()).toBe("approved");
   });
 

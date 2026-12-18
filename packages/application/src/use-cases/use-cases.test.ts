@@ -283,6 +283,7 @@ describe("commitPatch", () => {
       id,
       "committed",
       expect.any(Object),
+      "committing",
     );
     expect(indexPage).toHaveBeenCalled();
   });
@@ -355,9 +356,14 @@ describe("rejectPatch", () => {
     if (!result.ok) return;
     expect(result.value.outcome).toBe("rejected");
     expect(result.value.reason).toBe("off topic");
-    expect(updatePatchState).toHaveBeenCalledWith(id, "rejected", {
-      rejectionReason: "off topic",
-    });
+    expect(updatePatchState).toHaveBeenCalledWith(
+      id,
+      "rejected",
+      {
+        rejectionReason: "off topic",
+      },
+      "staged",
+    );
   });
 
   it("does not change a terminal patch back to rejected", async () => {
