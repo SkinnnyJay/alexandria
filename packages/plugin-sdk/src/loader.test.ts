@@ -400,4 +400,45 @@ export default {
     expect(JSON.parse(await readFile(sink, "utf-8"))).toEqual({});
     await rm(dir, { recursive: true, force: true });
   });
+
+  it("collects a throwing onLoad and still loads the other plugins", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "alex-plugin-throw-"));
+    for (const [name, body] of [
+      ["bad", "throw new Error('boom');"],
+      ["good", "return { ok: true, value: undefined };"],
+    ] as const) {
+      const pluginDir = join(dir, name);
+      await mkdir(pluginDir);
+      const id = `@test/${name}`;
+      await writeFile(
+        join(pluginDir, "alexandria.plugin.json"),
+        JSON.stringify({
+          id,
+          version: "1.0.0",
+          category: "skill",
+          tier: "in-process",
+          capabilities: [],
+          description: "onLoad failure isolation",
+          entry: "./plugin.mjs",
+        }),
+      );
+      await writeFile(
+        join(pluginDir, "plugin.mjs"),
+        `export default {
+  manifest: { id: ${JSON.stringify(id)}, version: "1.0.0", category: "skill", tier: "in-process", capabilities: [], description: "onLoad failure isolation" },
+  async onLoad() { ${body} },
+};
+`,
+      );
+    }
+    const registry = new PluginRegistry();
+    const result = await loadPluginsFromDir(dir, registry, {});
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.loaded).toEqual(["@test/good"]);
+    expect(result.value.errors).toHaveLength(1);
+    expect(result.value.errors[0]).toContain("boom");
+    expect(registry.has("@test/bad")).toBe(false);
+    await rm(dir, { recursive: true, force: true });
+  });
 });

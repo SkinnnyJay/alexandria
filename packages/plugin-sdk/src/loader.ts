@@ -40,17 +40,23 @@ async function activate(
 ): Promise<Result<void>> {
   if (plugin.onLoad === undefined) return ok(undefined);
   const { id } = plugin.manifest;
-  const loaded = await plugin.onLoad({
-    config: options.pluginConfig?.[id] ?? {},
-    loggerName: `plugin:${id}`,
-  });
-  if (loaded.ok) return loaded;
-  return err(
-    appError(
-      ErrorCode.enum.PLUGIN_EXECUTION_FAILED,
-      `onLoad failed for ${id}: ${loaded.error.message}`,
-    ),
-  );
+  const failed = (reason: string) =>
+    err(
+      appError(
+        ErrorCode.enum.PLUGIN_EXECUTION_FAILED,
+        `onLoad failed for ${id}: ${reason}`,
+      ),
+    );
+  try {
+    const loaded = await plugin.onLoad({
+      config: options.pluginConfig?.[id] ?? {},
+      loggerName: `plugin:${id}`,
+    });
+    if (loaded?.ok === true) return loaded;
+    return failed(loaded?.error?.message ?? "onLoad did not return a Result");
+  } catch (e) {
+    return failed(e instanceof Error ? e.message : String(e));
+  }
 }
 
 async function loadOne(
