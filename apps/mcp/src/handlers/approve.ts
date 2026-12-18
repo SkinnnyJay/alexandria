@@ -1,7 +1,7 @@
 import { approveAndCommit } from "@alexandria/application";
 import type { ApproveAndCommitResult } from "@alexandria/application";
 import { ApprovalActor, KnowledgeState, PatchId } from "@alexandria/contracts";
-import { ok } from "@alexandria/errors";
+import { appError, ErrorCode, ok } from "@alexandria/errors";
 import type { Result } from "@alexandria/errors";
 import type { AlexandriaContainer } from "@alexandria/runtime";
 import { withSession } from "@alexandria/runtime";
@@ -25,7 +25,7 @@ async function approve(
 ): Promise<Result<ApproveOutcome>> {
   const approved = await approveAndCommit(
     patchId,
-    ApprovalActor.enum.human,
+    ApprovalActor.enum.agent,
     input.reason,
     {
       patches: container.patches,
@@ -81,6 +81,17 @@ export async function handleApprove({ container, name, rawArgs }: ToolCall) {
   const input = ApprovePatchInput.parse(rawArgs);
   const id = PatchId.safeParse(input.patchId);
   if (!id.success) return invalidPatchId(input.patchId);
+  // An MCP client is an agent, so its approval cannot stand in for the human
+  // review that approvalMode "human" promises.
+  if (container.config.approvalMode === "human") {
+    return errorContent(
+      appError(
+        ErrorCode.enum.POLICY_CAPABILITY_DENIED,
+        'approvalMode is "human": approve with `alex patch:approve` or the HTTP API, ' +
+          "or set approvalMode to auto-approve-librarian or auto-approve-all",
+      ),
+    );
+  }
 
   const r = await withSession(
     container.sessions,
@@ -92,7 +103,7 @@ export async function handleApprove({ container, name, rawArgs }: ToolCall) {
       await container.sessions.appendEvent(sessionId, {
         kind: "patch-approved",
         patchId: value.patchId,
-        approver: ApprovalActor.enum.human,
+        approver: ApprovalActor.enum.agent,
       });
       if (value.commit.status === KnowledgeState.enum.committed) {
         await container.sessions.appendEvent(sessionId, {

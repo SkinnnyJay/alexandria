@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Patch targets may not contain glob characters or point into `.git` or `.alexandria`.
 - The HTTP API and WebSocket server refuse browser (`Origin`) and non-loopback `Host` requests when no token is set.
+- MCP `patch:approve` is refused when `approvalMode` is `human`, so an agent cannot stand in for human review.
+- MCP approvals and rejections are recorded with the new `agent` actor instead of `human`.
 - With `llm.budgetUsd` set, completions run one at a time so concurrent requests cannot overspend the cap.
 
 [Unreleased]: https://github.com/SkinnnyJay/alexandria/commits/main

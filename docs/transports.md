@@ -20,18 +20,18 @@ from the directory that holds it.
 
 Tools — all namespaced under `alexandria/`:
 
-| Tool                       | Purpose                                                                             |
-| -------------------------- | ----------------------------------------------------------------------------------- |
-| `alexandria/search`        | Search; `assembleContext: true` returns assembled context instead of hits           |
-| `alexandria/answer`        | Retrieval-augmented answer with citations                                           |
-| `alexandria/intake`        | Ingest a file or URL; stages a patch                                                |
-| `alexandria/review-status` | List patches awaiting review                                                        |
-| `alexandria/patch:show`    | A patch's unified diff before approving it                                          |
-| `alexandria/patch:approve` | Approve a patch (and commit unless `autoCommit: false`)                             |
-| `alexandria/patch:reject`  | Reject a patch with a reason                                                        |
-| `alexandria/audit`         | Read the audit trail: session + events (`sessionId`) or patch decisions (`patchId`) |
-| `alexandria/librarian`     | Run a maintenance pass; supports `dryRun`                                           |
-| `alexandria/research`      | Run a Docker experiment (requires `policyLevel: research\|public`)                  |
+| Tool                       | Purpose                                                                                         |
+| -------------------------- | ----------------------------------------------------------------------------------------------- |
+| `alexandria/search`        | Search; `assembleContext: true` returns assembled context instead of hits                       |
+| `alexandria/answer`        | Retrieval-augmented answer with citations                                                       |
+| `alexandria/intake`        | Ingest a file or URL; stages a patch                                                            |
+| `alexandria/review-status` | List patches awaiting review                                                                    |
+| `alexandria/patch:show`    | A patch's unified diff before approving it                                                      |
+| `alexandria/patch:approve` | Approve a patch (and commit unless `autoCommit: false`); refused when `approvalMode` is `human` |
+| `alexandria/patch:reject`  | Reject a patch with a reason                                                                    |
+| `alexandria/audit`         | Read the audit trail: session + events (`sessionId`) or patch decisions (`patchId`)             |
+| `alexandria/librarian`     | Run a maintenance pass; supports `dryRun`                                                       |
+| `alexandria/research`      | Run a Docker experiment (requires `policyLevel: research\|public`)                              |
 
 ## HTTP API
 

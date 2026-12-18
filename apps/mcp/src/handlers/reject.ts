@@ -19,7 +19,7 @@ export async function handleReject({ container, name, rawArgs }: ToolCall) {
     (sessionId) =>
       rejectPatch(
         id.data,
-        ApprovalActor.enum.human,
+        ApprovalActor.enum.agent,
         input.reason,
         {
           patches: container.patches,

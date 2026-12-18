@@ -64,7 +64,8 @@ export const TOOLS = [
   },
   {
     name: "alexandria/patch:approve",
-    description: "Approve a staged patch; optionally auto-commit to the vault.",
+    description:
+      "Approve a staged patch as an agent; optionally auto-commit. Refused when approvalMode is human.",
     inputSchema: objectSchema(
       {
         patchId: stringProperty(),

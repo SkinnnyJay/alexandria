@@ -163,8 +163,16 @@ describe("MCP review tools", () => {
     await rm(vaultDir, { recursive: true, force: true });
   });
 
-  async function call(name: string, args: unknown) {
-    const result = await handleMcpTool(container, name, args);
+  async function call(
+    name: string,
+    args: unknown,
+    approvalMode?: "auto-approve-librarian",
+  ) {
+    const target =
+      approvalMode === undefined
+        ? container
+        : { ...container, config: { ...container.config, approvalMode } };
+    const result = await handleMcpTool(target, name, args);
     return { isError: result.isError === true, text: result.content[0]?.text };
   }
 
@@ -193,7 +201,15 @@ describe("MCP review tools", () => {
     expect(JSON.parse(shown.text ?? "")).toMatchObject({ id: patchId });
     expect(shown.text).toContain("proposedContent");
 
-    const approved = await call("alexandria/patch:approve", { patchId });
+    const refused = await call("alexandria/patch:approve", { patchId });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain("POLICY_CAPABILITY_DENIED");
+
+    const approved = await call(
+      "alexandria/patch:approve",
+      { patchId },
+      "auto-approve-librarian",
+    );
     expect(JSON.parse(approved.text ?? "")).toMatchObject({
       approved: true,
       committed: true,
@@ -201,13 +217,20 @@ describe("MCP review tools", () => {
     });
 
     const audit = await call("alexandria/audit", { patchId });
-    expect(JSON.parse(audit.text ?? "")).toMatchObject({ patchId });
+    expect(JSON.parse(audit.text ?? "")).toMatchObject({
+      patchId,
+      decisions: [{ actor: "agent", outcome: "approved" }],
+    });
   });
 
   it("rejects a staged patch", async () => {
     const patchId = await stage("b.txt", "SQLite is the read model.\n");
     const rejected = await call("alexandria/patch:reject", { patchId });
     expect(JSON.parse(rejected.text ?? "")).toMatchObject({ rejected: true });
+    const audit = await call("alexandria/audit", { patchId });
+    expect(JSON.parse(audit.text ?? "")).toMatchObject({
+      decisions: [{ actor: "agent", outcome: "rejected" }],
+    });
   });
 
   it("runs a librarian dry run", async () => {

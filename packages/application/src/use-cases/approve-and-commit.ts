@@ -9,7 +9,7 @@
  */
 import type { AppError, Result } from "@alexandria/errors";
 import { ok } from "@alexandria/errors";
-import type { Decision } from "@alexandria/contracts";
+import type { ApprovalActor, Decision } from "@alexandria/contracts";
 import type { PatchId, SessionId } from "@alexandria/domain";
 import type {
   PatchStorePort,
@@ -42,7 +42,7 @@ export interface ApproveAndCommitResult {
 
 export async function approveAndCommit(
   id: PatchId,
-  actor: "human" | "policy",
+  actor: ApprovalActor,
   reason: string,
   ports: ApproveAndCommitPorts,
   options: {

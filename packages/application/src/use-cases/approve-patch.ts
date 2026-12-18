@@ -1,11 +1,15 @@
 /**
- * approvePatch / rejectPatch: human or policy decision on a staged patch.
+ * approvePatch / rejectPatch: human, policy or agent decision on a staged patch.
  *
  * @packageDocumentation
  */
 import type { Result } from "@alexandria/errors";
 import { ok, err, appError, ErrorCode } from "@alexandria/errors";
-import type { Decision, KnowledgePatch } from "@alexandria/contracts";
+import type {
+  ApprovalActor,
+  Decision,
+  KnowledgePatch,
+} from "@alexandria/contracts";
 import { DecisionSchema } from "@alexandria/contracts";
 import type { PatchId, SessionId } from "@alexandria/domain";
 import {
@@ -68,7 +72,7 @@ async function loadOpenPatch(
 
 export async function approvePatch(
   id: PatchId,
-  actor: "human" | "policy",
+  actor: ApprovalActor,
   reason: string,
   ports: ApprovalPorts,
   options: ApprovalOptions = {},
@@ -111,7 +115,7 @@ export async function approvePatch(
 
 export async function rejectPatch(
   id: PatchId,
-  actor: "human" | "policy",
+  actor: ApprovalActor,
   reason: string,
   ports: ApprovalPorts,
   options: ApprovalOptions = {},
