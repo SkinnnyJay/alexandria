@@ -75,7 +75,8 @@ function listen(env: Env): WebSocketServer {
                 origin: info.req.headers.origin,
                 host: info.req.headers.host,
                 secFetchSite: info.req.headers["sec-fetch-site"] as
-                  string | undefined,
+                  | string
+                  | undefined,
               }),
               FORBIDDEN_STATUS,
               TOKEN_REQUIRED_HINT,

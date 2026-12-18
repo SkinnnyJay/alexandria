@@ -24,6 +24,9 @@ function makeConfig(vaultPath: string): AlexandriaConfig {
 describe("HTTP API", () => {
   let vaultDir: string;
   let app: ReturnType<typeof createApp>;
+  let tokened: ReturnType<typeof createApp>;
+  const TOKEN = "t".repeat(32);
+  const bearer = { authorization: `Bearer ${TOKEN}` };
   let container: AlexandriaContainer;
 
   beforeAll(async () => {
@@ -33,6 +36,7 @@ describe("HTTP API", () => {
     const init = await initVault(vaultDir, { writer: container.writer });
     expect(init.ok).toBe(true);
     app = createApp(container, config);
+    tokened = createApp(container, config, { apiToken: TOKEN });
   });
 
   afterAll(async () => {
@@ -71,8 +75,19 @@ describe("HTTP API", () => {
     expect(staged.id).toMatch(/^kp_/);
     expect(staged.state).toBe("staged");
 
-    const approval = await app.request(`/patches/${staged.id}/approve`, {
+    const tokenless = await app.request(`/patches/${staged.id}/approve`, {
       method: "POST",
+    });
+    expect(tokenless.status).toBe(403);
+    expect(JSON.stringify(await tokenless.json())).toContain("ALEX_API_TOKEN");
+    const tokenlessReject = await app.request(`/patches/${staged.id}/reject`, {
+      method: "POST",
+    });
+    expect(tokenlessReject.status).toBe(403);
+
+    const approval = await tokened.request(`/patches/${staged.id}/approve`, {
+      method: "POST",
+      headers: bearer,
     });
     expect(approval.status).toBe(200);
     expect(await approval.json()).toMatchObject({
@@ -213,9 +228,9 @@ describe("HTTP API", () => {
     expect(intake.status).toBe(201);
     const staged = (await intake.json()) as { id: string };
 
-    const rejection = await app.request(`/patches/${staged.id}/reject`, {
+    const rejection = await tokened.request(`/patches/${staged.id}/reject`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...bearer },
       body: JSON.stringify({ reason: "not relevant" }),
     });
     expect(rejection.status).toBe(200);

@@ -60,6 +60,8 @@ person must approve outside MCP, so an agent is not handed the way around it. A 
 `POST /patches/<id>/approve` on the HTTP API (see [API token](#api-token)). Setting `approvalMode` to
 `auto-approve-librarian` or `auto-approve-all` lets MCP approve.
 
+With `approvalMode: human`, `POST /patches/<id>/approve` and `/reject` also need `ALEX_API_TOKEN`; without one the API answers 403 and the CLI (`alex patch:approve`) is the way to approve.
+
 The HTTP API and CLI record `actor=human` for approvals. That is not proof a person acted: anything
 that holds the API token or can run `alex` (including a shell-capable agent) can approve. Keep the
 token and the shell away from agents you do not trust to approve.

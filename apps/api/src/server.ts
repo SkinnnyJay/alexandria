@@ -106,6 +106,27 @@ function requireLocalClient(app: Hono): void {
   });
 }
 
+const DECISION_ROUTE = /^\/patches\/[^/]+\/(approve|reject)$/;
+
+/**
+ * In human mode a tokenless call proves nothing about who is calling, yet the
+ * decision is recorded as a person's. Require the token for those routes.
+ */
+function requireTokenForDecisions(app: Hono): void {
+  app.use("*", async (c, next) => {
+    if (c.req.method === "POST" && DECISION_ROUTE.test(c.req.path)) {
+      return refuse(
+        c,
+        ErrorCode.enum.POLICY_CAPABILITY_DENIED,
+        'approvalMode is "human": set ALEX_API_TOKEN to approve or reject ' +
+          "over HTTP, or use `alex patch:approve` on the command line",
+        HTTP_STATUS.forbidden,
+      );
+    }
+    return next();
+  });
+}
+
 function tooLarge(c: Context): Response {
   return c.json(
     { error: `Request body exceeds ${MAX_HTTP_BODY_BYTES} bytes` },
@@ -125,7 +146,10 @@ export function createApp(
   );
   app.use("*", bodyLimit({ maxSize: MAX_HTTP_BODY_BYTES, onError: tooLarge }));
   if (options.apiToken !== undefined) requireToken(app, options.apiToken);
-  else requireLocalClient(app);
+  else {
+    requireLocalClient(app);
+    if (config.approvalMode === "human") requireTokenForDecisions(app);
+  }
 
   app.get("/health", (c) => c.json({ ok: true }));
   app.post("/intake", intakeHandler(context, allowIntake));

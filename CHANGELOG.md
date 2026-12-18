@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- With `approvalMode: human`, the HTTP approve and reject routes return 403 unless `ALEX_API_TOKEN` is configured, so a tokenless local call cannot be recorded as a person's decision. `alex patch:approve` is unaffected.
 - A non-loopback bind requires an `ALEX_API_TOKEN` of at least 32 characters.
 - The HTTP API and WebSocket server answer 429 after 10 failed authentications per client per minute. The HTTP API rejects request bodies over 1 MiB.
 - Without a token, requests that send `Sec-Fetch-Site: cross-site` are refused like those with an `Origin` header.
