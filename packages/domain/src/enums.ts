@@ -50,7 +50,7 @@ const RESERVED_SEGMENTS = new Set([".git", ".alexandria"]);
 
 /**
  * A literal path relative to the vault root. Never absolute, never contains
- * '..', glob or pathspec characters, and never points into `.git` or
+ * '..', glob or pathspec characters, a segment starting with '-', and never points into `.git` or
  * `.alexandria`, which hold repository and tool state rather than pages.
  */
 export const VaultPath = z
@@ -63,6 +63,10 @@ export const VaultPath = z
   .refine(
     (p) => !/[*?[]/.test(p) && !p.startsWith(":"),
     "VaultPath must not contain glob characters or start with ':'",
+  )
+  .refine(
+    (p) => !p.split("/").some((s) => s.startsWith("-")),
+    "VaultPath segments must not start with '-' (git would read an option)",
   )
   .refine(
     (p) => !p.split("/").some((s) => RESERVED_SEGMENTS.has(s.toLowerCase())),

@@ -120,6 +120,13 @@ describe("VaultPath", () => {
     },
   );
 
+  it.each(["-u", "-A", "notes/-x.md", "-notes.md"])(
+    "rejects a segment git would read as an option: %s",
+    (p) => {
+      expect(() => VaultPath.parse(p)).toThrow();
+    },
+  );
+
   it("accepts dotfiles that merely start with .git", () => {
     expect(() => VaultPath.parse(".gitignore")).not.toThrow();
   });

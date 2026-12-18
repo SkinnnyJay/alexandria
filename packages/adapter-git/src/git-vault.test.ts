@@ -186,6 +186,11 @@ describe("GitVaultAdapter", () => {
     );
   });
 
+  it("rejects an option-looking target instead of passing it to git add", async () => {
+    const result = await adapter.commitPatch(makePatch("-u", "x\n"));
+    expect(result.ok).toBe(false);
+  });
+
   it("rejects a patch that targets repository state", async () => {
     const result = await adapter.commitPatch(
       makePatch(".git/config", "[core]\n"),

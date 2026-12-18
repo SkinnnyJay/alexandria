@@ -43,7 +43,7 @@ async function writeAndCommit(
   headBefore: string | null,
 ): Promise<string> {
   await writeFile(absPath, patch.proposedContent, ENCODING);
-  await git.add(patch.targetPath);
+  await git.raw(["add", "--", patch.targetPath]);
   const message = `[${patch.phase}] patch: ${patch.rationale}`;
   await commitPath(git, identity, message, patch.targetPath);
   return requireNewHead(git, headBefore, patch.targetPath);
