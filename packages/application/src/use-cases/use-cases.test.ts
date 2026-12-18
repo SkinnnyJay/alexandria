@@ -785,7 +785,7 @@ describe("intakeSource", () => {
     expect(seenTitle).toBe("141 R 1199");
   });
 
-  it("auto-approve-all commits the patch instead of parking it as approved", async () => {
+  it("auto-approve-all commits the patch", async () => {
     const sourceId = newSourceId();
     const source: Source = {
       id: sourceId,
@@ -903,7 +903,7 @@ describe("intakeSource", () => {
     expect(r.value.commitSha).toBe("d".repeat(40));
   });
 
-  it("reports a failed auto-commit instead of returning success", async () => {
+  it("reports a failed auto-commit as an error", async () => {
     const sourceId = newSourceId();
     const source: Source = {
       id: sourceId,
@@ -1021,7 +1021,7 @@ describe("intakeSource", () => {
     expect(r.error.message).toContain(patchId);
   });
 
-  it("updates the page a previous intake produced instead of duplicating it", async () => {
+  it("updates the page a previous intake produced", async () => {
     const sourceId = newSourceId();
     const source: Source = {
       id: sourceId,

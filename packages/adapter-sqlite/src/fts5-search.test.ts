@@ -126,7 +126,7 @@ describe("Fts5SearchIndex", () => {
     expect(result.value.hits.map((hit) => hit.pageId)).toEqual([makePageId(1)]);
   });
 
-  it("splits terms on internal punctuation instead of welding them", async () => {
+  it("splits terms on internal punctuation", async () => {
     await idx.index(
       makePage(1, "The design is based on the AC/DC 485 series railcar."),
     );

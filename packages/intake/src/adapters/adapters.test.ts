@@ -53,7 +53,7 @@ describe("source adapters", () => {
     }
   });
 
-  it("returns a typed failure for malformed file URIs instead of throwing", async () => {
+  it("returns a typed failure for malformed file URIs", async () => {
     const adapter = new FileAdapter({ allowedRoots: [process.cwd()] });
 
     await expect(adapter.acquire("file:///%ZZ")).resolves.toMatchObject({

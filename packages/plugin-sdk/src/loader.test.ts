@@ -165,7 +165,7 @@ export default {
     expect(registry.has("@test/worker-plugin")).toBe(false);
   });
 
-  it("rejects a duplicate plugin id instead of letting a later plugin replace it", async () => {
+  it("rejects a duplicate plugin id", async () => {
     for (const dirName of ["first", "second"]) {
       const pluginDir = join(root, dirName);
       await mkdir(pluginDir);

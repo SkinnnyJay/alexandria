@@ -192,7 +192,7 @@ describe("a suite where some cases fail", () => {
     thresholds: { accuracy: 0.9 },
   });
 
-  it("counts the failures instead of averaging over the survivors", async () => {
+  it("counts failures in the average", async () => {
     const result = await runEvalSuite(partiallyBroken());
     expect(result.ok).toBe(true);
     if (!result.ok) return;

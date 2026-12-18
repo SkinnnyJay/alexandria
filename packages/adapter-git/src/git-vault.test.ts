@@ -171,7 +171,7 @@ describe("GitVaultAdapter", () => {
     expect(result.value.commitSha).toMatch(/^[0-9a-f]{40}$/);
   });
 
-  it("rejects a glob target instead of deleting every match", async () => {
+  it("rejects a glob target", async () => {
     for (const name of ["glob-a.md", "glob-b.md"]) {
       const path = `glob/${name}`;
       await adapter.commitPatch(
@@ -186,7 +186,7 @@ describe("GitVaultAdapter", () => {
     );
   });
 
-  it("rejects an option-looking target instead of passing it to git add", async () => {
+  it("rejects an option-looking target before it reaches git add", async () => {
     const result = await adapter.commitPatch(makePatch("-u", "x\n"));
     expect(result.ok).toBe(false);
   });
@@ -453,7 +453,7 @@ describe("GitVaultAdapter commit atomicity", () => {
     expect((await git.raw(["status", "--porcelain"])).trim()).toBe("");
     expect((await git.revparse(["HEAD"])).trim()).toBe(headBefore);
   });
-  it("delete removes the page from Git instead of creating it", async () => {
+  it("delete removes the page from Git without creating it", async () => {
     const path = "concepts/doomed.md";
     const created = await adapter.commitPatch(
       makePatch(path, makeContent(newPageId(), path)),

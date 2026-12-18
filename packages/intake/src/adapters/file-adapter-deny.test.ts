@@ -47,7 +47,7 @@ describe("FileAdapter deny-list", () => {
     expect(result.ok).toBe(true);
   });
 
-  it("refuses a FIFO instead of hanging", async () => {
+  it("refuses a FIFO without hanging", async () => {
     const root = await makeRoot();
     const fifo = join(root, "pipe");
     execFileSync("mkfifo", [fifo]);

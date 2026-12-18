@@ -151,7 +151,7 @@ describe("WS transport handlers", () => {
     });
   });
 
-  it("refuses excess concurrent requests instead of queueing them", async () => {
+  it("refuses excess concurrent requests without queueing them", async () => {
     const wss = new WebSocketServer({ host: "127.0.0.1", port: 0 });
     attachWsHandlers(wss, container);
     await once(wss, "listening");

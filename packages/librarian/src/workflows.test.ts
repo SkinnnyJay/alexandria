@@ -146,7 +146,7 @@ describe("splitLongPageWorkflow", () => {
 });
 
 describe("tag inference from non-ASCII titles", () => {
-  it("keeps accented words whole instead of stripping their letters", async () => {
+  it("keeps accented words whole", async () => {
     const r = await tagNormalizerWorkflow.run(
       candidate(page({ title: "Zürich Ålgård", tags: [] }), ["no-tags"]),
     );

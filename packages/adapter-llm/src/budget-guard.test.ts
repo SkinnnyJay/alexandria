@@ -45,7 +45,7 @@ describe("BudgetGuard", () => {
     expect(complete).toHaveBeenCalledTimes(1);
   });
 
-  it("ignores a non-finite cost instead of permanently disabling the cap", async () => {
+  it("ignores a non-finite cost and keeps the cap active", async () => {
     const complete = vi
       .fn()
       .mockResolvedValueOnce(

@@ -301,7 +301,7 @@ describe("upgrading a database created before this schema", () => {
     return db;
   }
 
-  it("adds base_content_hash instead of failing every write", async () => {
+  it("adds base_content_hash so writes keep succeeding", async () => {
     const db = legacyDb();
     runMigrations(db);
 
