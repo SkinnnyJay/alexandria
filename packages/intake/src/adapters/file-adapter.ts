@@ -4,6 +4,7 @@
  * @packageDocumentation
  */
 import { ENCODING } from "../encoding.js";
+import { constants } from "node:fs";
 import { open, realpath, stat } from "node:fs/promises";
 import { resolve, relative, sep, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,14 +23,13 @@ import type { SourceAdapter, AcquireOptions } from "../types.js";
  */
 async function readBounded(path: string, maxBytes: number): Promise<Buffer> {
   const info = await stat(path);
+  // A FIFO or device can block a read forever; only regular files are intake.
+  if (!info.isFile()) throw new Error("not a regular file");
   const limit = maxBytes + 1;
-  const handle = await open(path, "r");
+  // O_NONBLOCK keeps open() from hanging if the path is swapped for a FIFO.
+  const handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
   try {
-    // A regular file's size caps the allocation; anything else (pipe, device)
-    // reports 0 and is still bounded by `limit`.
-    const buffer = Buffer.alloc(
-      info.isFile() ? Math.min(info.size + 1, limit) : limit,
-    );
+    const buffer = Buffer.alloc(Math.min(info.size + 1, limit));
     let filled = 0;
     while (filled < buffer.length) {
       const { bytesRead } = await handle.read(
@@ -111,6 +111,25 @@ export class FileAdapter implements SourceAdapter {
         appError(
           ErrorCode.enum.SOURCE_FETCH_FAILED,
           `File path outside allowlisted roots: ${filePath}`,
+        ),
+      );
+    }
+
+    // Secrets and repo internals live in dotted paths (.env, .git, .alexandria,
+    // .ssh); a root-relative segment starting with "." is never intake.
+    const hidden = roots.some((root) => {
+      const rel = relative(root, real);
+      return (
+        !rel.startsWith("..") &&
+        !isAbsolute(rel) &&
+        rel.split(sep).some((segment) => segment.startsWith("."))
+      );
+    });
+    if (hidden) {
+      return err(
+        appError(
+          ErrorCode.enum.SOURCE_FETCH_FAILED,
+          `File path not allowed (hidden file or directory): ${filePath}`,
         ),
       );
     }
