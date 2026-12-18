@@ -15,5 +15,7 @@ export {
   isLoopbackHost,
   isLoopbackOnlyRequest,
   LOOPBACK_HOSTS,
+  TOKEN_REQUIRED_HINT,
+  BAD_TOKEN_HINT,
 } from "./transport-guard.js";
 export type { BindingEnv } from "./transport-guard.js";

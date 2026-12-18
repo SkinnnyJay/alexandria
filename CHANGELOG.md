@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Plugin SDK with an in-process tier for source adapters and workflows.
 - Evaluation harness with a retrieval quality gate.
 
+### Changed
+
+- The MCP refusal under `approvalMode: human` now names `alex patch:approve <id>` and the HTTP approve route.
+- The 401 and 403 responses from the HTTP API and WebSocket server say how to supply `ALEX_API_TOKEN`.
+- `docs/transports.md` documents the API token flow end to end and the serialised spend cap.
+
 ### Security
 
 - Patch targets may not contain glob characters or point into `.git` or `.alexandria`.

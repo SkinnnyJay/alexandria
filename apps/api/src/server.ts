@@ -7,6 +7,8 @@ import type { AlexandriaConfig } from "@alexandria/config";
 import { ErrorCode } from "@alexandria/errors";
 import type { AlexandriaContainer } from "@alexandria/runtime";
 import {
+  BAD_TOKEN_HINT,
+  TOKEN_REQUIRED_HINT,
   isBearerAuthorized as sharedIsBearerAuthorized,
   isLoopbackOnlyRequest,
 } from "@alexandria/runtime";
@@ -50,7 +52,7 @@ function requireToken(app: Hono, apiToken: string): void {
       return refuse(
         c,
         ErrorCode.enum.POLICY_CAPABILITY_DENIED,
-        "Unauthorized",
+        BAD_TOKEN_HINT,
         HTTP_STATUS.unauthorized,
       );
     }
@@ -70,7 +72,7 @@ function requireLocalClient(app: Hono): void {
       return refuse(
         c,
         ErrorCode.enum.POLICY_CAPABILITY_DENIED,
-        "Browser and cross-host requests need an API token",
+        TOKEN_REQUIRED_HINT,
         HTTP_STATUS.forbidden,
       );
     }

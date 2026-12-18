@@ -17,6 +17,15 @@ export const LOOPBACK_HOSTS: ReadonlySet<string> = new Set([
   "localhost",
 ]);
 
+/** Shown with a 403 so a refused browser or cross-host client knows the fix. */
+export const TOKEN_REQUIRED_HINT =
+  "Browser and cross-host requests need an API token: start the server with " +
+  "ALEX_API_TOKEN=<secret> and send `Authorization: Bearer <secret>` (see docs/transports.md#api-token)";
+
+/** Shown with a 401 when a token is configured but the request lacks it. */
+export const BAD_TOKEN_HINT =
+  "Unauthorized: send `Authorization: Bearer <token>` with the server's ALEX_API_TOKEN";
+
 export interface BindingEnv {
   HOST: string;
   ALEX_ALLOW_REMOTE?: boolean | undefined;

@@ -4,6 +4,8 @@ import {
   isBearerAuthorized,
   isLoopbackHost,
   isLoopbackOnlyRequest,
+  BAD_TOKEN_HINT,
+  TOKEN_REQUIRED_HINT,
 } from "./transport-guard.js";
 
 describe("isLoopbackHost", () => {
@@ -101,5 +103,13 @@ describe("isLoopbackOnlyRequest", () => {
     { host: "rebind.evil.example:3000" },
   ])("rejects a browser or rebinding request: %j", (headers) => {
     expect(isLoopbackOnlyRequest(headers)).toBe(false);
+  });
+});
+
+describe("token hints", () => {
+  it("tell the client how to supply the token", () => {
+    expect(TOKEN_REQUIRED_HINT).toContain("ALEX_API_TOKEN");
+    expect(TOKEN_REQUIRED_HINT).toContain("Authorization: Bearer");
+    expect(BAD_TOKEN_HINT).toContain("Authorization: Bearer");
   });
 });

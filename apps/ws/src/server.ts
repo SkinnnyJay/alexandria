@@ -8,6 +8,8 @@ import { MAX_WS_PAYLOAD_BYTES } from "@alexandria/contracts";
 import { initLogger } from "@alexandria/observability";
 import type { AlexandriaContainer } from "@alexandria/runtime";
 import {
+  BAD_TOKEN_HINT,
+  TOKEN_REQUIRED_HINT,
   createContainer,
   isLoopbackOnlyRequest,
   registerGracefulShutdown,
@@ -56,7 +58,7 @@ function listen(env: Env): WebSocketServer {
             done(
               isWsAuthorized(info.req.headers.authorization, apiToken),
               UNAUTHORIZED_STATUS,
-              "Unauthorized",
+              BAD_TOKEN_HINT,
             ),
         }
       : {
@@ -67,7 +69,7 @@ function listen(env: Env): WebSocketServer {
                 host: info.req.headers.host,
               }),
               FORBIDDEN_STATUS,
-              "Browser and cross-host connections need an API token",
+              TOKEN_REQUIRED_HINT,
             ),
         }),
   });

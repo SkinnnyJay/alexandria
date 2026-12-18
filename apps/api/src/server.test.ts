@@ -103,6 +103,9 @@ describe("HTTP API", () => {
     });
     const unauthorized = await secured.request("/search?q=x");
     expect(unauthorized.status).toBe(401);
+    expect(JSON.stringify(await unauthorized.json())).toContain(
+      "Authorization: Bearer",
+    );
     const health = await secured.request("/health");
     expect(health.status).toBe(200);
     expect(isBearerAuthorized("Bearer test-token", "test-token")).toBe(true);
@@ -121,6 +124,9 @@ describe("HTTP API", () => {
       body: "{}",
     });
     expect(crossOrigin.status).toBe(403);
+    const hint = JSON.stringify(await crossOrigin.json());
+    expect(hint).toContain("ALEX_API_TOKEN");
+    expect(hint).toContain("docs/transports.md#api-token");
     const rebinding = await app.request("/search?q=x", {
       headers: { host: "rebind.evil.example:3000" },
     });
