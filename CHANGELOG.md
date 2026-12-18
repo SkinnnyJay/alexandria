@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- With `policyLevel: offline`, vector search uses local hash embeddings instead of OpenAI, so vault text is never sent out. Startup warns when it does this, and when `llm.budgetUsd` is set but `search.embeddingCostPerMillionTokens` is not.
 - LLM completions and embedding calls time out after 120 seconds, so one hung provider call can no longer block every other call queued behind the spend cap.
 - Patch targets may not have a path segment starting with `-`, and `git add` now runs with `--`, so a target such as `-A` cannot become a git option.
 - Patch state changes are compare-and-swap, and a patch is held in a new `committing` state during the git write, so a reject cannot land between approval and commit. Approving an already approved patch is refused.
