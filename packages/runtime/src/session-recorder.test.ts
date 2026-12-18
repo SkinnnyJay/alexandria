@@ -336,6 +336,22 @@ describe("embedding spend", () => {
     expect(refused.error.code).toBe("LLM_BUDGET_EXCEEDED");
   });
 
+  it("holds the cap under concurrent embedding calls", async () => {
+    const ledger = new SpendLedger(1);
+    // 1M tokens at $0.6 per million: 0.6 per call, so 1 of 8 may overshoot.
+    const embedder = meterEmbedding(stubEmbedder(1_000_000), {
+      ledger,
+      costPerMillionTokens: 0.6,
+    });
+
+    const results = await Promise.all(
+      Array.from({ length: 8 }, () => embedder.embed(["a"])),
+    );
+
+    expect(results.filter((r) => r.ok)).toHaveLength(2);
+    expect(ledger.spent).toBeCloseTo(1.2, 6);
+  });
+
   it("never blocks an unpriced embedder on an exhausted cap", async () => {
     const ledger = new SpendLedger(1);
     ledger.charge(5);

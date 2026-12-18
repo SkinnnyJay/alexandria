@@ -33,4 +33,40 @@ describe("SpendLedger", () => {
     ledger.charge(0.5);
     expect(ledger.exhausted()).toBe(true);
   });
+
+  it("runCapped runs capped calls one at a time", async () => {
+    const ledger = new SpendLedger(1);
+    let active = 0;
+    let peak = 0;
+    const task = async () => {
+      active++;
+      peak = Math.max(peak, active);
+      await new Promise((r) => setTimeout(r, 1));
+      active--;
+    };
+    await Promise.all(Array.from({ length: 5 }, () => ledger.runCapped(task)));
+    expect(peak).toBe(1);
+  });
+
+  it("runCapped keeps running after a failed call", async () => {
+    const ledger = new SpendLedger(1);
+    await expect(
+      ledger.runCapped(() => Promise.reject(new Error("boom"))),
+    ).rejects.toThrow("boom");
+    await expect(ledger.runCapped(() => Promise.resolve(7))).resolves.toBe(7);
+  });
+
+  it("runCapped does not serialise when uncapped", async () => {
+    const ledger = new SpendLedger(0);
+    let active = 0;
+    let peak = 0;
+    const task = async () => {
+      active++;
+      peak = Math.max(peak, active);
+      await new Promise((r) => setTimeout(r, 1));
+      active--;
+    };
+    await Promise.all(Array.from({ length: 3 }, () => ledger.runCapped(task)));
+    expect(peak).toBe(3);
+  });
 });

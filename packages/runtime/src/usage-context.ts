@@ -70,31 +70,39 @@ export function meterEmbedding(
   const { ledger, costPerMillionTokens } = options;
   const priced = costPerMillionTokens !== undefined && costPerMillionTokens > 0;
 
+  const embedWithinBudget = async (
+    texts: string[],
+  ): ReturnType<EmbeddingPort["embed"]> => {
+    if (priced && ledger?.exhausted() === true) {
+      return err(
+        appError(
+          ErrorCode.enum.LLM_BUDGET_EXCEEDED,
+          `Budget of $${ledger.cap.toFixed(USD_DECIMALS)} USD exhausted ` +
+            `(spent $${ledger.spent.toFixed(USD_DECIMALS)}); embeddings are billed against it`,
+        ),
+      );
+    }
+
+    const result = await inner.embed(texts);
+    if (result.ok && result.value.tokens !== undefined) {
+      const cost = priced
+        ? (result.value.tokens / TOKENS_PER_MILLION) * costPerMillionTokens
+        : 0;
+      if (priced) ledger?.charge(cost);
+      recordUsage(result.value.tokens, cost);
+    }
+    return result;
+  };
+
   return {
     dimensions: inner.dimensions,
     model: inner.model,
     algorithm: inner.algorithm,
-    async embed(texts) {
-      // Only refuse when embeddings are priced; unpriced ones cannot move the ledger.
-      if (priced && ledger?.exhausted() === true) {
-        return err(
-          appError(
-            ErrorCode.enum.LLM_BUDGET_EXCEEDED,
-            `Budget of $${ledger.cap.toFixed(USD_DECIMALS)} USD exhausted ` +
-              `(spent $${ledger.spent.toFixed(USD_DECIMALS)}); embeddings are billed against it`,
-          ),
-        );
-      }
-
-      const result = await inner.embed(texts);
-      if (result.ok && result.value.tokens !== undefined) {
-        const cost = priced
-          ? (result.value.tokens / TOKENS_PER_MILLION) * costPerMillionTokens
-          : 0;
-        if (priced) ledger?.charge(cost);
-        recordUsage(result.value.tokens, cost);
-      }
-      return result;
-    },
+    // Priced embeddings share the completions queue so the check and the
+    // charge are atomic; unpriced ones cannot move the ledger.
+    embed: (texts) =>
+      priced && ledger !== undefined
+        ? ledger.runCapped(() => embedWithinBudget(texts))
+        : embedWithinBudget(texts),
   };
 }
