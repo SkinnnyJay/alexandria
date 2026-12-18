@@ -26,6 +26,8 @@ const USD_DECIMALS = 4;
 
 export class BudgetGuard implements LlmPort {
   private readonly ledger: SpendLedger;
+  /** Tail of the queue of capped calls; see `complete`. */
+  private queue: Promise<unknown> = Promise.resolve();
 
   /**
    * `ledger` is shared with anything else that spends against the same cap —
@@ -47,7 +49,22 @@ export class BudgetGuard implements LlmPort {
     return this.ledger.remaining;
   }
 
+  /**
+   * The cost of a call is only known once it returns, so checking the ledger
+   * and charging it must not interleave: concurrent calls would all pass the
+   * check and overspend the cap. With a cap set, calls therefore run one at a
+   * time. Without a cap there is nothing to protect and calls run in parallel.
+   */
   async complete(request: ModelRequest): Promise<Result<ModelResponse>> {
+    if (this.ledger.cap <= 0) return this.inner.complete(request);
+    const turn = this.queue.then(() => this.completeWithinBudget(request));
+    this.queue = turn.catch(() => undefined);
+    return turn;
+  }
+
+  private async completeWithinBudget(
+    request: ModelRequest,
+  ): Promise<Result<ModelResponse>> {
     if (this.ledger.exhausted()) {
       return err(
         appError(

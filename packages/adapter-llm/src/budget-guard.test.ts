@@ -96,4 +96,44 @@ describe("BudgetGuard", () => {
     expect(guard.spent).toBe(0);
     expect(guard.remaining).toBe(1);
   });
+
+  it("cannot be overspent by concurrent calls", async () => {
+    const complete = vi.fn().mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      return ok({
+        content: "hello",
+        usage: { inputTokens: 1, outputTokens: 1, estimatedCostUsd: 1 },
+      });
+    });
+    const guard = new BudgetGuard({ complete } as LlmPort, 3);
+
+    const results = await Promise.all(
+      Array.from({ length: 20 }, () => guard.complete(request)),
+    );
+
+    expect(complete).toHaveBeenCalledTimes(3);
+    expect(results.filter((r) => r.ok)).toHaveLength(3);
+    expect(guard.spent).toBe(3);
+  });
+
+  it("keeps serving queued calls after one throws", async () => {
+    const complete = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("network down"))
+      .mockResolvedValue(
+        ok({
+          content: "hello",
+          usage: { inputTokens: 1, outputTokens: 1, estimatedCostUsd: 0.1 },
+        }),
+      );
+    const guard = new BudgetGuard({ complete } as LlmPort, 1);
+
+    const [first, second] = await Promise.allSettled([
+      guard.complete(request),
+      guard.complete(request),
+    ]);
+
+    expect(first.status).toBe("rejected");
+    expect(second.status).toBe("fulfilled");
+  });
 });
