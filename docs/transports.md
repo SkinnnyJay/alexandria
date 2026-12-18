@@ -18,6 +18,27 @@ from the directory that holds it.
 }
 ```
 
+### Use with Claude Code and Codex
+
+Both clients launch the server over stdio. The server reads `alexandria.yaml` from its working
+directory, so set that directory explicitly.
+
+Claude Code: put the JSON block above in `.mcp.json` (project) or your user config. `cwd` is the
+directory holding `alexandria.yaml`.
+
+Codex: register the command, then add the working directory, which `codex mcp add` has no flag for.
+
+```bash
+codex mcp add alexandria -- node /absolute/path/to/alexandria/apps/mcp/dist/index.js
+```
+
+```toml
+# ~/.codex/config.toml, appended to the [mcp_servers.alexandria] table the command created
+cwd = "/directory/with/alexandria.yaml"
+```
+
+`codex mcp list` should then show `alexandria` as enabled with that `Cwd`.
+
 Tools — all namespaced under `alexandria/`:
 
 | Tool                       | Purpose                                                                                         |
