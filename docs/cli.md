@@ -10,7 +10,7 @@ to stdout.
 | `vault:init <path>`        | Create a Git vault with the Alexandria layout                                                   |
 | `intake <uri>`             | Ingest a file or URL; stages a patch (`--trust`, `--title`)                                     |
 | `sources`                  | List what has been ingested (`--limit`)                                                         |
-| `patch:list`               | Patches in a lifecycle state (`--state staged\|approved\|committed\|rejected`)                  |
+| `patch:list`               | Patches in a lifecycle state (`--state staged\|approved\|committing\|committed\|rejected`)                  |
 | `patch:show <id>`          | Live diff against the vault's current bytes; `--content` prints the proposed file               |
 | `patch:approve <id>`       | Approve and commit (`--reason`)                                                                 |
 | `patch:commit <id>`        | Commit a patch already approved without committing                                              |
