@@ -54,4 +54,4 @@ To avoid passing `--vault` every time:
 cp examples/config/alexandria.example.yaml alexandria.yaml   # then edit vault.path
 ```
 
-See [alexandria.example.yaml](../examples/config/alexandria.example.yaml) for every option.
+See [alexandria.example.yaml](../examples/config/alexandria.example.yaml) for every option. Start from that file rather than writing a minimal one: the `llm` block is required, and `enabled: false` keeps every command offline with no API key.
