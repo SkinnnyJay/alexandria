@@ -159,8 +159,8 @@ export class SqlitePatchStore implements PatchStorePort {
   ): Promise<Result<KnowledgePatch>> {
     try {
       const existing = this.db
-        .prepare("SELECT id FROM patches WHERE id = ?")
-        .get(id) as { id: string } | undefined;
+        .prepare("SELECT state FROM patches WHERE id = ?")
+        .get(id) as { state: string } | undefined;
 
       if (existing === undefined) {
         return err(
@@ -188,9 +188,22 @@ export class SqlitePatchStore implements PatchStorePort {
       }
 
       values.push(id);
-      this.db
-        .prepare(`UPDATE patches SET ${fields.join(", ")} WHERE id = ?`)
+      // A concurrent decision may have finished the patch since the caller read
+      // it; a terminal state is final, so the update only applies while open.
+      const { changes } = this.db
+        .prepare(
+          `UPDATE patches SET ${fields.join(", ")}
+           WHERE id = ? AND state NOT IN ('committed', 'rejected')`,
+        )
         .run(...values);
+      if (changes === 0) {
+        return err(
+          appError(
+            ErrorCode.enum.PATCH_INVALID,
+            `Patch ${id} is already in terminal state '${existing.state}'`,
+          ),
+        );
+      }
 
       return this.getPatch(id);
     } catch (e) {

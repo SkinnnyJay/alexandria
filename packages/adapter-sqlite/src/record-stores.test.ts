@@ -69,6 +69,31 @@ describe("SQLite record stores", () => {
     expect(committed.value.map((patch) => patch.id)).toEqual([id]);
   });
 
+  it("does not move a patch out of a terminal state", async () => {
+    const id = newPatchId();
+    const createdAt = isoNow();
+    await patches.savePatch({
+      id,
+      schemaVersion: 1,
+      op: "create",
+      state: "staged",
+      phase: "compile",
+      targetPath: "concepts/final.md",
+      proposedContent: "# Final",
+      rationale: "Terminal states are final",
+      sourceIds: [],
+      claimIds: [],
+      createdAt,
+      updatedAt: createdAt,
+    });
+    await patches.updatePatchState(id, "rejected", { rejectionReason: "no" });
+
+    const late = await patches.updatePatchState(id, "committed");
+    expect(late.ok).toBe(false);
+    const stored = await patches.getPatch(id);
+    expect(stored.ok && stored.value.state).toBe("rejected");
+  });
+
   it("reports missing patch IDs without performing a partial update", async () => {
     const missing = await patches.updatePatchState(newPatchId(), "approved");
     expect(missing.ok).toBe(false);
