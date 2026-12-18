@@ -54,10 +54,14 @@ Tools — all namespaced under `alexandria/`:
 | `alexandria/librarian`     | Run a maintenance pass; supports `dryRun`                                                                   |
 | `alexandria/research`      | Run a Docker experiment (requires `policyLevel: research\|public`)                                          |
 
-An MCP client is an agent, so with `approvalMode: human` it cannot approve patches; the error names the
-patch and the alternatives. A person approves with `alex patch:approve <id>` or
+An MCP client is an agent, so with `approvalMode: human` it cannot approve patches; the error only says a
+person must approve outside MCP, so an agent is not handed the way around it. A person approves with `alex patch:approve <id>` or
 `POST /patches/<id>/approve` on the HTTP API (see [API token](#api-token)). Setting `approvalMode` to
 `auto-approve-librarian` or `auto-approve-all` lets MCP approve.
+
+The HTTP API and CLI record `actor=human` for approvals. That is not proof a person acted: anything
+that holds the API token or can run `alex` (including a shell-capable agent) can approve. Keep the
+token and the shell away from agents you do not trust to approve.
 
 ## HTTP API
 

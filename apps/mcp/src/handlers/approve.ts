@@ -88,10 +88,7 @@ export async function handleApprove({ container, name, rawArgs }: ToolCall) {
       appError(
         ErrorCode.enum.POLICY_CAPABILITY_DENIED,
         `approvalMode is "human", so an MCP client cannot approve patches. ` +
-          `A person should run \`alex patch:approve ${id.data}\` or ` +
-          `POST /patches/${id.data}/approve on the HTTP API ` +
-          "(Authorization: Bearer $ALEX_API_TOKEN when a token is set). " +
-          "Alternatively set approvalMode to auto-approve-librarian or auto-approve-all.",
+          "A person must approve this patch outside MCP.",
       ),
     );
   }

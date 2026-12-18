@@ -204,8 +204,10 @@ describe("MCP review tools", () => {
     const refused = await call("alexandria/patch:approve", { patchId });
     expect(refused.isError).toBe(true);
     expect(refused.text).toContain("POLICY_CAPABILITY_DENIED");
-    expect(refused.text).toContain(`alex patch:approve ${patchId}`);
-    expect(refused.text).toContain(`POST /patches/${patchId}/approve`);
+    expect(refused.text).toContain("outside MCP");
+    // Do not hand a shell-capable agent the way around the human gate.
+    expect(refused.text).not.toContain("alex patch:approve");
+    expect(refused.text).not.toContain("/approve");
 
     const approved = await call(
       "alexandria/patch:approve",

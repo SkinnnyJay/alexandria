@@ -17,12 +17,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The MCP refusal under `approvalMode: human` now names `alex patch:approve <id>` and the HTTP approve route.
+- The MCP refusal under `approvalMode: human` says a person must approve outside MCP, without naming a command or route.
 - The 401 and 403 responses from the HTTP API and WebSocket server say how to supply `ALEX_API_TOKEN`.
 - `docs/transports.md` documents the API token flow end to end and the serialised spend cap.
 
 ### Security
 
+- Local file intake refuses hidden paths (`.env`, `.git`, `.alexandria`, any dotted segment under an allowed root) and non-regular files such as FIFOs.
 - Patch targets may not contain glob characters or point into `.git` or `.alexandria`.
 - The HTTP API and WebSocket server refuse browser (`Origin`) and non-loopback `Host` requests when no token is set.
 - MCP `patch:approve` is refused when `approvalMode` is `human`, so an agent cannot stand in for human review.
