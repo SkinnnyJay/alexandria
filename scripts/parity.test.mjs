@@ -128,7 +128,7 @@ function declaredMatrix() {
     if (cells.length !== 8 || cells[0] !== "") continue;
     const [, capability, ...flags] = cells;
     if (capability === "Capability" || capability.startsWith("---")) continue;
-    if (!flags.slice(0, 5).every((f) => f === "yes" || f === "—")) continue;
+    if (!flags.slice(0, 5).every((f) => f === "yes" || f === "none")) continue;
     rows[capability] = Object.fromEntries(
       TRANSPORTS.map((t, i) => [t, flags[i] === "yes"]),
     );
@@ -155,7 +155,7 @@ for (const [capability, predicates] of Object.entries(ROWS)) {
       assert.equal(
         has,
         row[transport],
-        `${capability} × ${transport}: ADR says ${row[transport] ? "yes" : "—"}, code says ${has ? "yes" : "—"}`,
+        `${capability} × ${transport}: ADR says ${row[transport] ? "yes" : "none"}, code says ${has ? "yes" : "none"}`,
       );
     }
   });

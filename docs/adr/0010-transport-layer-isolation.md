@@ -8,47 +8,47 @@
 
 ## Context
 
-Wiki-llm had separate business logic in its Claude plugin vs. CLI. Adding a new transport required duplicating logic. This was the most significant source of bugs in both predecessors.
+wiki-llm had separate business logic in its Claude plugin and its CLI. Adding a transport meant duplicating logic.
 
 ## Decision
 
-Transports under `apps/*` contain ZERO business logic. They only:
+Transports under `apps/*` contain no business logic. They only:
 
 1. Parse and validate inputs
-2. Load config (`createDefaultConfig` / `requireConfig` — MCP/API/WS fail-closed)
+2. Load config (`createDefaultConfig` / `requireConfig`; MCP, API and WS fail closed)
 3. Delegate to application use cases via `createContainer`
 4. Format output
 
 Supported transports: CLI, MCP, HTTP API, Ink TUI, WebSocket (`apps/ws`).
 
-**New transports require:** update this ADR (parity matrix below), depcruise `apps-thin-transports` still green, and at least one behavioral test on a temp vault.
+A new transport requires an update to this ADR (parity matrix below), `apps-thin-transports` still green in depcruise, and at least one behavioral test on a temp vault.
 
-The matrix below is **executable**. `scripts/parity.test.mjs` derives each transport's real operation set from its source and fails when this table disagrees, so a new command or tool cannot land without updating both.
+The matrix below is executable. `scripts/parity.test.mjs` derives each transport's real operation set from its source and fails when this table disagrees, so a new command or tool cannot land without updating both.
 
 ## Parity checklist (ops × transports)
 
-| Capability                        | CLI | MCP | API | TUI | WS  |
-| --------------------------------- | --- | --- | --- | --- | --- |
-| search                            | yes | yes | yes | yes | yes |
-| answer                            | yes | yes | yes | yes | yes |
-| intake                            | yes | yes | yes | —   | —   |
-| approve (+ commit)                | yes | yes | yes | —   | —   |
-| reject                            | yes | yes | yes | —   | —   |
-| list patches (any state)          | yes | yes | yes | —   | —   |
-| sources                           | yes | —   | —   | —   | —   |
-| show a patch's diff               | yes | yes | yes | —   | —   |
-| commit an approved patch          | yes | —   | —   | —   | —   |
-| archive (delete) a page           | yes | —   | —   | —   | —   |
-| read audit trail                  | yes | yes | —   | —   | —   |
-| librarian                         | yes | yes | yes | —   | —   |
-| research                          | yes | yes | —   | —   | —   |
-| vault init / index rebuild / eval | yes | —   | —   | —   | —   |
+| Capability                        | CLI | MCP  | API  | TUI  | WS   |
+| --------------------------------- | --- | ---- | ---- | ---- | ---- |
+| search                            | yes | yes  | yes  | yes  | yes  |
+| answer                            | yes | yes  | yes  | yes  | yes  |
+| intake                            | yes | yes  | yes  | none | none |
+| approve (+ commit)                | yes | yes  | yes  | none | none |
+| reject                            | yes | yes  | yes  | none | none |
+| list patches (any state)          | yes | yes  | yes  | none | none |
+| sources                           | yes | none | none | none | none |
+| show a patch's diff               | yes | yes  | yes  | none | none |
+| commit an approved patch          | yes | none | none | none | none |
+| archive (delete) a page           | yes | none | none | none | none |
+| read audit trail                  | yes | yes  | none | none | none |
+| librarian                         | yes | yes  | yes  | none | none |
+| research                          | yes | yes  | none | none | none |
+| vault init / index rebuild / eval | yes | none | none | none | none |
 
 Two rows cover more than one capability. `search` is plain hits on all five transports, but assembled context (`--context` / `assembleContext`) is CLI + MCP only. `answer --verify` is CLI-only; the other transports expose `answer` without the verification pass.
 `list patches` is `patch:list --state` on the CLI, `alexandria/review-status` (staged only) on MCP,
 and `GET /patches?state=` on the API.
 
-**TUI and WS are intentionally read-oriented** (search + answer). Expanding either requires the same use cases as CLI/MCP (`intakeSource`, `approveAndCommit`, `rejectPatch`, …) — never a transport-local approve path.
+The TUI and WS are intentionally read-oriented (search and answer). Expanding either requires the same use cases as CLI and MCP (`intakeSource`, `approveAndCommit`, `rejectPatch`), never a transport-local approve path.
 
 Shared helpers that must stay out of transports: `inferSourceKind`, `approveAndCommit`, `createSearchPort` (retrieval).
 

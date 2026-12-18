@@ -7,7 +7,7 @@
 
 ## Context
 
-Wiki-llm used Chroma (vector DB) and SQLite for FTS. Alexander-llm used SQLite with FTS5. Neither implemented vector search properly.
+wiki-llm used Chroma (vector DB) and SQLite for FTS. alexander-llm used SQLite with FTS5. Neither implemented vector search properly.
 
 ## Decision
 

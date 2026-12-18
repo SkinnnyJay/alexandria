@@ -7,7 +7,7 @@
 
 ## Context
 
-Alexander-llm used content hashes as IDs (deterministic but opaque). Wiki-llm used sequential integers (fragile across database resets). Both caused confusion when debugging.
+alexander-llm used content hashes as IDs (deterministic but opaque). wiki-llm used sequential integers (fragile across database resets). Both caused confusion when debugging.
 
 ## Decision
 

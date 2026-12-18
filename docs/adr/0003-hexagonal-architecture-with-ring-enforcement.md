@@ -7,7 +7,7 @@
 
 ## Context
 
-Alexander-llm had good hexagonal structure but no tooling to enforce it. Dependencies could drift over time. Wiki-llm had no hexagonal structure at all.
+alexander-llm had good hexagonal structure but no tooling to enforce it. Dependencies could drift over time. wiki-llm had no hexagonal structure at all.
 
 ## Decision
 

@@ -7,7 +7,7 @@
 
 ## Context
 
-Both predecessors used thrown exceptions for error handling, mixing business errors (page not found) with programming errors (null dereference). Error handling was inconsistent and often missing.
+The predecessor projects threw exceptions for everything, mixing business errors (page not found) with programming errors (null dereference).
 
 ## Decision
 

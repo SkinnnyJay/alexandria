@@ -7,11 +7,11 @@
 
 ## Context
 
-Both predecessors had untyped JSON crossing package boundaries, leading to runtime crashes and silent data corruption. TypeScript types alone don't validate at runtime.
+The predecessor projects passed untyped JSON across package boundaries. TypeScript types alone don't validate at runtime.
 
 ## Decision
 
-Zod v4 is the single validation library. All external boundaries (file I/O, HTTP, IPC, LLM responses) validate through Zod schemas. TypeScript types are inferred from schemas — never handwritten for domain objects.
+Zod v4 is the single validation library. All external boundaries (file I/O, HTTP, IPC, LLM responses) validate through Zod schemas. TypeScript types are inferred from schemas and are never handwritten for domain objects.
 
 ## Consequences
 

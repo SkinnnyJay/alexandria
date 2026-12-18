@@ -8,7 +8,7 @@
 
 ## Context
 
-Wiki-llm had no plugin system; extending it required forking. Alexander-llm had some extensibility but no formal contract.
+wiki-llm had no plugin system; extending it required forking. alexander-llm had some extensibility but no formal contract.
 
 ## Decision
 
