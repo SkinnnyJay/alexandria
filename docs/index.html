@@ -1,56 +1,105 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Alexandria: a Git-backed knowledge base for AI agents</title>
-<meta name="description" content="A Git-backed knowledge base that AI agents can read, and can change only through a reviewable patch.">
-<style>
-:root{color-scheme:light dark;--fg:#1c1e21;--bg:#fff;--muted:#555b63;--code:#f4f5f7;--link:#0b5cad;--line:#d8dbe0}
-@media (prefers-color-scheme:dark){:root{--fg:#e6e7e9;--bg:#121417;--muted:#a7adb5;--code:#1d2127;--link:#7ab8ff;--line:#30353c}}
-body{margin:0;font:16px/1.6 system-ui,sans-serif;color:var(--fg);background:var(--bg)}
-main{max-width:46rem;margin:0 auto;padding:2rem 1rem 4rem}
-h1{margin-bottom:.25rem}h2{margin-top:2.25rem;border-bottom:1px solid var(--line);padding-bottom:.25rem}
-a{color:var(--link)}.lead{color:var(--muted);font-size:1.15rem}
-pre{background:var(--code);padding:1rem;overflow-x:auto;border-radius:6px}
-code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em}
-table{border-collapse:collapse;width:100%}td,th{border:1px solid var(--line);padding:.4rem .6rem;text-align:left}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Alexandria: a Git-backed knowledge base for AI agents</title>
+  <meta name="description" content="A Git-backed knowledge base that AI agents can read, and can change only through a reviewable patch.">
+  <meta name="color-scheme" content="light dark">
+  <link rel="canonical" href="https://skinnnyjay.github.io/alexandria/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Alexandria">
+  <meta property="og:title" content="Alexandria: a Git-backed knowledge base for AI agents">
+  <meta property="og:description" content="A Git-backed knowledge base that AI agents can read, and can change only through a reviewable patch.">
+  <meta property="og:url" content="https://skinnnyjay.github.io/alexandria/">
+  <meta property="og:image" content="https://skinnnyjay.github.io/alexandria/assets/banner.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Alexandria: an agent proposes a change, it becomes a patch awaiting review, then a Git commit after approval.">
+  <meta property="og:locale" content="en_US">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Alexandria: a Git-backed knowledge base for AI agents">
+  <meta name="twitter:description" content="A Git-backed knowledge base that AI agents can read, and can change only through a reviewable patch.">
+  <meta name="twitter:image" content="https://skinnnyjay.github.io/alexandria/assets/banner.png">
+  <meta name="twitter:image:alt" content="Alexandria: an agent proposes a change, it becomes a patch awaiting review, then a Git commit after approval.">
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="assets/logo-mark.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<main>
-<h1>Alexandria</h1>
-<p class="lead">A Git-backed knowledge base that AI agents can read, and can change only through a reviewable patch.</p>
-<p><a href="https://github.com/SkinnnyJay/alexandria">View on GitHub</a></p>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap bar">
+      <a class="brand" href="#what" aria-label="Alexandria, top of page">
+        <img src="assets/logo-mark.svg" alt="" width="30" height="30">
+        Alexandria
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="#what">What</a>
+        <a href="#setup">Setup</a>
+        <a href="#commands">Commands</a>
+        <a href="#example">Example</a>
+        <a href="#links">Links</a>
+        <a href="https://github.com/SkinnnyJay/alexandria">GitHub</a>
+      </nav>
+    </div>
+  </header>
 
-<h2>What it is</h2>
-<ul>
-<li>Markdown in Git is the source of truth. SQLite holds a rebuildable search index and the approval history.</li>
-<li>Intake produces a patch. It becomes a Git commit after approval (human by default, or by policy).</li>
-<li>Offline by default: no network, Docker, API keys or LLM spend unless you turn them on.</li>
-<li>CLI, MCP, HTTP API, TUI and WebSocket share one set of use cases.</li>
-<li>Early stage: see <a href="#limitations">Limitations</a>.</li>
-</ul>
+  <main id="main-content">
+    <section class="hero wrap" id="what" aria-labelledby="hero-title">
+      <p class="eyebrow">Open source, MIT, early stage</p>
+      <h1 id="hero-title">Alexandria</h1>
+      <p class="lead">A Git-backed knowledge base that AI agents can read, and can change only through a reviewable patch.</p>
+      <div class="actions">
+        <a class="button button-primary" href="#setup">Set it up</a>
+        <a class="button button-secondary" href="https://github.com/SkinnnyJay/alexandria">View on GitHub</a>
+      </div>
+    </section>
 
-<h2>Setup</h2>
-<p>Needs Node 22.14 or newer, pnpm 10 and Git.</p>
-<pre><code>git clone https://github.com/SkinnnyJay/alexandria.git
+    <section class="block wrap" aria-labelledby="what-title">
+      <h2 id="what-title">What it is</h2>
+      <ul>
+        <li>Markdown in Git is the source of truth. SQLite holds a rebuildable search index and the approval history.</li>
+        <li>Intake produces a patch. It becomes a Git commit after approval (human by default, or by policy).</li>
+        <li>Offline by default: no network, Docker, API keys or LLM spend unless you turn them on.</li>
+        <li>CLI, MCP, HTTP API, TUI and WebSocket share one set of use cases.</li>
+      </ul>
+      <p class="note">Build it from source; nothing is published to npm. Plugins run in-process with full host privileges, see <a href="https://github.com/SkinnnyJay/alexandria/blob/main/SECURITY.md">SECURITY.md</a>.</p>
+    </section>
+
+    <section class="block wrap" id="setup" aria-labelledby="setup-title">
+      <h2 id="setup-title">Setup</h2>
+      <p>Needs Node 22.14 or newer, pnpm 10 and Git.</p>
+      <pre><code>git clone https://github.com/SkinnnyJay/alexandria.git
 cd alexandria
 pnpm install
 pnpm run build</code></pre>
+    </section>
 
-<h2>Commands</h2>
-<table>
-<tr><th>Command</th><th>What it does</th></tr>
-<tr><td><code>pnpm run build</code></td><td>Build every package</td></tr>
-<tr><td><code>pnpm test</code></td><td>Run the test suites</td></tr>
-<tr><td><code>pnpm run verify</code></td><td>Typecheck, lint, format, tests, boundary checks</td></tr>
-<tr><td><code>pnpm run example:verify</code></td><td>End-to-end demo against a temporary vault</td></tr>
-<tr><td><code>pnpm run stress</code></td><td>Load and concurrency demo against a temporary vault</td></tr>
-</table>
+    <section class="block wrap" id="commands" aria-labelledby="commands-title">
+      <h2 id="commands-title">Commands</h2>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">Command</th><th scope="col">What it does</th></tr></thead>
+          <tbody>
+            <tr><td><code>pnpm run build</code></td><td>Build every package</td></tr>
+            <tr><td><code>pnpm test</code></td><td>Run the test suites</td></tr>
+            <tr><td><code>pnpm run verify</code></td><td>Typecheck, lint, format, tests, boundary checks</td></tr>
+            <tr><td><code>pnpm run example:verify</code></td><td>End-to-end demo against a temporary vault</td></tr>
+            <tr><td><code>pnpm run stress</code></td><td>Load and concurrency demo against a temporary vault</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">The <code>alex</code> commands are listed in the <a href="https://github.com/SkinnnyJay/alexandria/blob/main/docs/cli.md">CLI reference</a>.</p>
+    </section>
 
-<h2>Example</h2>
-<pre><code>alex() { node apps/cli/dist/index.js --vault /tmp/alexandria-demo "$@"; }
+    <section class="block wrap" id="example" aria-labelledby="example-title">
+      <h2 id="example-title">Example</h2>
+      <p>Ingest a file, review the patch, approve it, then search for it.</p>
+      <pre><code>alex() { node apps/cli/dist/index.js --vault /tmp/alexandria-demo "$@"; }
 
 node apps/cli/dist/index.js vault:init /tmp/alexandria-demo
 alex intake examples/getting-started/source.txt
@@ -58,27 +107,28 @@ alex patch:list
 alex patch:show &lt;kp_id&gt;
 alex patch:approve &lt;kp_id&gt;
 alex search "Git-backed knowledge"</code></pre>
+    </section>
 
-<h2 id="limitations">Limitations</h2>
-<ul>
-<li>Build it from source. Nothing is published to npm.</li>
-<li>Plugins run in-process with full host privileges; see <a href="https://github.com/SkinnnyJay/alexandria/blob/main/SECURITY.md">SECURITY.md</a>.</li>
-<li>The TUI and WebSocket transports are read-oriented, and not every command is on every transport. The parity matrix in <a href="https://github.com/SkinnnyJay/alexandria/blob/main/docs/adr/0010-transport-layer-isolation.md">ADR-010</a> lists the gaps.</li>
-<li>There is no hosted service or web UI.</li>
-</ul>
+    <section class="block wrap" id="links" aria-labelledby="links-title">
+      <h2 id="links-title">Links</h2>
+      <ul class="links">
+        <li><a href="https://github.com/SkinnnyJay/alexandria/blob/main/docs/cli.md">CLI reference</a></li>
+        <li><a href="https://github.com/SkinnnyJay/alexandria/blob/main/docs/transports.md">Transports</a></li>
+        <li><a href="https://github.com/SkinnnyJay/alexandria/blob/main/docs/architecture.md">Architecture</a></li>
+        <li><a href="https://github.com/SkinnnyJay/alexandria/blob/main/docs/plugins.md">Plugins</a></li>
+        <li><a href="https://github.com/SkinnnyJay/alexandria/blob/main/docs/adr/README.md">Decision records</a></li>
+        <li><a href="https://github.com/SkinnnyJay/alexandria/blob/main/examples/getting-started/README.md">Examples</a></li>
+        <li><a href="https://github.com/SkinnnyJay/alexandria/blob/main/CONTRIBUTING.md">Contributing</a></li>
+        <li><a href="https://github.com/SkinnnyJay/alexandria/blob/main/SECURITY.md">Security</a></li>
+        <li><a href="https://github.com/SkinnnyJay/alexandria/blob/main/LICENSE">License (MIT)</a></li>
+      </ul>
+    </section>
+  </main>
 
-<h2>Links</h2>
-<ul>
-<li><a href="https://github.com/SkinnnyJay/alexandria/blob/main/docs/cli.md">CLI reference</a></li>
-<li><a href="https://github.com/SkinnnyJay/alexandria/blob/main/docs/transports.md">Transports</a></li>
-<li><a href="https://github.com/SkinnnyJay/alexandria/blob/main/docs/architecture.md">Architecture</a></li>
-<li><a href="https://github.com/SkinnnyJay/alexandria/blob/main/docs/plugins.md">Plugins</a></li>
-<li><a href="https://github.com/SkinnnyJay/alexandria/blob/main/docs/adr/README.md">Decision records</a></li>
-<li><a href="https://github.com/SkinnnyJay/alexandria/blob/main/examples/getting-started/README.md">Examples</a></li>
-<li><a href="https://github.com/SkinnnyJay/alexandria/blob/main/CONTRIBUTING.md">Contributing</a></li>
-<li><a href="https://github.com/SkinnnyJay/alexandria/blob/main/SECURITY.md">Security</a></li>
-<li><a href="https://github.com/SkinnnyJay/alexandria/blob/main/LICENSE">License (MIT)</a></li>
-</ul>
-</main>
+  <footer class="site-footer">
+    <div class="wrap">
+      <p><a href="https://github.com/SkinnnyJay/alexandria">GitHub</a> <span aria-hidden="true">·</span> MIT License</p>
+    </div>
+  </footer>
 </body>
 </html>

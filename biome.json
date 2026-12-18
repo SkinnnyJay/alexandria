@@ -159,6 +159,16 @@
   },
   "overrides": [
     {
+      "includes": ["docs/**/*.css"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noExcessiveLinesPerFile": "off"
+          }
+        }
+      }
+    },
+    {
       "includes": ["**/*.test.ts", "**/*.test.tsx", "**/*.test.mjs"],
       "linter": {
         "rules": {
