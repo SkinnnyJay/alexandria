@@ -20,20 +20,23 @@ describe("FileAdapter deny-list", () => {
     return root;
   }
 
-  it.each([".env", ".env.local", ".git/config", ".alexandria/x.json", ".ssh/id"])(
-    "refuses %s inside an allowed root",
-    async (rel) => {
-      const root = await makeRoot();
-      const path = join(root, rel);
-      await mkdir(join(path, ".."), { recursive: true });
-      await writeFile(path, "SECRET=1");
-      const result = await new FileAdapter({ allowedRoots: [root] }).acquire(
-        path,
-      );
-      expect(result.ok).toBe(false);
-      if (!result.ok) expect(result.error.message).toMatch(/not allowed/);
-    },
-  );
+  it.each([
+    ".env",
+    ".env.local",
+    ".git/config",
+    ".alexandria/x.json",
+    ".ssh/id",
+  ])("refuses %s inside an allowed root", async (rel) => {
+    const root = await makeRoot();
+    const path = join(root, rel);
+    await mkdir(join(path, ".."), { recursive: true });
+    await writeFile(path, "SECRET=1");
+    const result = await new FileAdapter({ allowedRoots: [root] }).acquire(
+      path,
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.message).toMatch(/not allowed/);
+  });
 
   it("still reads ordinary files", async () => {
     const root = await makeRoot();

@@ -173,7 +173,8 @@ interface ToolOutcome<T> {
   result: Result<T>;
   startedAt: number;
   onSuccess:
-    ((value: T, sessionId: SessionId) => Promise<void> | void) | undefined;
+    | ((value: T, sessionId: SessionId) => Promise<void> | void)
+    | undefined;
 }
 
 async function recordOutcome<T>({

@@ -13,6 +13,7 @@
 import type { Result } from "@alexandria/errors";
 import { err, appError, ok, ErrorCode } from "@alexandria/errors";
 import { PatchOp, StagedPatchSchema } from "@alexandria/contracts";
+import type { StagedPatch } from "@alexandria/contracts";
 import type { PageId, PatchId } from "@alexandria/domain";
 import { KnowledgeState, VaultPath } from "@alexandria/domain";
 import type {
@@ -27,6 +28,36 @@ export interface CommitPatchPorts {
   writer: KnowledgeWriterPort;
   vault: KnowledgeVaultPort;
   search: SearchPort;
+}
+
+/**
+ * Claim the patch before the git write: a concurrent reject then fails
+ * instead of landing between the commit and the state update.
+ */
+async function writeClaimed(
+  id: PatchId,
+  staged: StagedPatch,
+  ports: CommitPatchPorts,
+): Promise<Result<{ commitSha: string }>> {
+  const claimed = await ports.patches.updatePatchState(
+    id,
+    KnowledgeState.enum.committing,
+    undefined,
+    KnowledgeState.enum.approved,
+  );
+  if (!claimed.ok) return claimed;
+
+  const written = await ports.writer.commitPatch(staged);
+  if (!written.ok) {
+    // Nothing reached git, so hand the patch back for a retry.
+    await ports.patches.updatePatchState(
+      id,
+      KnowledgeState.enum.approved,
+      undefined,
+      KnowledgeState.enum.committing,
+    );
+  }
+  return written;
 }
 
 export async function commitPatch(
@@ -58,27 +89,8 @@ export async function commitPatch(
     );
   }
 
-  // Claim the patch before the git write: a concurrent reject then fails
-  // instead of landing between the commit and the state update.
-  const claimed = await ports.patches.updatePatchState(
-    id,
-    KnowledgeState.enum.committing,
-    undefined,
-    KnowledgeState.enum.approved,
-  );
-  if (!claimed.ok) return claimed;
-
-  const commitResult = await ports.writer.commitPatch(stagedParsed.data);
-  if (!commitResult.ok) {
-    // Nothing reached git, so hand the patch back for a retry.
-    await ports.patches.updatePatchState(
-      id,
-      KnowledgeState.enum.approved,
-      undefined,
-      KnowledgeState.enum.committing,
-    );
-    return commitResult;
-  }
+  const commitResult = await writeClaimed(id, stagedParsed.data, ports);
+  if (!commitResult.ok) return commitResult;
 
   const { commitSha } = commitResult.value;
 
