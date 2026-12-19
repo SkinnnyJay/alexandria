@@ -23,38 +23,29 @@ The root scripts:
 | `example:verify`          | Build, then run the getting-started demo            |
 | `stress`                  | Build, then run the concurrency demo                |
 | `clean`                   | Remove build output                                 |
-| `verify`                  | The local subset of CI, described below             |
+| `verify`                  | The full local gate, described below                |
 
 `verify` runs `typecheck`, `lint` (Biome plus `scripts/check-strings.mjs`), `format:check`,
-`test`, `test:scripts` and `check-deps`. Green locally means the static gates will be green in CI.
+`test`, `test:scripts` and `check-deps`.
 
-CI runs more on top of that, and those can still fail a PR that passes `verify`:
-
-| CI job              | What it adds                                                                               |
-| ------------------- | ------------------------------------------------------------------------------------------ |
-| `test`              | the same suite across Node 22 and 24, on Linux and macOS, and on 22.14, the floor          |
-| `e2e`               | `example:verify`, `pnpm run stress`, and the coverage gate in `scripts/check-coverage.mjs` |
-| `dependency-review` | blocks new dependencies with high-severity advisories                                      |
-| `codeql`            | static security analysis                                                                   |
-
-Run `pnpm run stress` and `pnpm run test:coverage` locally before a PR that touches the vault, the
-SQLite schema, or a transport.
+Before a PR that touches the vault, the SQLite schema or a transport, also run
+`pnpm run example:verify`, `pnpm run stress` and `pnpm run test:coverage`.
 
 ### Native dependencies
 
 `better-sqlite3` and `sqlite-vec` are native modules that ship prebuilt binaries for common macOS,
 Linux and Windows targets. If one fails to load, check `node -v` (22.14 or newer) before filing an
-issue. Windows CI runs but does not block.
+issue.
 
 ## Submitting changes
 
 1. Fork and branch from `main`. Branch names are free-form.
 2. Make the change with tests alongside it.
 3. `pnpm run verify` must pass.
-4. Open a PR and fill in the template. CI must be green before review.
+4. Open a PR, fill in the template and paste the `verify` result.
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/):
-`type(scope): imperative summary`, about 72 characters or fewer, where `type` is one of `feat`, `fix`, `docs`,
+`type(scope): imperative summary`, under 72 characters, where `type` is one of `feat`, `fix`, `docs`,
 `chore`, `refactor`, `test`, `ci` or `perf`. Add user-visible changes to the `Unreleased` section of
 [CHANGELOG.md](CHANGELOG.md).
 

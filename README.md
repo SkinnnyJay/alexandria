@@ -2,7 +2,6 @@
 
 <p align="center"><img src="docs/assets/banner.png" alt="Alexandria: an agent proposes a change, it becomes a patch awaiting review, then a Git commit after approval." width="720"></p>
 
-[![CI](https://github.com/SkinnnyJay/alexandria/actions/workflows/ci.yml/badge.svg)](https://github.com/SkinnnyJay/alexandria/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 A Git-backed knowledge base that AI agents can read, and can change only through a reviewable patch.

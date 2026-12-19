@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.1.0]
+## [0.1.0] - 2026-12-18
 
 Initial release.
 
@@ -32,5 +32,5 @@ Initial release.
 - Research containers run with `--memory` (default 512m) and `--pids-limit` (default 256), set by `dockerMemory` and `dockerPidsLimit`. They are named and force-removed on timeout or output overflow.
 - A plugin whose `onUnload` throws does not stop other plugins unloading, and a plugin whose `onLoad` never settles is dropped after 30 seconds.
 
-[Unreleased]: https://github.com/SkinnnyJay/alexandria/commits/main
-[0.1.0]: https://github.com/SkinnnyJay/alexandria/commits/main
+[Unreleased]: https://github.com/SkinnnyJay/alexandria/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/SkinnnyJay/alexandria/releases/tag/v0.1.0
