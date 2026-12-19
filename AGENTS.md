@@ -129,8 +129,8 @@ pnpm run check-deps
   before reporting done.
 - `pnpm --filter <package> test` runs one package's tests. It proves that package only.
 - `stress` builds and runs the concurrency demo. `test:coverage` runs every suite and enforces the
-  coverage gate. CI runs both, so run them before a change that touches the vault, the SQLite schema
-  or a transport.
+  coverage gate. Run both before a change that touches the vault, the SQLite schema or a
+  transport.
 - `check-deps` proves the ring boundaries hold.
 - Never call a check that was not run, or could not run, a pass. Record failed, blocked and unrun
   checks in your report with the reason.
