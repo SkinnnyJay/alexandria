@@ -160,7 +160,59 @@ code {
 }
 
 .hero {
+  display: grid;
+  gap: 2.5rem;
+  align-items: center;
   padding: clamp(3rem, 9vw, 6rem) 0 clamp(2.5rem, 6vw, 4rem);
+}
+
+@media (min-width: 56rem) {
+  .hero {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    gap: 4rem;
+  }
+}
+
+.flow {
+  width: 100%;
+  max-width: 22rem;
+  height: auto;
+  justify-self: center;
+}
+
+.flow text {
+  fill: var(--ink);
+  font: 600 17px var(--serif);
+  text-anchor: middle;
+}
+
+.flow .flow-sub {
+  fill: var(--muted);
+  font: 400 14px var(--sans);
+}
+
+.flow-box rect {
+  fill: var(--surface);
+  stroke: var(--line);
+  stroke-width: 2;
+}
+
+.flow-warn rect {
+  stroke: var(--signal);
+}
+
+.flow-ok rect {
+  stroke: var(--accent);
+}
+
+.flow-line path {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2;
+}
+
+.flow-head {
+  fill: var(--muted);
 }
 
 .eyebrow {
@@ -335,6 +387,12 @@ tr:last-child td {
 }
 
 @media (max-width: 34rem) {
+  html {
+    scroll-padding-top: 6.5rem;
+  }
+  .nav-ext {
+    display: none;
+  }
   .bar {
     flex-direction: column;
     align-items: flex-start;

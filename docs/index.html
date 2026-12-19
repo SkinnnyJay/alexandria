@@ -38,28 +38,44 @@
         Alexandria
       </a>
       <nav class="site-nav" aria-label="Primary">
-        <a href="#what">What</a>
+        <a href="#about">What</a>
         <a href="#setup">Setup</a>
         <a href="#commands">Commands</a>
         <a href="#example">Example</a>
         <a href="#links">Links</a>
-        <a href="https://github.com/SkinnnyJay/alexandria">GitHub</a>
+        <a class="nav-ext" href="https://github.com/SkinnnyJay/alexandria">GitHub</a>
       </nav>
     </div>
   </header>
 
   <main id="main-content">
     <section class="hero wrap" id="what" aria-labelledby="hero-title">
-      <p class="eyebrow">Open source, MIT, early stage</p>
-      <h1 id="hero-title">Alexandria</h1>
-      <p class="lead">A Git-backed knowledge base that AI agents can read, and can change only through a reviewable patch.</p>
-      <div class="actions">
-        <a class="button button-primary" href="#setup">Set it up</a>
-        <a class="button button-secondary" href="https://github.com/SkinnnyJay/alexandria">View on GitHub</a>
+      <div class="hero-copy">
+        <p class="eyebrow">Open source, MIT, early stage</p>
+        <h1 id="hero-title">Alexandria</h1>
+        <p class="lead">A Git-backed knowledge base that AI agents can read, and can change only through a reviewable patch.</p>
+        <div class="actions">
+          <a class="button button-primary" href="#setup">Set it up</a>
+          <a class="button button-secondary" href="https://github.com/SkinnnyJay/alexandria">View on GitHub</a>
+        </div>
       </div>
+      <svg class="flow" viewBox="0 0 320 380" role="img" aria-labelledby="flow-title flow-desc">
+        <title id="flow-title">How a change reaches the knowledge base</title>
+        <desc id="flow-desc">An agent proposes a change. It becomes a patch awaiting review. A human approves it. It lands as a Git commit.</desc>
+        <defs>
+          <marker id="flow-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="flow-head"/></marker>
+        </defs>
+        <g class="flow-line" marker-end="url(#flow-arrow)">
+          <path d="M160 70V98"/><path d="M160 168V196"/><path d="M160 266V294"/>
+        </g>
+        <g class="flow-box"><rect x="20" y="10" width="280" height="60" rx="8"/><text x="160" y="46">Agent proposes a change</text></g>
+        <g class="flow-box flow-warn"><rect x="20" y="102" width="280" height="66" rx="8"/><text x="160" y="130">Patch awaiting review</text><text x="160" y="154" class="flow-sub">nothing is written yet</text></g>
+        <g class="flow-box"><rect x="20" y="200" width="280" height="66" rx="8"/><text x="160" y="228">Human approves</text><text x="160" y="252" class="flow-sub">or policy does</text></g>
+        <g class="flow-box flow-ok"><rect x="20" y="298" width="280" height="66" rx="8"/><text x="160" y="326">Git commit</text><text x="160" y="350" class="flow-sub">reviewable, revertable</text></g>
+      </svg>
     </section>
 
-    <section class="block wrap" aria-labelledby="what-title">
+    <section class="block wrap" id="about" aria-labelledby="what-title">
       <h2 id="what-title">What it is</h2>
       <ul>
         <li>Markdown in Git is the source of truth. SQLite holds a rebuildable search index and the approval history.</li>
@@ -76,7 +92,10 @@
       <pre><code>git clone https://github.com/SkinnnyJay/alexandria.git
 cd alexandria
 pnpm install
-pnpm run build</code></pre>
+pnpm run build
+
+# then create a vault to try it on
+node apps/cli/dist/index.js vault:init ./my-vault</code></pre>
     </section>
 
     <section class="block wrap" id="commands" aria-labelledby="commands-title">
