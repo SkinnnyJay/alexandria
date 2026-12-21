@@ -41,7 +41,7 @@
     "@alexandria/errors": "workspace:*",
     "@alexandria/observability": "workspace:*",
     "@alexandria/runtime": "workspace:*",
-    "ink": "^7",
+    "ink": "^8",
     "ink-text-input": "^6",
     "react": "^19"
   },
