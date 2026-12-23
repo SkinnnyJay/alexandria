@@ -10,14 +10,8 @@ updates:
       prefix: "chore(deps)"
       prefix-development: "chore(deps-dev)"
     ignore:
-      # @types/node tracks the runtime floor in `engines.node` (>=22.14), not
-      # the latest release. Typing against a newer Node than we ship on lets
-      # tsc accept APIs that are missing at runtime, which is precisely the
-      # mistake the type checker exists to prevent. Raise this together with
-      # `engines.node` and `.nvmrc`, and drop this entry when you do.
-      - dependency-name: "@types/node"
+      - dependency-name: "*"
         update-types: ["version-update:semver-major"]
-    # Grouped updates keep the PR count down across the workspace.
     groups:
       dev-tooling:
         patterns:
@@ -44,6 +38,9 @@ updates:
       day: monday
     commit-message:
       prefix: "chore(ci)"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       github-actions:
         patterns:
