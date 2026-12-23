@@ -38,6 +38,6 @@
     "@alexandria/vault": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "^22.15.3"
+    "@types/node": "^22.20.8"
   }
 }

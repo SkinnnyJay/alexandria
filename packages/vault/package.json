@@ -34,9 +34,9 @@
     "@alexandria/contracts": "workspace:*",
     "@alexandria/domain": "workspace:*",
     "@alexandria/errors": "workspace:*",
-    "yaml": "^2.9.0"
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
-    "@types/node": "^22.15.3"
+    "@types/node": "^22.20.8"
   }
 }
