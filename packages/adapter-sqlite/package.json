@@ -37,7 +37,7 @@
     "@alexandria/errors": "workspace:*",
     "@alexandria/observability": "workspace:*",
     "@alexandria/retrieval": "workspace:*",
-    "better-sqlite3": "^13.0.3",
+    "better-sqlite3": "^13.2.0",
     "sqlite-vec": "^0.1.9"
   },
   "devDependencies": {

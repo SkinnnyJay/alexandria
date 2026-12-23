@@ -41,7 +41,7 @@
     "@alexandria/evaluation": "workspace:*",
     "@alexandria/observability": "workspace:*",
     "@alexandria/runtime": "workspace:*",
-    "commander": "^15.0.0"
+    "commander": "^15.1.0"
   },
   "devDependencies": {
     "@types/node": "^22.20.8"
