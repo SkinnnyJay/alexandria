@@ -42,6 +42,6 @@
     "ai": "^7.0.70"
   },
   "devDependencies": {
-    "@types/node": "^22.15.3"
+    "@types/node": "^22.20.8"
   }
 }

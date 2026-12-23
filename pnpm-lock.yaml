@@ -64,8 +64,8 @@ importers:
         version: 4.13.27
     devDependencies:
       '@types/node':
-        specifier: ^22.15.3
-        version: 22.20.1
+        specifier: ^22.20.8
+        version: 22.20.8
 
   apps/cli:
     dependencies:
@@ -95,8 +95,8 @@ importers:
         version: 15.0.0
     devDependencies:
       '@types/node':
-        specifier: ^22.15.3
-        version: 22.20.1
+        specifier: ^22.20.8
+        version: 22.20.8
 
   apps/mcp:
     dependencies:
@@ -126,8 +126,8 @@ importers:
         version: 4.6.7
     devDependencies:
       '@types/node':
-        specifier: ^22.15.3
-        version: 22.20.1
+        specifier: ^22.20.8
+        version: 22.20.8
 
   apps/tui:
     dependencies:
@@ -160,8 +160,8 @@ importers:
         version: 19.2.8
     devDependencies:
       '@types/node':
-        specifier: ^22.15.3
-        version: 22.20.1
+        specifier: ^22.20.8
+        version: 22.20.8
       '@types/react':
         specifier: ^19
         version: 19.2.18
@@ -197,8 +197,8 @@ importers:
         version: 4.6.7
     devDependencies:
       '@types/node':
-        specifier: ^22.15.3
-        version: 22.20.1
+        specifier: ^22.20.8
+        version: 22.20.8
       '@types/ws':
         specifier: ^8.5.13
         version: 8.18.1
@@ -213,8 +213,8 @@ importers:
         version: link:../observability
     devDependencies:
       '@types/node':
-        specifier: ^22.15.3
-        version: 22.20.1
+        specifier: ^22.20.8
+        version: 22.20.8
 
   packages/adapter-fetch:
     dependencies:
@@ -226,8 +226,8 @@ importers:
         version: link:../errors
     devDependencies:
       '@types/node':
-        specifier: ^22.15.3
-        version: 22.20.1
+        specifier: ^22.20.8
+        version: 22.20.8
 
   packages/adapter-git:
     dependencies:
@@ -260,8 +260,8 @@ importers:
         version: 4.3.0
     devDependencies:
       '@types/node':
-        specifier: ^22.15.3
-        version: 22.20.1
+        specifier: ^22.20.8
+        version: 22.20.8
 
   packages/adapter-llm:
     dependencies:
@@ -294,8 +294,8 @@ importers:
         version: 7.0.77(zod@4.6.7)
     devDependencies:
       '@types/node':
-        specifier: ^22.15.3
-        version: 22.20.1
+        specifier: ^22.20.8
+        version: 22.20.8
 
   packages/adapter-sqlite:
     dependencies:
@@ -328,8 +328,8 @@ importers:
         specifier: ^7.6.13
         version: 7.6.13
       '@types/node':
-        specifier: ^22.15.3
-        version: 22.20.1
+        specifier: ^22.20.8
+        version: 22.20.8
 
   packages/application:
     dependencies:
@@ -347,8 +347,8 @@ importers:
         version: link:../policy
     devDependencies:
       '@types/node':
-        specifier: ^22.15.3
-        version: 22.20.1
+        specifier: ^22.20.8
+        version: 22.20.8
 
   packages/compiler:
     dependencies:
@@ -372,8 +372,8 @@ importers:
         version: 4.6.7
     devDependencies:
       '@types/node':
-        specifier: ^22.15.3
-        version: 22.20.1
+        specifier: ^22.20.8
+        version: 22.20.8
 
   packages/config:
     dependencies:
@@ -391,8 +391,8 @@ importers:
         version: 4.6.7
     devDependencies:
       '@types/node':
-        specifier: ^22.15.3
-        version: 22.20.1
+        specifier: ^22.20.8
+        version: 22.20.8
 
   packages/contracts:
     dependencies:
@@ -413,8 +413,8 @@ importers:
         version: 4.6.7
     devDependencies:
       '@types/node':
-        specifier: ^22.15.3
-        version: 22.20.1
+        specifier: ^22.20.8
+        version: 22.20.8
 
   packages/errors:
     dependencies:
@@ -450,8 +450,8 @@ importers:
         version: link:../errors
     devDependencies:
       '@types/node':
-        specifier: ^22.15.3
-        version: 22.20.1
+        specifier: ^22.20.8
+        version: 22.20.8
 
   packages/librarian:
     dependencies:
@@ -472,8 +472,8 @@ importers:
         version: link:../vault
     devDependencies:
       '@types/node':
-        specifier: ^22.15.3
-        version: 22.20.1
+        specifier: ^22.20.8
+        version: 22.20.8
 
   packages/observability:
     dependencies:
@@ -482,8 +482,8 @@ importers:
         version: 10.3.1
     devDependencies:
       '@types/node':
-        specifier: ^22.15.3
-        version: 22.20.1
+        specifier: ^22.20.8
+        version: 22.20.8
 
   packages/plugin-sdk:
     dependencies:
@@ -498,8 +498,8 @@ importers:
         version: link:../errors
     devDependencies:
       '@types/node':
-        specifier: ^22.15.3
-        version: 22.20.1
+        specifier: ^22.20.8
+        version: 22.20.8
 
   packages/policy:
     dependencies:
@@ -601,8 +601,8 @@ importers:
         specifier: ^7.6.13
         version: 7.6.13
       '@types/node':
-        specifier: ^22.15.3
-        version: 22.20.1
+        specifier: ^22.20.8
+        version: 22.20.8
       better-sqlite3:
         specifier: ^13.0.3
         version: 13.0.3
@@ -623,8 +623,8 @@ importers:
         version: 2.9.0
     devDependencies:
       '@types/node':
-        specifier: ^22.15.3
-        version: 22.20.1
+        specifier: ^22.20.8
+        version: 22.20.8
 
   packages/workflow:
     dependencies:
@@ -639,8 +639,8 @@ importers:
         version: link:../errors
     devDependencies:
       '@types/node':
-        specifier: ^22.15.3
-        version: 22.20.1
+        specifier: ^22.20.8
+        version: 22.20.8
 
 packages:
 
@@ -1159,8 +1159,8 @@ packages:
   '@types/estree@1.0.11':
     resolution: {integrity: sha512-YBdNe5JcjYR0sPhJW1QIeRCmI11YhYvaRuGCs9+WCeTTb+Yhb2BE2XMe5/wAqF10FK5g3+q1PDhQABfT7aX0gg==}
 
-  '@types/node@22.20.1':
-    resolution: {integrity: sha512-EANqOCF9QFyra+4pfxUcX9STKJpCLjMbObVzljIJomAWSnuSIEAvyzEU53GaajbXJEgdh0iEcPL+DGvpUd4k1Q==}
+  '@types/node@22.20.8':
+    resolution: {integrity: sha512-HIbu2jGjtyPQptTmB/D/rtGXwdz5ZRxQ9AkMJCT/t7jNNg/+91X+pOBGV9/PC1Qt78QXrnptUfkssoDQyWgsAA==}
 
   '@types/node@26.1.2':
     resolution: {integrity: sha512-Vu4a5UFA9rIIFJ7rB/Vaafh9lrCQszopTCx6KjFboXTGQbPNasehVR5TEiithSDGyd1DEiUByggTZsg8jukeIg==}
@@ -2745,7 +2745,7 @@ snapshots:
 
   '@types/better-sqlite3@7.6.13':
     dependencies:
-      '@types/node': 22.20.1
+      '@types/node': 22.20.8
 
   '@types/chai@5.2.3':
     dependencies:
@@ -2756,7 +2756,7 @@ snapshots:
 
   '@types/estree@1.0.11': {}
 
-  '@types/node@22.20.1':
+  '@types/node@22.20.8':
     dependencies:
       undici-types: 6.21.0
 
@@ -2771,7 +2771,7 @@ snapshots:
 
   '@types/ws@8.18.1':
     dependencies:
-      '@types/node': 22.20.1
+      '@types/node': 22.20.8
 
   '@vercel/oidc@3.2.0': {}
 

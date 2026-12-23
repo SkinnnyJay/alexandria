@@ -42,6 +42,6 @@
     "simple-git": "^4.3.0"
   },
   "devDependencies": {
-    "@types/node": "^22.15.3"
+    "@types/node": "^22.20.8"
   }
 }
