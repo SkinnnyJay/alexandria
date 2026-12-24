@@ -31,15 +31,15 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "^4.0.125",
-    "@ai-sdk/google": "^4.0.145",
-    "@ai-sdk/openai": "^4.0.140",
+    "@ai-sdk/anthropic": "^4.0.126",
+    "@ai-sdk/google": "^4.0.147",
+    "@ai-sdk/openai": "^4.0.142",
     "@alexandria/application": "workspace:*",
     "@alexandria/config": "workspace:*",
     "@alexandria/contracts": "workspace:*",
     "@alexandria/domain": "workspace:*",
     "@alexandria/errors": "workspace:*",
-    "ai": "^7.1.14"
+    "ai": "^7.1.16"
   },
   "devDependencies": {
     "@types/node": "^22.20.8"
