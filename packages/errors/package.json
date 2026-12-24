@@ -1,6 +1,6 @@
 {
   "name": "@alexandria/errors",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "AppError schema, typed error codes, and result envelope helpers.",
   "license": "MIT",

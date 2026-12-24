@@ -1,6 +1,6 @@
 {
   "name": "@alexandria/contracts",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Zod schemas, protocol types, and wire shapes. Infer all TypeScript types from schemas here.",
   "license": "MIT",

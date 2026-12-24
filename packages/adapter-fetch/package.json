@@ -1,6 +1,6 @@
 {
   "name": "@alexandria/adapter-fetch",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "SSRF-safe implementation of NetworkFetcher port: scheme/IP/DNS blocks, redirect validation.",
   "license": "MIT",

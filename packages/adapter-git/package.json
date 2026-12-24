@@ -1,6 +1,6 @@
 {
   "name": "@alexandria/adapter-git",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Git-backed vault adapters: reads, commits and write locking.",
   "license": "MIT",

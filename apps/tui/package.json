@@ -1,6 +1,6 @@
 {
   "name": "@alexandria/app-tui",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Ink TUI transport. Minimal search + answer over application use cases.",
   "license": "MIT",

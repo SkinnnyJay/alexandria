@@ -1,6 +1,6 @@
 {
   "name": "@alexandria/observability",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Structured logging (pino) and slow-operation diagnostics.",
   "license": "MIT",
