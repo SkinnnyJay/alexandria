@@ -16,13 +16,14 @@ import { fileURLToPath } from "node:url";
 
 const MAIN_BRANCH = "main";
 const REMOTE = "origin";
-const ENCODING = "utf8";
 const PYPROJECT = "pyproject.toml";
+const PY_VERSION_MODULE = "version.py";
 const HEAD = "HEAD";
 const CHANGELOG = "CHANGELOG.md";
 const UNRELEASED_HEADING = "## [Unreleased]";
-const MANIFEST_NAMES = ["package.json", "plugin.json", PYPROJECT];
-const ROOT_MANIFESTS = ["package.json", PYPROJECT];
+const MANIFEST_FILE =
+  /(^|\/)(package\.json|plugin\.json|pyproject\.toml|version\.py)$/;
+const ROOT_MANIFEST = /^(package\.json|pyproject\.toml)$/;
 const BUMP_KINDS = ["major", "minor", "patch"];
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)$/;
 const DATE_LENGTH = 10;
@@ -49,9 +50,9 @@ export function nextVersion(current, request) {
 }
 
 function versionPattern(manifestName) {
-  return manifestName === PYPROJECT
-    ? /^version = "([^"]+)"/m
-    : /"version":\s*"([^"]+)"/;
+  if (manifestName === PYPROJECT) return /^version = "([^"]+)"/m;
+  if (manifestName === PY_VERSION_MODULE) return /^__version__ = "([^"]+)"/m;
+  return /"version":\s*"([^"]+)"/;
 }
 
 export function replaceVersion(manifestName, text, current, next) {
@@ -112,17 +113,20 @@ function run(command, args, { dryRun = false, input, mutates = false } = {}) {
     say(`[dry-run] ${command} ${args.join(" ")}`);
     return "";
   }
-  const result = spawnSync(command, args, { encoding: ENCODING, input });
+  const result = spawnSync(command, args, { input });
   if (result.status !== 0) {
     throw new Error(
-      `${command} ${args.join(" ")} failed:\n${result.stderr || result.stdout}`,
+      `${command} ${args.join(" ")} failed:\n${result.stderr.toString() || result.stdout.toString()}`,
     );
   }
-  return result.stdout.trim();
+  return result.stdout.toString().trim();
 }
 
 const git = (args, options) => run("git", args, options);
 const currentBranch = () => git(["rev-parse", "--abbrev-ref", HEAD]);
+const tagExists = (tag) =>
+  Boolean(git(["tag", "--list", tag])) ||
+  Boolean(git(["ls-remote", "--tags", REMOTE, `refs/tags/${tag}`]));
 const revision = (ref) => git(["rev-parse", ref]);
 
 function requireCleanMain() {
@@ -139,27 +143,25 @@ function requireCleanMain() {
   }
 }
 
+const trackedFiles = () => git(["ls-files"]).split("\n");
+
 function readVersion() {
-  const rootManifest = ROOT_MANIFESTS.find((name) => git(["ls-files", name]));
+  const rootManifest = trackedFiles().find((file) => ROOT_MANIFEST.test(file));
   if (!rootManifest)
     throw new Error("No root package.json or pyproject.toml found");
-  const text = readFileSync(rootManifest, ENCODING);
+  const text = readFileSync(rootManifest).toString();
   return versionPattern(rootManifest).exec(text)[1];
 }
 
-function trackedManifests() {
-  return git(["ls-files"])
-    .split("\n")
-    .filter((file) => MANIFEST_NAMES.includes(file.split("/").pop()));
-}
+const trackedManifests = () =>
+  trackedFiles().filter((file) => MANIFEST_FILE.test(file));
 
 function prepare(request, dryRun) {
   requireCleanMain();
   const current = readVersion();
   const next = nextVersion(current, request);
-  if (git(["tag", "--list", `v${next}`]))
-    throw new Error(`Tag v${next} already exists`);
-  const changelog = readFileSync(CHANGELOG, ENCODING);
+  if (tagExists(`v${next}`)) throw new Error(`Tag v${next} already exists`);
+  const changelog = readFileSync(CHANGELOG).toString();
   const rolled = rollChangelog(
     changelog,
     next,
@@ -172,7 +174,7 @@ function prepare(request, dryRun) {
   git(["switch", "-c", branch], { dryRun, mutates: true });
   const touched = [CHANGELOG];
   for (const file of trackedManifests()) {
-    const text = readFileSync(file, ENCODING);
+    const text = readFileSync(file).toString();
     const updated = replaceVersion(file.split("/").pop(), text, current, next);
     if (updated === null) continue;
     touched.push(file);
@@ -206,7 +208,7 @@ function prepare(request, dryRun) {
 }
 
 function publish(dryRun) {
-  git(["fetch", REMOTE, MAIN_BRANCH, "--tags"]);
+  git(["fetch", REMOTE, MAIN_BRANCH]);
   const branch = currentBranch();
   if (branch !== MAIN_BRANCH)
     throw new Error(`Run from ${MAIN_BRANCH}; this is ${branch}`);
@@ -215,15 +217,21 @@ function publish(dryRun) {
     throw new Error("The working tree has uncommitted changes");
   const version = readVersion();
   const tag = `v${version}`;
-  const subject = git(["log", "-1", "--format=%s"]);
-  if (!subject.startsWith(`chore(release): ${tag}`)) {
+  const releaseCommit = git([
+    "log",
+    "-1",
+    "--format=%H",
+    "--fixed-strings",
+    `--grep=chore(release): ${tag}`,
+  ]);
+  if (!releaseCommit) {
     throw new Error(
-      `HEAD is "${subject}", not the merged release commit for ${tag}`,
+      `No merged "chore(release): ${tag}" commit on ${MAIN_BRANCH}`,
     );
   }
-  if (git(["tag", "--list", tag])) throw new Error(`Tag ${tag} already exists`);
-  const notes = releaseNotes(readFileSync(CHANGELOG, ENCODING), version);
-  git(["tag", "-a", tag, "-m", tag], { dryRun, mutates: true });
+  if (tagExists(tag)) throw new Error(`Tag ${tag} already exists`);
+  const notes = releaseNotes(readFileSync(CHANGELOG).toString(), version);
+  git(["tag", "-a", tag, "-m", tag, releaseCommit], { dryRun, mutates: true });
   git(["push", REMOTE, tag], { dryRun, mutates: true });
   run("gh", ["release", "create", tag, "--title", tag, "--notes-file", "-"], {
     dryRun,
