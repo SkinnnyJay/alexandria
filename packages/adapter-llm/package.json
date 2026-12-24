@@ -1,6 +1,6 @@
 {
   "name": "@alexandria/adapter-llm",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "LLM and embedding adapters over the Vercel AI SDK, with a USD spend cap.",
   "license": "MIT",

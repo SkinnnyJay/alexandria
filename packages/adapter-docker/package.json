@@ -1,6 +1,6 @@
 {
   "name": "@alexandria/adapter-docker",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Docker research runner: network-isolated, allowlisted container runs.",
   "license": "MIT",

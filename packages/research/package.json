@@ -1,6 +1,6 @@
 {
   "name": "@alexandria/research",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Docker experiment workflow with metric parsing and a wiki summary page.",
   "license": "MIT",
