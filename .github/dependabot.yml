@@ -10,6 +10,8 @@ updates:
       prefix: "chore(deps)"
       prefix-development: "chore(deps-dev)"
     ignore:
+      # Majors are adopted by hand. @types/node in particular tracks the runtime
+      # floor in `engines.node` (>=22.14), so raise it together with `engines.node`.
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
     groups:
