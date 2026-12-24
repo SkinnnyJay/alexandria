@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `hono`, its Node adapter, `qs`, `ip-address` and `es-toolkit` resolve to patched releases.
+
+### Changed
+
+- Dependencies are current within their ranges: the AI SDK, commander, the MCP SDK, ws, better-sqlite3, pino, yaml and React 19.3.
+- The project site has a flow diagram, working anchors and a compact mobile header.
+- Dependabot runs monthly and skips major updates.
+
 ## [0.1.0] - 2026-12-18
 
 Initial release.

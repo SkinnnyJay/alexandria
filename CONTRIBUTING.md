@@ -49,6 +49,13 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 `chore`, `refactor`, `test`, `ci` or `perf`. Add user-visible changes to the `Unreleased` section of
 [CHANGELOG.md](CHANGELOG.md).
 
+### Releasing
+
+Maintainers cut a release with `pnpm release <patch|minor|major>`. It bumps every manifest at the
+current version, moves the `Unreleased` notes under the new version, and opens a `release/vX.Y.Z`
+pull request. Squash-merge it, then run `pnpm release --publish` to tag the commit and create the
+GitHub release. Add `--dry-run` to either step to print what it would do.
+
 ### Dependency overrides
 
 The root `package.json` pins `tinypool@<2.1.2` to `^2.1.2` under `pnpm.overrides`. It is a dev-only
