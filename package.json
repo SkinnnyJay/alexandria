@@ -42,7 +42,7 @@
     "stress": "pnpm run build && node examples/stress/run.mjs"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11",
+    "@biomejs/biome": "2.6.12",
     "@vitest/coverage-v8": "^3",
     "dependency-cruiser": "^18",
     "prettier": "3.10.3",
